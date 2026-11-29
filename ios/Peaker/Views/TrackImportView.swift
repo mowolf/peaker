@@ -28,23 +28,31 @@ struct TrackImport: Sendable {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
-        return try await Task.detached(priority: .userInitiated) {
-            let track = try TrackParser.parse(data)
-            let dem = await Self.elevation(for: track, packs: packs)
-            let recorded = TrackStats(track, elevation: track.hasElevations ? nil : dem)
-            let mapHeights = dem.map { TrackStats(track, elevation: $0) }
-            var peaks: [PeakInfo] = []
-            if let b = track.bounds, !packs.peakDatabases.isEmpty {
-                let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
-                peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
-            }
-            return TrackImport(data: data, fileExtension: url.pathExtension, fileName: url.lastPathComponent,
-                               track: track, recorded: recorded, mapHeights: mapHeights, peaks: peaks)
-        }.value
+        let ext = url.pathExtension, name = url.lastPathComponent
+        let work = Task.detached(priority: .userInitiated) { () async throws -> TrackImport in
+            try await TrackImport.compute(data, fileExtension: ext, fileName: name, packs: packs)
+        }
+        return try await work.value
+    }
+
+    /// Parse and measure (off the main thread).
+    nonisolated static func compute(_ data: Data, fileExtension: String, fileName: String,
+                                    packs: PackSnapshot) async throws -> TrackImport {
+        let track = try TrackParser.parse(data)
+        let dem = await elevation(for: track, packs: packs)
+        let recorded = TrackStats(track, elevation: track.hasElevations ? nil : dem)
+        let mapHeights: TrackStats? = dem.map { TrackStats(track, elevation: $0) }
+        var peaks: [PeakInfo] = []
+        if let b = track.bounds, !packs.peakDatabases.isEmpty {
+            let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
+            peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
+        }
+        return TrackImport(data: data, fileExtension: fileExtension, fileName: fileName, track: track,
+                           recorded: recorded, mapHeights: mapHeights, peaks: peaks)
     }
 
     /// Heights from the downloaded tiles (30 m where available), or nil when the track's area isn't downloaded.
-    static func elevation(for track: Track, packs: PackSnapshot) async -> (@Sendable (GeoCoordinate) -> Double?)? {
+    nonisolated static func elevation(for track: Track, packs: PackSnapshot) async -> (@Sendable (GeoCoordinate) -> Double?)? {
         let ids = track.tiles.filter { packs.tileFiles[$0] != nil }
         guard !ids.isEmpty, ids.count <= 16 else { return nil }
         // A loader of its own: no summit burn-in, nothing left in the map's cache.
