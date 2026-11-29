@@ -153,9 +153,11 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **O-2** *(reverse geocoding via MapKit, offline fallback: smallest catalog box; neighbours within the view
       distance; also for fixed viewpoints)* Suggest the current country (reverse geocode the GPS position) and
       neighbouring countries for views across borders.
-- [x] **O-3** *(foreground downloads with progress, cancel, free-space check, extra background time when
-      switching apps, size confirmation, Wi-Fi only by default with a one-time mobile-data exception; true
-      background session still open)* Background `URLSession` downloads: resumable, progress per country, Wi-Fi-only option / cellular warning.
+- [x] **O-3** *(background `URLSession`: files keep downloading while the app is suspended or ended by iOS, are
+      verified and moved into place by whichever process receives them, and running downloads resume at the next
+      launch; progress, cancel, free-space check, size confirmation, Wi-Fi only by default with a one-time
+      mobile-data exception, "waiting for Wi-Fi" while paused)* Background `URLSession` downloads: resumable,
+      progress per country, Wi-Fi-only option / cellular warning.
 - [x] **O-4** Verify SHA-256, then move tiles into Application Support (`isExcludedFromBackup = true`).
 - [x] **O-5** *(TileLedger: also protects tiles of running downloads; unused tiles removed at launch)* Shared tile
       store with reference counting, so deleting a country only removes tiles no other installed pack uses.

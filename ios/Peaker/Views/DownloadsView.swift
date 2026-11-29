@@ -166,6 +166,11 @@ private struct CountryRow: View {
                 if let state, state.error == nil {
                     ProgressView(value: state.fraction)
                         .tint(.accentColor)
+                    if let waiting = waitingReason(state) {
+                        Text(waiting)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 } else if let error = state?.error {
                     Text(error)
                         .font(.caption)
@@ -179,6 +184,14 @@ private struct CountryRow: View {
             Spacer()
             CountryRowAction(entry: entry, state: state)
         }
+    }
+
+    /// Downloads pause without a suitable network and continue by themselves (also in the background).
+    private func waitingReason(_ state: DownloadState) -> String? {
+        let network = model.network
+        if !network.isConnected { return "Waiting for a connection…" }
+        if !state.allowsMobileData && !network.isUnmetered { return "Waiting for Wi-Fi…" }
+        return nil
     }
 }
 

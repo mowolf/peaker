@@ -37,6 +37,8 @@ struct DownloadState: Equatable {
     var bytesDone: Int = 0
     var bytesTotal: Int = 0
     var error: String?
+    /// False: Wi-Fi only (the download waits while there is none).
+    var allowsMobileData = true
     var fraction: Double { bytesTotal > 0 ? Double(bytesDone) / Double(bytesTotal) : 0 }
 }
 
@@ -64,6 +66,9 @@ final class PackStore {
     @ObservationIgnored private var tileChecksums: [String: [String: String]] = [:]
     /// Running downloads by pack code, so they can be cancelled.
     @ObservationIgnored private var downloadTasks: [String: Task<Void, Never>] = [:]
+    /// Downloads not finished yet (pack code → mobile data allowed), saved so they continue after iOS ended
+    /// the app in the background.
+    @ObservationIgnored private var pending: [String: Bool] = [:]
     /// Free space to leave on the device after a download (bytes).
     private static let spaceReserve = 300 * 1024 * 1024
 
@@ -76,6 +81,7 @@ final class PackStore {
     private var installedFile: URL { root.appendingPathComponent("installed.json") }
     private var catalogFile: URL { root.appendingPathComponent("catalog.json") }
     private var checksumsFile: URL { root.appendingPathComponent("tile-checksums.json") }
+    private var pendingFile: URL { root.appendingPathComponent("pending-downloads.json") }
 
     init() {
         let raw = (Bundle.main.object(forInfoDictionaryKey: "PeakerDataURL") as? String)?
@@ -112,7 +118,27 @@ final class PackStore {
            let sums = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
             tileChecksums = sums
         }
-        if installedListReadable { removeUnusedTiles() }
+        if let data = try? Data(contentsOf: pendingFile),
+           let list = try? JSONDecoder().decode([String: Bool].self, from: data) {
+            pending = list
+        }
+        // An interrupted download's tiles aren't reserved yet: clean up after it finished (`finishInstall`).
+        if installedListReadable && pending.isEmpty { removeUnusedTiles() }
+        resumePendingInstalls()
+    }
+
+    /// Continue downloads that were running when the app was last ended (transfers handed to the system may
+    /// even have finished meanwhile; those files are found on disk and not fetched again).
+    private func resumePendingInstalls() {
+        BackgroundDownloader.reconnect()
+        for (code, allowsMobileData) in pending {
+            if let entry = catalog?.countries.first(where: { $0.code == code }), !isDownloaded(code) {
+                startInstall(entry, allowsMobileData: allowsMobileData)
+            } else {
+                pending[code] = nil
+            }
+        }
+        savePending()
     }
 
     // MARK: - Lookup
@@ -213,35 +239,44 @@ final class PackStore {
     /// - Parameter allowsMobileData: false = Wi-Fi only; the download stops with a message on mobile data.
     func startInstall(_ entry: Catalog.CountryEntry, allowsMobileData: Bool) {
         guard downloadTasks[entry.code] == nil else { return }
-        let session = PackDownloader.session(allowsMobileData: allowsMobileData)
-        downloadTasks[entry.code] = Task { await install(entry, session: session) }
+        pending[entry.code] = allowsMobileData
+        savePending()
+        downloadTasks[entry.code] = Task { await install(entry, allowsMobileData: allowsMobileData) }
     }
 
     /// Stop a running download. Tiles fetched so far are kept for the next try (see `install`).
     func cancelInstall(_ code: String) {
         downloadTasks[code]?.cancel()
+        // Also transfers an earlier run of the app started.
+        BackgroundDownloader.anyNetwork.cancel(group: code)
+        BackgroundDownloader.wifiOnly.cancel(group: code)
     }
 
     // `install` is split into small functions on purpose: one long async function containing the
     // task group made the Swift 6.2 compiler hang (SIL ClosureLifetimeFixup pass).
-    private func install(_ entry: Catalog.CountryEntry, session: URLSession) async {
-        defer { downloadTasks[entry.code] = nil }
+    private func install(_ entry: Catalog.CountryEntry, allowsMobileData: Bool) async {
+        defer {
+            downloadTasks[entry.code] = nil
+            pending[entry.code] = nil
+            savePending()
+        }
         guard let baseURL else { return }
         guard downloads[entry.code] == nil || downloads[entry.code]?.error != nil else { return }
-        downloads[entry.code] = DownloadState()
-        // Keep going for a while when the user switches apps (iOS suspends the app after a few seconds
-        // otherwise, and the download fails). If iOS ends that time, the download is cancelled cleanly.
-        let code = entry.code
-        let background = BackgroundTime(name: "Download \(entry.name)") { [weak self] in self?.cancelInstall(code) }
+        downloads[entry.code] = DownloadState(allowsMobileData: allowsMobileData)
+        // The files download in a background session, which goes on while the app is suspended. This extra time
+        // covers the steps before (manifest, checking stored tiles) when the user switches apps right away.
+        let background = BackgroundTime(name: "Download \(entry.name)") {}
         defer { background.end() }
         do {
-            let pack = try await downloadPack(entry, v1: baseURL.appendingPathComponent("v1"), session: session)
+            let pack = try await downloadPack(entry, v1: baseURL.appendingPathComponent("v1"),
+                                              allowsMobileData: allowsMobileData)
             finishInstall(pack)
         } catch {
             // Tiles fetched so far stay on disk (with their checksums), so trying again right away resumes.
             // Unused, they are removed at the next launch or after the next completed install.
             reserved[entry.code] = nil
             saveChecksums()
+            BackgroundDownloader.shared(allowsMobileData: allowsMobileData).cancel(group: entry.code)
             if Self.isCancellation(error) {
                 downloads[entry.code] = nil
             } else if PackDownloader.isRefusedForMobileData(error) {
@@ -267,8 +302,11 @@ final class PackStore {
         }
     }
 
-    private func downloadPack(_ entry: Catalog.CountryEntry, v1: URL, session: URLSession) async throws -> InstalledPack {
-        let manifestData = try await PackDownloader.fetch(v1.appendingPathComponent(entry.manifest))
+    private func downloadPack(_ entry: Catalog.CountryEntry, v1: URL, allowsMobileData: Bool) async throws -> InstalledPack {
+        // The small manifest goes through a normal session: on mobile data with Wi-Fi only, it fails right away
+        // (background sessions would wait for Wi-Fi instead).
+        let manifestData = try await PackDownloader.fetch(v1.appendingPathComponent(entry.manifest),
+                                                          session: PackDownloader.session(allowsMobileData: allowsMobileData))
         let manifest = try PackManifest.decode(manifestData)
         let tiles = manifest.tiles["90"] ?? []
         let tiles30 = manifest.tiles["30"] ?? []
@@ -284,17 +322,18 @@ final class PackStore {
         // The peak database is unpacked after the download: count its full size too.
         try checkFreeSpace(needed: total + manifest.peaks.uncompressedBytes)
 
-        let code = entry.code
-        // 90 m first: enough to show the view; then the high-detail 30 m tiles.
-        for (resolution, list) in [("90", needed90), ("30", needed30)] where !list.isEmpty {
-            try await PackDownloader.downloadTiles(list, resolution: resolution, from: v1,
-                                                   to: tilesDir(resolution), session: session) { [weak self] tile in
-                await self?.tileStored(tile, resolution: resolution, pack: code)
-            }
-        }
-        let sqliteBytes = try await PackDownloader.downloadPeakDatabase(
-            manifest.peaks, from: v1, to: peaksDir.appendingPathComponent("\(manifest.code).sqlite"), session: session)
-        addProgress(code, bytes: manifest.peaks.bytes)
+        // Everything at once, so the system can download it all while the app is suspended; 90 m tiles (enough
+        // to show the view) before the high-detail 30 m ones.
+        let downloader = BackgroundDownloader.shared(allowsMobileData: allowsMobileData)
+        async let peaks = downloadPeaks(manifest.peaks, code: manifest.code, pack: entry.code, v1: v1,
+                                        downloader: downloader)
+        async let low: Void = downloadTiles(needed90, resolution: "90", pack: entry.code, v1: v1,
+                                            downloader: downloader, priority: 0.7)
+        async let high: Void = downloadTiles(needed30, resolution: "30", pack: entry.code, v1: v1,
+                                             downloader: downloader, priority: 0.3)
+        let sqliteBytes = try await peaks
+        try await low
+        try await high
 
         var bytes = sqliteBytes
         for t in tiles + tiles30 { bytes += t.bytes }
@@ -302,6 +341,23 @@ final class PackStore {
                              tiles: tiles.map(\.name), peaksFile: "\(manifest.code).sqlite",
                              bytes: bytes, peakCount: manifest.peaks.count,
                              tiles30: tiles30.isEmpty ? nil : tiles30.map(\.name))
+    }
+
+    private func downloadTiles(_ list: [PackManifest.TileFile], resolution: String, pack code: String, v1: URL,
+                               downloader: BackgroundDownloader, priority: Float) async throws {
+        guard !list.isEmpty else { return }
+        try await PackDownloader.downloadTiles(list, resolution: resolution, from: v1, to: tilesDir(resolution),
+                                               downloader: downloader, pack: code, priority: priority) { [weak self] tile in
+            await self?.tileStored(tile, resolution: resolution, pack: code)
+        }
+    }
+
+    private func downloadPeaks(_ file: PackManifest.PeaksFile, code: String, pack: String, v1: URL,
+                               downloader: BackgroundDownloader) async throws -> Int {
+        let bytes = try await PackDownloader.downloadPeakDatabase(
+            file, from: v1, to: peaksDir.appendingPathComponent("\(code).sqlite"), downloader: downloader, pack: pack)
+        addProgress(pack, bytes: file.bytes)
+        return bytes
     }
 
     /// Tiles not on disk in the manifest's version. Hashing unknown files runs off the main actor.
@@ -353,6 +409,12 @@ final class PackStore {
         }
     }
 
+    private func savePending() {
+        if let data = try? JSONEncoder().encode(pending) {
+            try? data.write(to: pendingFile, options: .atomic)
+        }
+    }
+
     private func saveChecksums() {
         if let data = try? JSONEncoder().encode(tileChecksums) {
             try? data.write(to: checksumsFile, options: .atomic)
@@ -362,7 +424,7 @@ final class PackStore {
 
 /// Extra time to finish work after the app goes to the background (`beginBackgroundTask`).
 @MainActor
-private final class BackgroundTime {
+final class BackgroundTime {
     private var id: UIBackgroundTaskIdentifier = .invalid
 
     /// - Parameter expired: called when iOS ends the extra time; the assertion is released right after.
