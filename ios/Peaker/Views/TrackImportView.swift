@@ -40,8 +40,15 @@ struct TrackImport: Sendable {
                                     packs: PackSnapshot) async throws -> TrackImport {
         let track = try TrackParser.parse(data)
         let dem = await elevation(for: track, packs: packs)
-        let recorded = TrackStats(track, elevation: track.hasElevations ? nil : dem)
-        let mapHeights: TrackStats? = dem.map { TrackStats(track, elevation: $0) }
+        var recorded = TrackStats(track)
+        var mapHeights: TrackStats?
+        if let dem {
+            let heights: (GeoCoordinate) -> Double? = { dem($0) }
+            let withMap = TrackStats(track, elevation: heights)
+            mapHeights = withMap
+            // No heights in the file: the map's are the only ones.
+            if !track.hasElevations { recorded = withMap }
+        }
         var peaks: [PeakInfo] = []
         if let b = track.bounds, !packs.peakDatabases.isEmpty {
             let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
