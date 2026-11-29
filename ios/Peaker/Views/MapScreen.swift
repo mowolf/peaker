@@ -41,7 +41,7 @@ struct MapScreen: View {
                 .gesture(dragGesture(size: size))
                 .simultaneousGesture(pinchGesture)
                 .simultaneousGesture(rotateGesture)
-                .simultaneousGesture(TiltGesture(onChanged: tilt, onEnded: endTilt))
+                .gesture(TiltGesture(onChanged: tilt, onEnded: endTilt))
                 .onTapGesture(coordinateSpace: .local) { point in
                     model.map.stopCinematic()
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
