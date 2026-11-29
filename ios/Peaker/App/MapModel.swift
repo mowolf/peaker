@@ -26,7 +26,6 @@ final class MapModel {
     var regional: MapTerrain? { terrains[.regional] }
     /// Peak to highlight (search result, "Show on map").
     var highlightedPeakID: String?
-    var filter: MapFilter = .all
 
     /// Flat map (terrain layers) or, zoomed out beyond the flat map's range, the globe.
     enum Mode { case flat, globe }
@@ -69,12 +68,6 @@ final class MapModel {
     @ObservationIgnored private var packs: PackSnapshot?
     @ObservationIgnored private var globeKey: (style: MapStyleChoice, packVersion: Int)?
     @ObservationIgnored private var globeTask: Task<Void, Never>?
-
-    enum MapFilter: String, CaseIterable, Identifiable {
-        case all, peakBook
-        var id: String { rawValue }
-        var title: String { self == .all ? "All peaks" : "Peak book only" }
-    }
 
     // MARK: - Showing places
 

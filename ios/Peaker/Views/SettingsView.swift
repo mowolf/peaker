@@ -46,6 +46,9 @@ struct SettingsView: View {
                     Picker("Style", selection: $settings.mapStyle) {
                         ForEach(MapStyleChoice.allCases) { Text($0.title).tag($0) }
                     }
+                    Picker("Peaks", selection: $settings.mapPeakFilter) {
+                        ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
+                    }
                     VStack(alignment: .leading) {
                         LabeledContent("Height exaggeration", value: String(format: "%.1f×", settings.mapExaggeration))
                         Slider(value: $settings.mapExaggeration, in: 1...2, step: 0.1)
@@ -53,7 +56,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Map")
                 } footer: {
-                    Text("Exaggerated heights make the relief easier to read from far away; 1× is true to scale.")
+                    Text("Exaggerated heights make the relief easier to read from far away; 1× is true to scale. “Peak book only” labels just the peaks you climbed or want to climb.")
                 }
 
                 Section("Units") {

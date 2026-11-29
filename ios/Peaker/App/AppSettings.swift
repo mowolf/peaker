@@ -24,6 +24,13 @@ enum MapStyleChoice: String, CaseIterable, Identifiable {
     var style: MapStyle { self == .dusk ? .dusk : .alpine }
 }
 
+/// Which peaks the 3D map labels.
+enum MapPeakFilter: String, CaseIterable, Identifiable {
+    case all, peakBook
+    var id: String { rawValue }
+    var title: String { self == .all ? "All peaks" : "Peak book only" }
+}
+
 /// User settings, persisted in UserDefaults.
 @MainActor
 @Observable
@@ -49,6 +56,8 @@ final class AppSettings {
     var mapStyle: MapStyleChoice { didSet { defaults.set(mapStyle.rawValue, forKey: "mapStyle") } }
     /// Height exaggeration of the 3D map (1 = true to scale).
     var mapExaggeration: Double { didSet { defaults.set(mapExaggeration, forKey: "mapExaggeration") } }
+    /// Peaks labelled on the map: all, or only those in the peak book.
+    var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
@@ -60,6 +69,7 @@ final class AppSettings {
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""
         mapStyle = MapStyleChoice(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .dusk
         mapExaggeration = defaults.object(forKey: "mapExaggeration") as? Double ?? 1.3
+        mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
     }
 
     /// Language for peak names: the device's language (OSM/Wikidata `name:<code>`).
