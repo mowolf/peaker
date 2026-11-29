@@ -1,0 +1,219 @@
+# Tour log: weather, track stats, huts, difficulty — implementation plan
+
+Status: **planned**, nothing implemented yet. Tick the boxes as work lands, and keep this file the source of truth
+across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
+
+## Goal
+
+The peak book entries should hold what a tour log usually records. Today this is written by hand in the notes:
+
+```
+Wetter: ☀️
+Höhenmeter:  ⬆️1400 ⬇️1400
+Distanz:
+Zeit:
+Begleiter: Mo, Paul, Lou          ← done: companions picker
+Hütten/Einkehr: -
+Schwierigkeit: einfach, B
+```
+
+| Field | How it gets filled |
+|---|---|
+| Weather | Looked up for the entry's date and place (WeatherKit), editable |
+| Ascent / descent / distance / time | From an imported GPX/KML track, or typed in |
+| Huts / places to eat | Picked from OpenStreetMap huts in the pack data (like peaks), or typed |
+| Difficulty | Picked from the common scales (SAC, via ferrata, UIAA, alpine, ski), or typed |
+
+## Principles (unchanged from the peak book)
+
+- The Markdown file stays the only source of truth: every new field is a front-matter key, readable and editable
+  by hand. Unknown keys and comments keep surviving app saves (`PeakEntryFormat`).
+- Everything optional; old files stay valid. A missing key means "not recorded", not zero.
+- Works offline. Only the weather lookup needs a network, once; its result is written into the file.
+- Pure logic (format, track parsing, stats, difficulty scales) lives in PeakerKit with unit tests; the app only
+  does UI, files and network.
+
+## File format (B-1 extension)
+
+New top-level keys, all optional. Example (IDs and coordinates are placeholders):
+
+```markdown
+---
+date: 2026-08-14
+status: summited
+peaks:
+  - id: wd:Q…
+    name: Großvenediger
+    elevation: 3657
+    lat: 47.1092
+    lon: 12.3458
+companions: [Mo, Paul, Lou]
+weather: "☀️ sunny, 2–14 °C, wind 20 km/h"   # free text; the app writes a suggestion
+ascent: 1400          # metres
+descent: 1400         # metres
+distance: 14.2        # kilometres
+time: "6:30"          # total h:mm, start to finish
+moving_time: "5:10"   # optional, only from a track
+huts:
+  - id: osm:n…
+    name: Kürsingerhütte
+    elevation: 2547
+    lat: 47.1270
+    lon: 12.3150
+  - name: Postalm         # typed by hand: no id/coordinates
+difficulty: ["SAC T4", "Via ferrata B", easy]
+track: Tracks/2026-08-14 Großvenediger.gpx
+---
+```
+
+Decisions:
+- **Units in the file are fixed** (metres, kilometres, h:mm), whatever the display unit setting is. Display
+  converts (`AppSettings.elevation(_:)` already does for metres/feet).
+- `weather` is **free text**, not structured data: easy to edit, and the source can change without a format
+  change. Optionally a structured key later (`weather_data:`) if statistics need it.
+- `huts` uses the same shape as `peaks` (`PeakEntry.Peak`-like: id, name, elevation, lat, lon), so matching
+  across dataset versions works the same way (id → nearest within 200 m → snapshot).
+- `difficulty` is a flow list of plain strings. Known scales are written with their scale name ("SAC T4",
+  "Via ferrata B") so "B" can't be misread; anything else is kept as typed ("easy", "einfach").
+- `track` is a path relative to the peak book folder; the file itself is copied into `Tracks/` there, so it
+  shows in the Files app next to the entries and is backed up with them.
+
+## Phase 1 — Format and manual entry
+
+- [ ] **L-1** PeakerKit: `PeakEntry` gets `weather: String?`, `ascent: Double?`, `descent: Double?`,
+      `distance: Double?` (km), `time: Duration?`, `movingTime: Duration?`, `huts: [Place]`,
+      `difficulty: [String]`, `track: String?`. Reader/writer in `PeakEntryFormat` (add to `knownKeys`, keep
+      unknown keys/comments). Parse leniently: `1400`, `1400 m`, `1'400`, `1.400`; `6:30`, `6h30`, `6.5 h`.
+      Tests: round trip, old files unchanged on save, hand-written variants, field-only edits keep the rest of
+      the front matter byte-identical.
+- [ ] **L-2** Entry editor: a "Tour" section between Peaks and Companions:
+      ascent ⬆️ / descent ⬇️ (number fields with unit), distance, time (hours + minutes wheel), weather
+      (text field + "Look up" button, phase 4), difficulty (chips + "Add", see L-3), huts (list + "Add", phase 3),
+      "Import track" button (phase 2). Empty fields show as placeholders, not zeros.
+- [ ] **L-3** Difficulty picker (PeakerKit `DifficultyScale` with the grades; UI: scale → grade, or free text,
+      plus "recently used" like companions):
+      - Hiking: SAC T1–T6
+      - Via ferrata: A, A/B, B, B/C, C, C/D, D, D/E, E, F (Schall); optional K1–K6 (Hüsler)
+      - Climbing: UIAA I–XII (with +/−), French 3–9c
+      - Alpine (overall): F, PD, AD, D, TD, ED (with +/−)
+      - Ski touring: SAC L, WS, ZS, S, SS, AS, EX
+      - Snowshoe: WT1–WT6
+      - Mountain bike: S0–S5
+      - Free text (e.g. "easy", "exposed ridge")
+- [ ] **L-4** Peak book list row: one line with the stats when present: `⬆️1400 ⬇️1400 · 14.2 km · 6:30 · T4`.
+      Search (`PeakBookView` haystack) also covers huts, difficulty and weather.
+- [ ] **L-5** Stats (`PeakBookStats`): total ascent and distance per year, next to the peaks per year.
+
+## Phase 2 — GPX / KML track import
+
+- [ ] **L-6** PeakerKit `TrackParser` (`XMLParser`, which Foundation has on all platforms):
+      - GPX 1.0/1.1: `trk/trkseg/trkpt` (lat, lon, `ele`, `time`); several tracks/segments kept apart (a gap
+        between segments is a pause, not a straight line); `rte/rtept` as a fallback (no times).
+      - KML: `LineString/coordinates` ("lon,lat[,alt]" tuples, no times) and `gx:Track` (`when` + `gx:coord`).
+      - KMZ (zipped KML): later, needs an unzip; most apps export GPX anyway.
+      - Robust to: missing elevations or times on some points, unsorted/duplicate times, huge files
+        (stream, don't build a DOM; 100k points must stay fast).
+- [ ] **L-7** PeakerKit `TrackStats` — the important part, test-driven:
+      - **Distance**: sum of great-circle segment lengths (haversine), 2D (hiking apps report 2D). Drop GPS
+        jumps (implied speed > 50 km/h on foot) and jitter while standing (points within ~3 m of the last kept
+        point).
+      - **Ascent/descent**, computed so that intermediate ups and downs count but noise doesn't:
+        1. Elevation per point: the GPS/barometric `ele` if present, else the DEM height from our tiles
+           (`TileLoader`, 30 m where downloaded). Option to always use the DEM (GPS elevation of phones without a
+           barometer is noisy; many tools — Komoot, Strava "corrected" — use a DEM too).
+        2. Resample by distance (every 10–20 m) so dense and sparse logging give the same result.
+        3. Smooth lightly (moving median/average over ~50–100 m).
+        4. **Hysteresis**: accumulate a climb only once the elevation has moved more than a threshold
+           (≈ 5 m with barometric/DEM data, ≈ 10 m with GPS-only) from the last turning point; then the whole
+           change since that turning point counts. A real 40 m dip between two summits adds 40 m down and 40 m
+           up; 2 m wobbles add nothing.
+        Tests: synthetic profiles (single climb, up-down-up with a real intermediate dip, sawtooth noise ±3 m on
+        a flat line → ~0, noise on a climb → the climb), a real GPX fixture compared with known values from
+        another tool (± 5 %), dense vs. thinned copy of the same track give the same result.
+      - **Time**: total = last − first timestamp. Moving time = sum of segments with speed above ~1 km/h and
+        no gap longer than a few minutes. No times → time stays empty (user types it).
+      - Also from the track: highest point (and whether it matches a peak of the entry), start point (for the
+        weather lookup), bounding box.
+- [ ] **L-8** Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
+      and KML as imported types in `project.yml`). Copies the file to `Tracks/<entry name>.gpx`, sets `track:`,
+      fills ascent/descent/distance/time — overwriting only empty fields, or after asking. Shows a summary sheet
+      first ("⬆️1412 ⬇️1398 · 14.3 km · 6:31 — use these?"). Also: open a GPX from Files/AirDrop/another app
+      ("Open in Peaker" → new entry or attach to an existing one), later.
+- [ ] **L-9** Suggest peaks from the track: peaks within ~50 m (horizontal) of the track's high points, from the
+      installed peak DBs → "Add Großvenediger, Kleinvenediger to this entry?". Same for huts the track passes.
+- [ ] **L-10** Show the track: elevation profile (Swift Charts) in the entry; the track as a line on the 3D map
+      when the entry is shown on the map (later; needs a line mesh draped over the terrain).
+
+## Phase 3 — Huts and places to eat (Hütten / Einkehr)
+
+Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
+- Alpine club data (DAV/ÖAV/AVS: alpenvereinaktiv.com, Hüttenportal; SAC hut list) has no open API or licence
+  for reuse, so it can't be bundled. OSM covers these huts well, and their `operator` tag (e.g. "Deutscher
+  Alpenverein Sektion …", "ÖAV", "SAC", "CAI") lets the app show the club, and `website` links to the hut page.
+- Wikidata (CC0) via the `wikidata` tag for extra names/links, as for peaks.
+
+- [ ] **L-11** Pipeline: extract huts per country with osmium (same Geofabrik extracts as the peaks):
+      - `tourism=alpine_hut` (staffed mountain huts), `tourism=wilderness_hut` (bivouacs, unstaffed huts),
+        `amenity=shelter` + `shelter_type=basic_hut`;
+      - Einkehr: `amenity=restaurant|cafe|biergarten` that are mountain places: name matches Alm/Alpe/Hütte/
+        Jausen(station)/Berggasthaus/Bergrestaurant/Rifugio/Baita/Refuge/Cabane/Chata …, or tagged
+        `building=hut`, or above ~1000 m (DEM height); drop the rest (village restaurants);
+      - nodes, and ways/areas reduced to a centroid;
+      - fields: id (`wd:` or `osm:n/w…`), name + `name:*`, kind (hut/bivouac/shelter/restaurant), lat, lon, ele
+        (OSM `ele`, else DEM), operator, website, capacity (`beds`), opening hours.
+      Tests with a small OSM fixture, like the peaks.
+- [ ] **L-12** Pack DB: new **optional** table `huts` (+ R-tree + FTS), like `peak_texts` ("older DBs lack it"),
+      so no schema version bump; document in `docs/pack-format.md`. Packs get rebuilt by the weekly job.
+- [ ] **L-13** App: `HutDatabase` (search by name, near a point/box), matching for entries like B-3
+      (id → alias → nearest within 200 m → snapshot).
+- [ ] **L-14** Hut picker, like `PeakPickerView`: "Near this tour" (around the entry's peaks/track), search over
+      all installed huts, "Add “…” without data" for typed names. Rows show kind, elevation, operator (club).
+- [ ] **L-15** Optional: huts on the map/viewer (small hut symbol), hut detail with website link.
+
+## Phase 4 — Weather
+
+**Finding (the question "is there a free and easy way?"): yes.**
+
+| Option | Cost | Historical data | Notes |
+|---|---|---|---|
+| **Apple WeatherKit** (recommended) | Included in the Apple Developer Program (500,000 calls/month) | Daily and hourly history back to about Aug 2021 (sources say 2021 or 2022); one request covers at most a contiguous 10-day window | Native Swift API, no key or server; needs the WeatherKit capability on the App ID + entitlement; must show the Apple Weather attribution (logo + legal link) where data is shown. Forum reports of occasional 404s/gaps for some places and dates → handle "not available". |
+| Open-Meteo Historical API (`/v1/archive`, ERA5 / ERA5-Land / IFS) | Free, no key — **for non-commercial use only** (commercial needs a paid plan) | Back to 1940 (ERA5), ~9–25 km grid; the archive lags a few days (recent days come from its forecast API's `past_days`) | Simple JSON over HTTPS; CC BY 4.0 attribution. Fine as a fallback for tours before 2021 if the app stays free/non-commercial. |
+
+- [ ] **L-16** Enable WeatherKit: Developer portal → Identifiers → `com.moritzwolf.peaker` → App Services →
+      WeatherKit; add the `com.apple.developer.weatherkit` entitlement in `project.yml`; check CI signing still works.
+- [ ] **L-17** `WeatherLookup` (app): place = track start (or the first peak's coordinates, else the current
+      position); date = entry date; hours = the track's start–end if it has times, else 08:00–16:00 local.
+      `WeatherService.shared.weather(for:including: .hourly(startDate:endDate:), .daily(startDate:endDate:))`.
+      Summary in PeakerKit (testable): dominant condition → emoji (☀️ 🌤 ⛅ ☁️ 🌧 ⛈ 🌨 🌫), min–max
+      temperature, max wind, precipitation if any → e.g. "🌤 mostly sunny, 4–15 °C, wind 25 km/h".
+      Note: weather is for the valley-scale grid cell, not the summit; mountain temperatures will be lower —
+      say so in the UI, or adjust temperature by the lapse rate (−0.65 °C/100 m) to the peak's height.
+- [ ] **L-18** UI: "Look up weather" button in the Tour section (only for past dates; for a planned entry later:
+      a forecast). Writes the text into `weather`, editable; shows the Apple Weather attribution. Never
+      overwrites typed text without asking. Optional: look it up automatically when a track is imported.
+- [ ] **L-19** Optional fallback: Open-Meteo archive for dates before WeatherKit's history (decide on the
+      non-commercial question first).
+
+## Order and size
+
+1. Phase 1 (L-1…L-5): small/medium, unblocks everything else — start here.
+2. Phase 2 (L-6…L-9): medium; L-7 needs the most care (tests first).
+3. Phase 4 (L-16…L-18): small once the capability is enabled (needs access to the Apple developer account).
+4. Phase 3 (L-11…L-14): medium, spans pipeline + pack rebuild + app.
+
+## Open questions
+
+- Weather: WeatherKit only, or also Open-Meteo for older tours? (Depends on whether the app is commercial.)
+- Time: show total time, moving time or both in the list?
+- Difficulty labels: English scale names in the file ("Via ferrata B") or localized ("Klettersteig B")?
+  Proposal: English in the file, localized display later.
+- Should a track import also create the entry (date, peaks) when started from the peak book's "+"?
+
+## Sources
+
+- WeatherKit historical data: [Apple forums 707897](https://developer.apple.com/forums/thread/707897),
+  [721786 (10-day window)](https://developer.apple.com/forums/thread/721786),
+  [746413 (404s)](https://developer.apple.com/forums/thread/746413),
+  [`dailySummary` docs](https://developer.apple.com/documentation/weatherkit/weatherservice/dailysummary(for:fordaysin:including:))
+- Open-Meteo: [Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api),
+  [Terms](https://open-meteo.com/en/terms), [Pricing](https://open-meteo.com/en/pricing)
