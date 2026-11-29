@@ -1,6 +1,8 @@
 # Tour log: weather, track stats, huts, difficulty — implementation plan
 
-Status: **planned**, nothing implemented yet. Tick the boxes as work lands, and keep this file the source of truth
+Status: **planned**, nothing implemented yet. Decisions from the review (2026-11-29) are worked in: weather is
+entered by hand (WeatherKit lookup moved to the future list), total *and* moving time are shown, scale and weather
+names are stored in English and translated on screen. Tick the boxes as work lands, and keep this file the source of truth
 across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
 
 ## Goal
@@ -19,7 +21,7 @@ Schwierigkeit: einfach, B
 
 | Field | How it gets filled |
 |---|---|
-| Weather | Looked up for the entry's date and place (WeatherKit), editable |
+| Weather | Picked by hand: weather symbols from a list + temperature (automatic lookup: future) |
 | Ascent / descent / distance / time | From an imported GPX/KML track, or typed in |
 | Huts / places to eat | Picked from OpenStreetMap huts in the pack data (like peaks), or typed |
 | Difficulty | Picked from the common scales (SAC, via ferrata, UIAA, alpine, ski), or typed |
@@ -29,7 +31,10 @@ Schwierigkeit: einfach, B
 - The Markdown file stays the only source of truth: every new field is a front-matter key, readable and editable
   by hand. Unknown keys and comments keep surviving app saves (`PeakEntryFormat`).
 - Everything optional; old files stay valid. A missing key means "not recorded", not zero.
-- Works offline. Only the weather lookup needs a network, once; its result is written into the file.
+- Works offline: nothing here needs a network.
+- **Stored in English, shown translated**: weather conditions, difficulty scales and other fixed words are written
+  to the file as English keywords and localized on screen. Hand-written words the app doesn't know are kept and
+  shown as written.
 - Pure logic (format, track parsing, stats, difficulty scales) lives in PeakerKit with unit tests; the app only
   does UI, files and network.
 
@@ -48,7 +53,8 @@ peaks:
     lat: 47.1092
     lon: 12.3458
 companions: [Mo, Paul, Lou]
-weather: "☀️ sunny, 2–14 °C, wind 20 km/h"   # free text; the app writes a suggestion
+weather: [sunny, thunderstorm]   # conditions in the order they came; shown as ☀️ ⛈
+temperature: [2, 14]             # °C: one value (12) or min and max
 ascent: 1400          # metres
 descent: 1400         # metres
 distance: 14.2        # kilometres
@@ -69,8 +75,11 @@ track: Tracks/2026-08-14 Großvenediger.gpx
 Decisions:
 - **Units in the file are fixed** (metres, kilometres, h:mm), whatever the display unit setting is. Display
   converts (`AppSettings.elevation(_:)` already does for metres/feet).
-- `weather` is **free text**, not structured data: easy to edit, and the source can change without a format
-  change. Optionally a structured key later (`weather_data:`) if statistics need it.
+- `weather` is a list of **English condition keywords** (see L-3b), shown as emoji + translated name. A word
+  the app doesn't know (hand-written, e.g. "föhn") is kept and shown as text. Several entries for a day that
+  changed ("sunny, then thunderstorm").
+- `temperature` is in °C in the file (display converts to °F with the imperial setting): one number, or
+  `[min, max]`. Lenient reading: `12`, `12 °C`, `2-14`, `2–14 °C`.
 - `huts` uses the same shape as `peaks` (`PeakEntry.Peak`-like: id, name, elevation, lat, lon), so matching
   across dataset versions works the same way (id → nearest within 200 m → snapshot).
 - `difficulty` is a flow list of plain strings. Known scales are written with their scale name ("SAC T4",
@@ -81,15 +90,16 @@ Decisions:
 ## Phase 1 — Format and manual entry
 
 - [ ] **L-1** PeakerKit: `PeakEntry` gets `weather: String?`, `ascent: Double?`, `descent: Double?`,
-      `distance: Double?` (km), `time: Duration?`, `movingTime: Duration?`, `huts: [Place]`,
+      `distance: Double?` (km), `time: Duration?`, `movingTime: Duration?`, `weather: [String]`,
+      `temperature: ClosedRange<Double>?` (a single value is min == max), `huts: [Place]`,
       `difficulty: [String]`, `track: String?`. Reader/writer in `PeakEntryFormat` (add to `knownKeys`, keep
       unknown keys/comments). Parse leniently: `1400`, `1400 m`, `1'400`, `1.400`; `6:30`, `6h30`, `6.5 h`.
       Tests: round trip, old files unchanged on save, hand-written variants, field-only edits keep the rest of
       the front matter byte-identical.
 - [ ] **L-2** Entry editor: a "Tour" section between Peaks and Companions:
-      ascent ⬆️ / descent ⬇️ (number fields with unit), distance, time (hours + minutes wheel), weather
-      (text field + "Look up" button, phase 4), difficulty (chips + "Add", see L-3), huts (list + "Add", phase 3),
-      "Import track" button (phase 2). Empty fields show as placeholders, not zeros.
+      ascent ⬆️ / descent ⬇️ (number fields with unit), distance, total time and moving time (hours + minutes
+      wheels; moving time optional), weather + temperature (see L-3b), difficulty (chips + "Add", see L-3),
+      huts (list + "Add", phase 3), "Import track" button (phase 2). Empty fields show as placeholders, not zeros.
 - [ ] **L-3** Difficulty picker (PeakerKit `DifficultyScale` with the grades; UI: scale → grade, or free text,
       plus "recently used" like companions):
       - Hiking: SAC T1–T6
@@ -100,7 +110,15 @@ Decisions:
       - Snowshoe: WT1–WT6
       - Mountain bike: S0–S5
       - Free text (e.g. "easy", "exposed ridge")
-- [ ] **L-4** Peak book list row: one line with the stats when present: `⬆️1400 ⬇️1400 · 14.2 km · 6:30 · T4`.
+- [ ] **L-3b** Weather picker (PeakerKit `WeatherCondition`: keyword ↔ emoji, English name; localized in the
+      app's string catalog):
+      sunny ☀️, mostly-sunny 🌤, partly-cloudy ⛅, cloudy ☁️, fog 🌫, showers 🌦, rain 🌧, thunderstorm ⛈,
+      snow 🌨, wind 💨, hot 🥵, cold 🥶.
+      UI: a menu/grid of the symbols (tap to add, tap again to remove; order kept), plus temperature: a toggle
+      "Range" between one value and min–max, number fields in the display unit (°C/°F from the unit setting).
+      Shown in the entry and the list row as `☀️⛈ 2–14 °C`.
+- [ ] **L-4** Peak book list row: one line with the stats when present:
+      `☀️ 14 °C · ⬆️1400 ⬇️1400 · 14.2 km · 6:30 (moving 5:10) · T4` — total and moving time both shown when known.
       Search (`PeakBookView` haystack) also covers huts, difficulty and weather.
 - [ ] **L-5** Stats (`PeakBookStats`): total ascent and distance per year, next to the peaks per year.
 
@@ -131,12 +149,13 @@ Decisions:
         a flat line → ~0, noise on a climb → the climb), a real GPX fixture compared with known values from
         another tool (± 5 %), dense vs. thinned copy of the same track give the same result.
       - **Time**: total = last − first timestamp. Moving time = sum of segments with speed above ~1 km/h and
-        no gap longer than a few minutes. No times → time stays empty (user types it).
-      - Also from the track: highest point (and whether it matches a peak of the entry), start point (for the
-        weather lookup), bounding box.
+        no gap longer than a few minutes. Both are written (`time`, `moving_time`) and both shown. No times →
+        both stay empty (user types them).
+      - Also from the track: highest point (and whether it matches a peak of the entry), start point (for a
+        future weather lookup), bounding box.
 - [ ] **L-8** Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
       and KML as imported types in `project.yml`). Copies the file to `Tracks/<entry name>.gpx`, sets `track:`,
-      fills ascent/descent/distance/time — overwriting only empty fields, or after asking. Shows a summary sheet
+      fills ascent/descent/distance/time/moving time — overwriting only empty fields, or after asking. Shows a summary sheet
       first ("⬆️1412 ⬇️1398 · 14.3 km · 6:31 — use these?"). Also: open a GPX from Files/AirDrop/another app
       ("Open in Peaker" → new entry or attach to an existing one), later.
 - [ ] **L-9** Suggest peaks from the track: peaks within ~50 m (horizontal) of the track's high points, from the
@@ -170,7 +189,31 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
       all installed huts, "Add “…” without data" for typed names. Rows show kind, elevation, operator (club).
 - [ ] **L-15** Optional: huts on the map/viewer (small hut symbol), hut detail with website link.
 
-## Phase 4 — Weather
+## Order and size
+
+1. Phase 1 (L-1…L-5, incl. the weather picker L-3b): small/medium, unblocks everything else — start here.
+2. Phase 2 (L-6…L-9): medium; L-7 needs the most care (tests first).
+3. Phase 3 (L-11…L-14): medium, spans pipeline + pack rebuild + app.
+4. Later: L-10, L-15, and the automatic weather lookup below.
+
+
+
+## Decisions
+
+- Weather: entered by hand (symbols + temperature); the automatic lookup (WeatherKit, maybe Open-Meteo) is a
+  future item.
+- Time: total and moving time are both stored and shown.
+- Fixed words (difficulty scales, weather conditions) are stored in English and translated on screen
+  ("Via ferrata B" in the file, "Klettersteig B" on a German phone).
+
+## Open questions
+
+- Should a track import also create the entry (date, peaks) when started from the peak book's "+"?
+
+## Future — automatic weather lookup (not planned now)
+
+Decided 2026-11-29: not now; weather is entered by hand (L-3b). Kept for later, when the lookup would fill the
+same `weather`/`temperature` keys as a suggestion.
 
 **Finding (the question "is there a free and easy way?"): yes.**
 
@@ -179,35 +222,20 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
 | **Apple WeatherKit** (recommended) | Included in the Apple Developer Program (500,000 calls/month) | Daily and hourly history back to about Aug 2021 (sources say 2021 or 2022); one request covers at most a contiguous 10-day window | Native Swift API, no key or server; needs the WeatherKit capability on the App ID + entitlement; must show the Apple Weather attribution (logo + legal link) where data is shown. Forum reports of occasional 404s/gaps for some places and dates → handle "not available". |
 | Open-Meteo Historical API (`/v1/archive`, ERA5 / ERA5-Land / IFS) | Free, no key — **for non-commercial use only** (commercial needs a paid plan) | Back to 1940 (ERA5), ~9–25 km grid; the archive lags a few days (recent days come from its forecast API's `past_days`) | Simple JSON over HTTPS; CC BY 4.0 attribution. Fine as a fallback for tours before 2021 if the app stays free/non-commercial. |
 
-- [ ] **L-16** Enable WeatherKit: Developer portal → Identifiers → `com.moritzwolf.peaker` → App Services →
+- [ ] *(future)* **L-16** Enable WeatherKit: Developer portal → Identifiers → `com.moritzwolf.peaker` → App Services →
       WeatherKit; add the `com.apple.developer.weatherkit` entitlement in `project.yml`; check CI signing still works.
-- [ ] **L-17** `WeatherLookup` (app): place = track start (or the first peak's coordinates, else the current
+- [ ] *(future)* **L-17** `WeatherLookup` (app): place = track start (or the first peak's coordinates, else the current
       position); date = entry date; hours = the track's start–end if it has times, else 08:00–16:00 local.
       `WeatherService.shared.weather(for:including: .hourly(startDate:endDate:), .daily(startDate:endDate:))`.
-      Summary in PeakerKit (testable): dominant condition → emoji (☀️ 🌤 ⛅ ☁️ 🌧 ⛈ 🌨 🌫), min–max
-      temperature, max wind, precipitation if any → e.g. "🌤 mostly sunny, 4–15 °C, wind 25 km/h".
+      Summary in PeakerKit (testable): dominant conditions → `WeatherCondition` keywords, min–max
+      temperature.
       Note: weather is for the valley-scale grid cell, not the summit; mountain temperatures will be lower —
       say so in the UI, or adjust temperature by the lapse rate (−0.65 °C/100 m) to the peak's height.
-- [ ] **L-18** UI: "Look up weather" button in the Tour section (only for past dates; for a planned entry later:
-      a forecast). Writes the text into `weather`, editable; shows the Apple Weather attribution. Never
+- [ ] *(future)* **L-18** UI: "Look up weather" button in the Tour section (only for past dates; for a planned entry later:
+      a forecast). Fills `weather` (condition keywords) and `temperature`, editable; shows the Apple Weather attribution. Never
       overwrites typed text without asking. Optional: look it up automatically when a track is imported.
-- [ ] **L-19** Optional fallback: Open-Meteo archive for dates before WeatherKit's history (decide on the
+- [ ] *(future)* **L-19** Optional fallback: Open-Meteo archive for dates before WeatherKit's history (decide on the
       non-commercial question first).
-
-## Order and size
-
-1. Phase 1 (L-1…L-5): small/medium, unblocks everything else — start here.
-2. Phase 2 (L-6…L-9): medium; L-7 needs the most care (tests first).
-3. Phase 4 (L-16…L-18): small once the capability is enabled (needs access to the Apple developer account).
-4. Phase 3 (L-11…L-14): medium, spans pipeline + pack rebuild + app.
-
-## Open questions
-
-- Weather: WeatherKit only, or also Open-Meteo for older tours? (Depends on whether the app is commercial.)
-- Time: show total time, moving time or both in the list?
-- Difficulty labels: English scale names in the file ("Via ferrata B") or localized ("Klettersteig B")?
-  Proposal: English in the file, localized display later.
-- Should a track import also create the entry (date, peaks) when started from the peak book's "+"?
 
 ## Sources
 
