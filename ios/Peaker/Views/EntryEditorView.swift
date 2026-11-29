@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// Edit one peak book entry, laid out like the entry page (`EntryView`) with every value editable in place:
-/// status and date, the peaks, a card with the tour numbers, weather and companions, photos, the route (track,
-/// difficulty, huts) and the notes. Saves as you type.
+/// status and date, the peaks, one card with the track, the tour numbers, weather, companions, difficulty and
+/// huts, then photos and the notes. Saves as you type.
 ///
 /// While open, saves keep the file name (the list and navigation refer to the entry by it); the file is renamed
 /// to match the entry, if the app named it, when the editor closes.
@@ -55,9 +55,6 @@ struct EntryEditorView: View {
                 peaksRow
                 summaryCard
                 photosRow
-                if entry.status != .planned {
-                    routeCard
-                }
                 notesCard
                 Button("Delete Entry", role: .destructive) { confirmsDelete = true }
                     .font(.body.weight(.semibold))
@@ -223,10 +220,14 @@ struct EntryEditorView: View {
         .padding(.horizontal, 20)
     }
 
-    /// The tour numbers in tiles (not for wishlist entries), then weather and companions as bubbles.
+    /// The tour in one card (not for wishlist entries): the track, the numbers in tiles; then weather and
+    /// companions as bubbles, the difficulty and the huts.
     private var summaryCard: some View {
         VStack(spacing: 0) {
             if entry.status != .planned {
+                trackRow
+                    .padding(.horizontal, 14)
+                Divider()
                 Grid(horizontalSpacing: 1, verticalSpacing: 1) {
                     GridRow {
                         StatField(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit,
@@ -278,6 +279,11 @@ struct EntryEditorView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
+            if entry.status != .planned {
+                Divider()
+                difficultyAndHuts
+                    .padding(.horizontal, 14)
+            }
         }
         .editorCard()
         .clipShape(.rect(cornerRadius: 18))
@@ -373,10 +379,11 @@ struct EntryEditorView: View {
         .disabled(addsPhotos)
     }
 
-    /// The track (import, profile, remove), the difficulty and the huts.
-    private var routeCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let path = entry.tour.track {
+    /// The track: import it, or its profile with Replace and Remove.
+    @ViewBuilder
+    private var trackRow: some View {
+        if let path = entry.tour.track {
+            VStack(alignment: .leading, spacing: 0) {
                 TrackRow(path: path)
                     .padding(.vertical, 12)
                 HStack(spacing: 16) {
@@ -387,21 +394,27 @@ struct EntryEditorView: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .padding(.bottom, 12)
-            } else {
-                Button {
-                    tourUI.importsTrack = true
-                } label: {
-                    HStack {
-                        Label("Import track (GPX, KML)", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
-                        Spacer()
-                        if tourUI.importing { ProgressView() }
-                    }
-                    .frame(minHeight: 52)
-                    .contentShape(Rectangle())
-                }
-                .font(.body.weight(.semibold))
             }
-            Divider()
+        } else {
+            Button {
+                tourUI.importsTrack = true
+            } label: {
+                HStack {
+                    Label("Import track (GPX, KML)", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+                    Spacer()
+                    if tourUI.importing { ProgressView() }
+                }
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(EntryView.accent)
+        }
+    }
+
+    /// Difficulty and huts, each a row of bubbles.
+    private var difficultyAndHuts: some View {
+        VStack(alignment: .leading, spacing: 0) {
             labelledBubbles("Difficulty") {
                 ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { _, text in
                     TagBubble(text: Difficulty(text).localizedText) { entry.tour.difficulty.removeAll { $0 == text } }
@@ -422,9 +435,6 @@ struct EntryEditorView: View {
                     .accessibilityIdentifier("tour.addHut")
             }
         }
-        .padding(.horizontal, 16)
-        .editorCard()
-        .padding(.horizontal, 16)
     }
 
     private func labelledBubbles<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
