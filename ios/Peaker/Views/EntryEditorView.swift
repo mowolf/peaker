@@ -28,13 +28,19 @@ struct EntryEditorView: View {
     @State private var showsCamera = false
     @State private var addsPhotos = false
     @State private var viewedPhoto: ViewedPhoto?
+    /// Presented from `EntryView`: called with the entry as saved (maybe renamed) when the editor closes, and when
+    /// it was deleted. A Done button closes the sheet.
+    private let onClose: ((StoredEntry) -> Void)?
+    private let onDelete: (() -> Void)?
 
     struct ViewedPhoto: Identifiable {
         let index: Int
         var id: Int { index }
     }
 
-    init(stored: StoredEntry) {
+    init(stored: StoredEntry, onClose: ((StoredEntry) -> Void)? = nil, onDelete: (() -> Void)? = nil) {
+        self.onClose = onClose
+        self.onDelete = onDelete
         opened = stored
         _stored = State(initialValue: stored)
         _entry = State(initialValue: stored.entry)
@@ -67,7 +73,7 @@ struct EntryEditorView: View {
         }
         .fullScreenCover(isPresented: $editsNotes) {
             // The form isn't on screen meanwhile (its save task is paused): the editor saves as you type.
-            NotesEditorView(text: $entry.body, title: navigationTitle) { save(rename: false) }
+            NotesEditorView(text: $entry.body, title: navigationTitle) { _ = save(rename: false) }
         }
         .sheet(isPresented: $showsCompanionPicker) {
             CompanionPickerView(companions: $entry.companions)
@@ -109,7 +115,9 @@ struct EntryEditorView: View {
         }
         .onDisappear {
             // Covered by the notes editor, the camera or a photo: still open, so keep the file name.
-            save(rename: !editsNotes && !showsCamera && viewedPhoto == nil)
+            let closes = !editsNotes && !showsCamera && viewedPhoto == nil
+            let saved = save(rename: closes)
+            if closes, !isDeleted { onClose?(saved) }
         }
     }
 
@@ -245,6 +253,12 @@ struct EntryEditorView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if onClose != nil {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", systemImage: "checkmark") { dismiss() }
+                    .accessibilityIdentifier("entry.done")
+            }
+        }
         // Jump to the peak on the map, with the camera circling it (closes the peak book).
         let onMap = mapPeaks
         if !onMap.isEmpty {
@@ -354,15 +368,20 @@ struct EntryEditorView: View {
 
     // MARK: Saving
 
-    private func save(rename: Bool) {
-        guard !isDeleted else { return }
+    /// Returns the entry as stored afterwards.
+    @discardableResult
+    private func save(rename: Bool) -> StoredEntry {
+        guard !isDeleted else { return stored }
         // Nothing to write unless the entry changed or its app-given name no longer fits.
         let renames = rename && opened.entry.hasAutomaticName(stored.fileName) && !entry.hasAutomaticName(stored.fileName)
-        guard entry != stored.entry || renames else { return }
+        guard entry != stored.entry || renames else { return stored }
         do {
-            stored = try model.peakBook.save(stored, as: entry, rename: rename, namedAfter: opened.entry)
+            let saved = try model.peakBook.save(stored, as: entry, rename: rename, namedAfter: opened.entry)
+            stored = saved
+            return saved
         } catch {
             self.error = error.localizedDescription
+            return stored
         }
     }
 
@@ -370,6 +389,7 @@ struct EntryEditorView: View {
         do {
             try model.peakBook.delete(stored)
             isDeleted = true
+            onDelete?()
             dismiss()
         } catch {
             self.error = error.localizedDescription

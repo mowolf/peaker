@@ -2,7 +2,7 @@ import PeakerKit
 import SwiftUI
 
 /// The peak book: statistics, the wishlist and climbed peaks by year; a filter narrows it to climbed peaks or the
-/// wishlist. Entries open in the editor.
+/// wishlist. Entries open to read (`EntryView`); new ones in the editor.
 struct PeakBookView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -28,7 +28,13 @@ struct PeakBookView: View {
 
     @State private var filter = Filter.all
     @State private var query = ""
-    @State private var path: [String] = []
+    @State private var path: [Route] = []
+
+    /// An entry to read, or (for a new one) the editor.
+    enum Route: Hashable {
+        case entry(String)
+        case editor(String)
+    }
     @State private var pendingDelete: StoredEntry?
     @State private var error: String?
 
@@ -40,7 +46,12 @@ struct PeakBookView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $query, prompt: "Peaks, notes, companions")
                 .toolbar { toolbar }
-                .navigationDestination(for: String.self) { editor(for: $0) }
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .entry(let fileName): EntryView(fileName: fileName)
+                    case .editor(let fileName): editor(for: fileName)
+                    }
+                }
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
                 .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
@@ -63,7 +74,7 @@ struct PeakBookView: View {
             ForEach(sections(shownEntries), id: \.title) { section in
                 Section(section.title) {
                     ForEach(section.entries) { stored in
-                        NavigationLink(value: stored.fileName) { BookRow(stored: stored) }
+                        NavigationLink(value: Route.entry(stored.fileName)) { BookRow(stored: stored) }
                             .swipeActions {
                                 // Not role .destructive: that removes the row at once, while the entry is only
                                 // deleted after the confirmation; the list then no longer matched its data (crash).
@@ -197,7 +208,7 @@ struct PeakBookView: View {
             : PeakEntry(date: nil, status: .summited, peaks: [])  // the date is picked in the editor
         do {
             let stored = try model.peakBook.create(entry, resolvedIDs: [])
-            path.append(stored.fileName)
+            path.append(.editor(stored.fileName))
         } catch {
             self.error = error.localizedDescription
         }

@@ -121,7 +121,7 @@ private struct EntryRow: View {
                     Text(line).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                 }
                 NavigationLink {
-                    EntryEditorView(stored: stored)
+                    EntryView(fileName: stored.fileName)
                 } label: {
                     Label(summary == nil ? "Write about it" : "Open notes", systemImage: "square.and.pencil")
                         .font(.footnote.weight(.semibold))
