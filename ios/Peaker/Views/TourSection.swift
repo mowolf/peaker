@@ -16,8 +16,7 @@ struct TourUI {
     var showsWeather = false
     var showsDifficulty = false
     var editsTime: TimeField?
-    var addsHut = false
-    var hutName = ""
+    var showsHutPicker = false
 
     enum TimeField: String, Identifiable {
         case total, moving
@@ -103,10 +102,8 @@ struct TourSection: View {
                 }
             }
             .onDelete { tour.huts.remove(atOffsets: $0) }
-            Button("Add hut or place to eat", systemImage: "plus") {
-                ui.hutName = ""
-                ui.addsHut = true
-            }
+            Button("Add hut or place to eat", systemImage: "plus") { ui.showsHutPicker = true }
+                .accessibilityIdentifier("tour.addHut")
         } header: {
             Text("Tour")
         } footer: {
@@ -170,6 +167,11 @@ struct TourSheets: ViewModifier {
                 DifficultyPickerView { entry.tour.difficulty.append($0) }
                     .environment(model)
             }
+            .sheet(isPresented: $ui.showsHutPicker) {
+                HutPickerView(near: entry.peaks.compactMap(\.coordinate) + (model.currentViewpoint.map { [$0] } ?? []),
+                              trackPath: entry.tour.track, taken: entry.tour.huts) { entry.tour.huts.append($0) }
+                    .environment(model)
+            }
             .sheet(item: $ui.editsTime) { field in
                 DurationPicker(title: field == .total ? "Total time" : "Moving time",
                                minutes: field == .total ? $entry.tour.time : $entry.tour.movingTime)
@@ -191,7 +193,7 @@ struct TourSheets: ViewModifier {
     }
 }
 
-/// Import errors and the hut name prompt (apart from `TourSheets` to keep each modifier chain short to type-check).
+/// Import errors (apart from `TourSheets` to keep each modifier chain short to type-check).
 private struct TourAlerts: ViewModifier {
     @Binding var entry: PeakEntry
     @Binding var ui: TourUI
@@ -203,16 +205,6 @@ private struct TourAlerts: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(ui.importError ?? "")
-            }
-            .alert("Add hut or place to eat", isPresented: $ui.addsHut) {
-                TextField("Name", text: $ui.hutName)
-                Button("Add") {
-                    let name = Companions.clean(ui.hutName)
-                    if !name.isEmpty { entry.tour.huts.append(PeakEntry.Peak(id: nil, name: name)) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Choosing huts from the map data comes later.")
             }
     }
 }

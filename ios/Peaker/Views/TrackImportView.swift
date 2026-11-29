@@ -23,6 +23,8 @@ struct TrackImport: Sendable {
     var mapHeights: TrackStats?
     /// Peaks the track passes (installed peak data).
     var peaks: [PeakInfo]
+    /// Huts and places to eat the track passes.
+    var huts: [HutInfo]
 
     static func read(_ url: URL, packs: PackSnapshot) async throws -> TrackImport {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -54,8 +56,9 @@ struct TrackImport: Sendable {
             let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
             peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
         }
+        let huts = HutsAlongTrack.find(track, in: packs.peakDatabases)
         return TrackImport(data: data, fileExtension: fileExtension, fileName: fileName, track: track,
-                           recorded: recorded, mapHeights: mapHeights, peaks: peaks)
+                           recorded: recorded, mapHeights: mapHeights, peaks: peaks, huts: huts)
     }
 
     /// Heights from the downloaded tiles (30 m where available), or nil when the track's area isn't downloaded.
@@ -85,12 +88,16 @@ struct TrackImportSheet: View {
     @State private var replace = false
     @State private var setDate = false
     @State private var addPeaks: Set<String> = []
+    @State private var addHuts: Set<String> = []
     @State private var error: String?
 
     private var stats: TrackStats { useMapHeights ? result.mapHeights ?? result.recorded : result.recorded }
     private var trackDay: DayDate? { TrackStats.day(of: result.track) }
     private var newPeaks: [PeakInfo] {
         result.peaks.filter { p in !entry.peaks.contains { $0.id == p.id || $0.name == p.displayName(language: model.settings.peakLanguage) } }
+    }
+    private var newHuts: [HutInfo] {
+        result.huts.filter { h in !entry.tour.huts.contains { $0.id == h.id } }
     }
     private var hasValues: Bool {
         let t = entry.tour
@@ -157,6 +164,10 @@ struct TrackImportSheet: View {
                         }
                     }
                 }
+
+                if !newHuts.isEmpty {
+                    HutChoices(huts: newHuts, chosen: $addHuts)
+                }
             }
             .navigationTitle("Import track")
             .navigationBarTitleDisplayMode(.inline)
@@ -178,6 +189,7 @@ struct TrackImportSheet: View {
             // No recorded heights: the map's are the only ones (already used for `recorded`).
             useMapHeights = false
             addPeaks = Set(newPeaks.map(\.id))
+            addHuts = Set(newHuts.map(\.id))
             setDate = entry.date == nil
         }
     }
@@ -205,6 +217,10 @@ struct TrackImportSheet: View {
             entry.tour = tour
             for peak in newPeaks where addPeaks.contains(peak.id) {
                 entry.peaks.append(PeakEntry.Peak(peak, language: model.settings.peakLanguage))
+            }
+            for hut in newHuts where addHuts.contains(hut.id) {
+                entry.tour.huts.append(PeakEntry.Peak(id: hut.id, name: hut.displayName(language: model.settings.peakLanguage),
+                                                      elevation: hut.elevation, coordinate: hut.coordinate))
             }
             if setDate, let day = trackDay { entry.date = day }
             dismiss()
@@ -266,6 +282,30 @@ struct TrackRow: View {
             }.value
             stats = loaded
             failed = loaded == nil
+        }
+    }
+}
+
+/// "Huts on the way" in the track review: a toggle per hut the track passes.
+private struct HutChoices: View {
+    @Environment(AppModel.self) private var model
+    let huts: [HutInfo]
+    @Binding var chosen: Set<String>
+
+    var body: some View {
+        Section("Huts on the way") {
+            ForEach(huts) { hut in
+                Toggle(isOn: Binding(get: { chosen.contains(hut.id) },
+                                     set: { if $0 { chosen.insert(hut.id) } else { chosen.remove(hut.id) } })) {
+                    HStack {
+                        Label(hut.displayName(language: model.settings.peakLanguage), systemImage: hut.systemImage)
+                        Spacer()
+                        if let e = hut.elevation {
+                            Text(model.settings.elevation(e)).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
+            }
         }
     }
 }

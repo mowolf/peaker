@@ -30,6 +30,10 @@ final class EntryEditorUITests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         assertEditorStillOpen(app, after: "difficulty")
 
+        open(app, "tour.addHut", expecting: "Add hut or place to eat")
+        app.buttons["Close"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "huts")
+
         open(app, "entry.addCompanion", expecting: "Add companion")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "companions")

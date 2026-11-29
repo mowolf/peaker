@@ -1,6 +1,6 @@
 # Tour log: weather, track stats, huts, difficulty — implementation plan
 
-Status: **phases 1 and 2 done** (L-1…L-9, the profile of L-10); phase 3 (huts) open. Decisions from the review (2026-11-29) are worked in: weather is
+Status: **phases 1–3 done** (L-1…L-14; the profile of L-10). Open: the track and huts on the 3D map (L-10, L-15). Decisions from the review (2026-11-29) are worked in: weather is
 entered by hand (WeatherKit lookup moved to the future list), total *and* moving time are shown, scale and weather
 names are stored in English and translated on screen. Tick the boxes as work lands, and keep this file the source of truth
 across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
@@ -173,7 +173,7 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
   Alpenverein Sektion …", "ÖAV", "SAC", "CAI") lets the app show the club, and `website` links to the hut page.
 - Wikidata (CC0) via the `wikidata` tag for extra names/links, as for peaks.
 
-- [ ] **L-11** Pipeline: extract huts per country with osmium (same Geofabrik extracts as the peaks):
+- [x] **L-11** *(`pipeline/peaker_pipeline/peaks/huts.py`; one read of each extract for peaks and huts; tests in `tests/test_huts.py`)* Pipeline: extract huts per country with osmium (same Geofabrik extracts as the peaks):
       - `tourism=alpine_hut` (staffed mountain huts), `tourism=wilderness_hut` (bivouacs, unstaffed huts),
         `amenity=shelter` + `shelter_type=basic_hut`;
       - Einkehr: `amenity=restaurant|cafe|biergarten` that are mountain places: name matches Alm/Alpe/Hütte/
@@ -183,11 +183,11 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
       - fields: id (`wd:` or `osm:n/w…`), name + `name:*`, kind (hut/bivouac/shelter/restaurant), lat, lon, ele
         (OSM `ele`, else DEM), operator, website, capacity (`beds`), opening hours.
       Tests with a small OSM fixture, like the peaks.
-- [ ] **L-12** Pack DB: new **optional** table `huts` (+ R-tree + FTS), like `peak_texts` ("older DBs lack it"),
+- [x] **L-12** *(`huts`, `huts_rtree`, `huts_fts`; manifest/report list the counts)* Pack DB: new **optional** table `huts` (+ R-tree + FTS), like `peak_texts` ("older DBs lack it"),
       so no schema version bump; document in `docs/pack-format.md`. Packs get rebuilt by the weekly job.
-- [ ] **L-13** App: `HutDatabase` (search by name, near a point/box), matching for entries like B-3
+- [x] **L-13** *(`HutDatabase` in `PeakDatabase.swift`: near a point, search; huts are stored on entries like peaks, matching by ID)* App: `HutDatabase` (search by name, near a point/box), matching for entries like B-3
       (id → alias → nearest within 200 m → snapshot).
-- [ ] **L-14** Hut picker, like `PeakPickerView`: "Near this tour" (around the entry's peaks/track), search over
+- [x] **L-14** *(`HutPickerView`: on the track, near the tour, search, typed; the track review also offers huts on the way)* Hut picker, like `PeakPickerView`: "Near this tour" (around the entry's peaks/track), search over
       all installed huts, "Add “…” without data" for typed names. Rows show kind, elevation, operator (club).
 - [ ] **L-15** Optional: huts on the map/viewer (small hut symbol), hut detail with website link.
 

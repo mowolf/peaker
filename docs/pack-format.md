@@ -77,6 +77,9 @@ Tables (schema version 1, `PRAGMA user_version = 1`):
 | `peaks_rtree` | R-tree on (lat, lon) for "peaks near me" |
 | `peaks_fts` | FTS5 over names (contentless, diacritics removed) for search |
 | `peak_aliases` | other IDs of the same peak (e.g. `osm:n123` → `wd:Q1374`) |
+| `peak_texts` | Wikipedia intros per peak and language (optional: older DBs lack it) |
+| `huts` | huts and mountain places to eat (optional: older DBs lack it): `id` (`wd:Q…` / `osm:n…` / `osm:w…`), `name`, `names`, `lat`, `lon`, `ele`, `kind` (`hut`, `bivouac`, `restaurant`), `operator` (e.g. the alpine club section), `website`, `beds`, `wikidata` |
+| `huts_rtree`, `huts_fts` | R-tree and name search for `huts`, like the peak ones |
 | `meta` | `schema_version`, `country`, `built_at`, `sources` |
 
 Peaks near the border appear in several packs. The app de-duplicates by `id` when it

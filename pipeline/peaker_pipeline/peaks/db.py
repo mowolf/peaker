@@ -46,11 +46,28 @@ CREATE VIRTUAL TABLE peaks_fts USING fts5(name, names, alt_names, content='', to
 -- Wikipedia article intros (CC BY-SA 4.0; the app shows source and licence). Optional: older DBs lack it.
 CREATE TABLE peak_texts (peak_id TEXT NOT NULL, lang TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,
                          PRIMARY KEY (peak_id, lang));
+-- Huts and mountain places to eat, for the peak book (peaks/huts.py). Optional: older DBs lack it.
+CREATE TABLE huts (
+    rowid       INTEGER PRIMARY KEY,
+    id          TEXT NOT NULL UNIQUE,      -- wd:Q… | osm:n… | osm:w…
+    name        TEXT NOT NULL,
+    names       TEXT,                      -- JSON {{lang: name}}
+    lat         REAL NOT NULL,
+    lon         REAL NOT NULL,
+    ele         REAL,                      -- metres (OSM, else DEM)
+    kind        TEXT NOT NULL,             -- hut | bivouac | restaurant
+    operator    TEXT,                      -- e.g. "DAV Sektion München" (alpine club huts)
+    website     TEXT,
+    beds        INTEGER,
+    wikidata    TEXT
+);
+CREATE VIRTUAL TABLE huts_rtree USING rtree(rowid, min_lat, max_lat, min_lon, max_lon);
+CREATE VIRTUAL TABLE huts_fts USING fts5(name, names, content='', tokenize='unicode61 remove_diacritics 2');
 """
 
 
 def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
-                  texts: dict[str, list[tuple[str, str, str]]] | None = None) -> None:
+                  texts: dict[str, list[tuple[str, str, str]]] | None = None, huts: list | None = None) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -86,11 +103,52 @@ def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
         con.executemany("INSERT OR IGNORE INTO peak_texts VALUES (?, ?, ?, ?)",
                         [(pid, lang, title, text) for pid, rows in (texts or {}).items() if pid in seen
                          for lang, title, text in rows])
+        _write_huts(con, huts or [])
         con.commit()
         con.execute("VACUUM")
     finally:
         con.close()
     tmp.replace(path)
+
+
+def _write_huts(con: sqlite3.Connection, huts: list) -> None:
+    seen: set[str] = set()
+    rows, rtree, fts = [], [], []
+    ordered = sorted(huts, key=lambda h: (h.kind != "hut", h.kind != "bivouac", h.name, h.id))
+    for i, h in enumerate(ordered, start=1):
+        if h.id in seen:
+            continue
+        seen.add(h.id)
+        names = json.dumps(h.names, ensure_ascii=False, sort_keys=True) if h.names else None
+        rows.append((i, h.id, h.name, names, round(h.lat, 6), round(h.lon, 6), h.ele, h.kind, h.operator,
+                     h.website, h.beds, h.wikidata))
+        rtree.append((i, h.lat, h.lat, h.lon, h.lon))
+        fts.append((i, h.name, " ".join(h.names.values())))
+    con.executemany(f"INSERT INTO huts VALUES ({','.join('?' * 12)})", rows)
+    con.executemany("INSERT INTO huts_rtree VALUES (?, ?, ?, ?, ?)", rtree)
+    con.executemany("INSERT INTO huts_fts(rowid, name, names) VALUES (?, ?, ?)", fts)
+
+
+def read_huts_db(path: Path | str) -> list:
+    """Huts of a peak DB (empty for DBs from before the huts table)."""
+    from .huts import Hut
+
+    con = sqlite3.connect(path)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'huts'").fetchone():
+            return []
+        out = []
+        for hid, name, names, lat, lon, ele, kind, operator, website, beds, wikidata in con.execute(
+                "SELECT id, name, names, lat, lon, ele, kind, operator, website, beds, wikidata FROM huts"):
+            osm_type, osm_id = ("n", 0)
+            if hid.startswith("osm:") and len(hid) > 5 and hid[5:].isdigit():
+                osm_type, osm_id = hid[4], int(hid[5:])
+            out.append(Hut(lat=lat, lon=lon, name=name, kind=kind, names=json.loads(names) if names else {},
+                           ele=ele, operator=operator, website=website, beds=beds, wikidata=wikidata,
+                           osm_type=osm_type, osm_id=osm_id))
+        return out
+    finally:
+        con.close()
 
 
 def read_peak_db(path: Path | str) -> list[Peak]:
