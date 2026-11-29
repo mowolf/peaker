@@ -47,7 +47,8 @@ final class EntryEditorUITests: XCTestCase {
         }
         button.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5),
-                      "\(title) didn't open; app state \(app.state.rawValue)", file: file, line: line)
+                      "\(title) didn't open; app state \(app.state.rawValue); screens: \(screens(app))",
+                      file: file, line: line)
         // Still there a moment later (not closed again right away).
         sleep(1)
         XCTAssertEqual(app.state, .runningForeground, "app is gone after opening \(title)", file: file, line: line)
@@ -60,7 +61,13 @@ final class EntryEditorUITests: XCTestCase {
         sleep(1)
         XCTAssertEqual(app.state, .runningForeground, "app is gone after \(what)", file: file, line: line)
         XCTAssertTrue(app.buttons["tour.weather"].firstMatch.waitForExistence(timeout: 5),
-                      "editor closed after \(what)", file: file, line: line)
+                      "editor closed after \(what); screens: \(screens(app))", file: file, line: line)
+    }
+
+    /// Titles of the navigation bars on screen, for failure messages.
+    @MainActor
+    private func screens(_ app: XCUIApplication) -> String {
+        app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ")
     }
 
     /// Location/camera permission prompts at launch.

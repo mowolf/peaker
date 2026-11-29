@@ -5,30 +5,41 @@ import UniformTypeIdentifiers
 // The tour log part of an entry (docs/tour-log-plan.md, phase 1): weather, ascent/descent, distance, times,
 // difficulty, huts. Values are stored in metres/km/°C/minutes and shown in the unit setting.
 
-/// "Tour" section of the entry editor.
-struct TourSection: View {
-    @Environment(AppModel.self) private var model
-    @Binding var entry: PeakEntry
-    /// The entry's file name without ".md", for the track copy.
-    let stem: String
-    private var tour: PeakEntry.Tour {
-        get { entry.tour }
-        nonmutating set { entry.tour = newValue }
-    }
-    @State private var importsTrack = false
-    @State private var importing = false
-    @State private var imported: IdentifiedImport?
-    @State private var importError: String?
-    @State private var showsWeather = false
-    @State private var showsDifficulty = false
-    @State private var editsTime: TimeField?
-    @State private var addsHut = false
-    @State private var hutName = ""
+/// What the Tour section has open (sheets, alerts, the file importer). Kept by the entry editor and presented
+/// from the editor's form (`TourSheets`), not from inside the section: a sheet presented from a list row closed
+/// again at once and took the editor with it.
+struct TourUI {
+    var importsTrack = false
+    var importing = false
+    var imported: IdentifiedImport?
+    var importError: String?
+    var showsWeather = false
+    var showsDifficulty = false
+    var editsTime: TimeField?
+    var addsHut = false
+    var hutName = ""
 
     enum TimeField: String, Identifiable {
         case total, moving
         var id: String { rawValue }
     }
+
+    struct IdentifiedImport: Identifiable {
+        let id = UUID()
+        let value: TrackImport
+    }
+}
+
+/// "Tour" section of the entry editor. Its pickers are presented by `TourSheets`.
+struct TourSection: View {
+    @Environment(AppModel.self) private var model
+    @Binding var entry: PeakEntry
+    @Binding var ui: TourUI
+    private var tour: PeakEntry.Tour {
+        get { entry.tour }
+        nonmutating set { entry.tour = newValue }
+    }
+    typealias TimeField = TourUI.TimeField
 
     var body: some View {
         let settings = model.settings
@@ -40,20 +51,20 @@ struct TourSection: View {
                     }
             }
             Button {
-                importsTrack = true
+                ui.importsTrack = true
             } label: {
                 HStack {
                     Label(tour.track == nil ? "Import track (GPX, KML)" : "Replace track", systemImage: "square.and.arrow.down")
-                    if importing {
+                    if ui.importing {
                         Spacer()
                         ProgressView()
                     }
                 }
             }
-            .disabled(importing)
+            .disabled(ui.importing)
 
             Button {
-                showsWeather = true
+                ui.showsWeather = true
             } label: {
                 LabeledContent {
                     Text(weatherText(settings) ?? "Add").foregroundStyle(weatherText(settings) == nil ? .secondary : .primary)
@@ -79,7 +90,7 @@ struct TourSection: View {
                 Label(Difficulty(text).localizedText, systemImage: "gauge.with.dots.needle.33percent")
             }
             .onDelete { tour.difficulty.remove(atOffsets: $0) }
-            Button("Add difficulty", systemImage: "plus") { showsDifficulty = true }
+            Button("Add difficulty", systemImage: "plus") { ui.showsDifficulty = true }
                 .accessibilityIdentifier("tour.addDifficulty")
 
             ForEach(Array(tour.huts.enumerated()), id: \.offset) { _, hut in
@@ -93,8 +104,8 @@ struct TourSection: View {
             }
             .onDelete { tour.huts.remove(atOffsets: $0) }
             Button("Add hut or place to eat", systemImage: "plus") {
-                hutName = ""
-                addsHut = true
+                ui.hutName = ""
+                ui.addsHut = true
             }
         } header: {
             Text("Tour")
@@ -103,59 +114,6 @@ struct TourSection: View {
                 Text("Swipe the track to remove it from the entry; its file stays in the Tracks folder.")
             }
         }
-        .fileImporter(isPresented: $importsTrack, allowedContentTypes: [.gpx, .kml, .xml]) { result in
-            switch result {
-            case .success(let url): read(url)
-            case .failure(let error): importError = error.localizedDescription
-            }
-        }
-        .sheet(item: $imported) { item in
-            TrackImportSheet(result: item.value, entry: $entry, stem: stem)
-        }
-        .alert("Couldn't import the track", isPresented: Binding(get: { importError != nil },
-                                                                 set: { if !$0 { importError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(importError ?? "")
-        }
-        .sheet(isPresented: $showsWeather) {
-            WeatherPickerView(weather: $entry.tour.weather, temperature: $entry.tour.temperature)
-        }
-        .sheet(isPresented: $showsDifficulty) {
-            DifficultyPickerView { tour.difficulty.append($0) }
-        }
-        .sheet(item: $editsTime) { field in
-            DurationPicker(title: field == .total ? "Total time" : "Moving time",
-                           minutes: field == .total ? $entry.tour.time : $entry.tour.movingTime)
-        }
-        .alert("Add hut or place to eat", isPresented: $addsHut) {
-            TextField("Name", text: $hutName)
-            Button("Add") {
-                let name = Companions.clean(hutName)
-                if !name.isEmpty { tour.huts.append(PeakEntry.Peak(id: nil, name: name)) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Choosing huts from the map data comes later.")
-        }
-    }
-
-    private func read(_ url: URL) {
-        importing = true
-        let packs = model.packs.snapshot()
-        Task {
-            defer { importing = false }
-            do {
-                imported = IdentifiedImport(value: try await TrackImport.read(url, packs: packs))
-            } catch {
-                importError = error.localizedDescription
-            }
-        }
-    }
-
-    private struct IdentifiedImport: Identifiable {
-        let id = UUID()
-        let value: TrackImport
     }
 
     private func weatherText(_ settings: AppSettings) -> String? {
@@ -164,7 +122,7 @@ struct TourSection: View {
 
     private func timeRow(_ title: String, systemImage: String, minutes: Int?, field: TimeField) -> some View {
         Button {
-            editsTime = field
+            ui.editsTime = field
         } label: {
             LabeledContent {
                 Text(minutes.map(TourValues.formatMinutes) ?? "Add")
@@ -181,6 +139,81 @@ struct TourSection: View {
     private func converted(_ binding: Binding<Double?>, _ toDisplay: @escaping @MainActor (Double) -> Double,
                            _ fromDisplay: @escaping @MainActor (Double) -> Double) -> Binding<Double?> {
         Binding(get: { binding.wrappedValue.map(toDisplay) }, set: { binding.wrappedValue = $0.map(fromDisplay) })
+    }
+}
+
+/// The Tour section's sheets, alerts and file importer, attached to the editor's form.
+struct TourSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var entry: PeakEntry
+    @Binding var ui: TourUI
+    /// The entry's file name without ".md", for the track copy.
+    let stem: String
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $ui.importsTrack, allowedContentTypes: [.gpx, .kml, .xml]) { result in
+                switch result {
+                case .success(let url): read(url)
+                case .failure(let error): ui.importError = error.localizedDescription
+                }
+            }
+            .sheet(item: $ui.imported) { item in
+                TrackImportSheet(result: item.value, entry: $entry, stem: stem)
+                    .environment(model)
+            }
+            .sheet(isPresented: $ui.showsWeather) {
+                WeatherPickerView(weather: $entry.tour.weather, temperature: $entry.tour.temperature)
+                    .environment(model)
+            }
+            .sheet(isPresented: $ui.showsDifficulty) {
+                DifficultyPickerView { entry.tour.difficulty.append($0) }
+                    .environment(model)
+            }
+            .sheet(item: $ui.editsTime) { field in
+                DurationPicker(title: field == .total ? "Total time" : "Moving time",
+                               minutes: field == .total ? $entry.tour.time : $entry.tour.movingTime)
+            }
+            .modifier(TourAlerts(entry: $entry, ui: $ui))
+    }
+
+    private func read(_ url: URL) {
+        ui.importing = true
+        let packs = model.packs.snapshot()
+        Task {
+            defer { ui.importing = false }
+            do {
+                ui.imported = TourUI.IdentifiedImport(value: try await TrackImport.read(url, packs: packs))
+            } catch {
+                ui.importError = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Import errors and the hut name prompt (apart from `TourSheets` to keep each modifier chain short to type-check).
+private struct TourAlerts: ViewModifier {
+    @Binding var entry: PeakEntry
+    @Binding var ui: TourUI
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Couldn't import the track", isPresented: Binding(get: { ui.importError != nil },
+                                                                     set: { if !$0 { ui.importError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(ui.importError ?? "")
+            }
+            .alert("Add hut or place to eat", isPresented: $ui.addsHut) {
+                TextField("Name", text: $ui.hutName)
+                Button("Add") {
+                    let name = Companions.clean(ui.hutName)
+                    if !name.isEmpty { entry.tour.huts.append(PeakEntry.Peak(id: nil, name: name)) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Choosing huts from the map data comes later.")
+            }
     }
 }
 
