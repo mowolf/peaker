@@ -50,17 +50,43 @@ jobs:
         timeout-minutes: 20
         run: ios/scripts/ci-build.sh
 
-      - name: UI tests (simulator)
-        timeout-minutes: 25
-        run: ios/scripts/ci-uitest.sh
-
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log-${{ github.run_number }}
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 5
+
+  # UI tests on a simulator (~10 min). They run next to the TestFlight upload, not before it: a regression shows
+  # up here without holding back the build.
+  uitest:
+    name: UI tests
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26 and generate project
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "${xcode:-/Applications/Xcode.app}"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v xcbeautify >/dev/null || brew install xcbeautify
+          cd ios && xcodegen generate
+
+      - name: UI tests (simulator)
+        timeout-minutes: 30
+        run: ios/scripts/ci-uitest.sh
+
+      - name: Upload UI test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uitest-results-${{ github.run_number }}
           path: |
-            ${{ runner.temp }}/xcodebuild.log
             ${{ runner.temp }}/uitest.log
             ${{ runner.temp }}/uitests.xcresult
           if-no-files-found: ignore
