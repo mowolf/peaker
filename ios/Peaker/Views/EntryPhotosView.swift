@@ -6,34 +6,6 @@ import UIKit
 // camera. The files live in the peak book's Photos folder and are linked from the entry's Markdown
 // (`EntryPhotos`).
 
-/// The entry's photos as a grid of thumbnails; tap to view, long-press to remove.
-struct PhotoGrid: View {
-    let urls: [URL]
-    let onOpen: (Int) -> Void
-    let onRemove: (Int) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 4)], spacing: 4) {
-            ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                Button {
-                    onOpen(index)
-                } label: {
-                    PhotoThumbnail(url: url)
-                        .aspectRatio(1, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Remove Photo", systemImage: "trash", role: .destructive) { onRemove(index) }
-                }
-                .accessibilityLabel("Photo \(index + 1)")
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
 /// A square thumbnail of a stored photo, loaded off the main thread.
 struct PhotoThumbnail: View {
     let url: URL

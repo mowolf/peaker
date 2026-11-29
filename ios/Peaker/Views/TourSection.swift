@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 // The tour log part of an entry (docs/tour-log-plan.md, phase 1): weather, ascent/descent, distance, times,
 // difficulty, huts. Values are stored in metres/km/°C/minutes and shown in the unit setting.
 
-/// What the Tour section has open (sheets, alerts, the file importer). Kept by the entry editor and presented
-/// from the editor's form (`TourSheets`), not from inside the section: a sheet presented from a list row closed
-/// again at once and took the editor with it.
+/// What the tour parts of the editor have open (sheets, alerts, the file importer). Kept by the entry editor and
+/// presented from its root (`TourSheets`), not from inside a row: a sheet presented from a list row closed again at
+/// once and took the editor with it.
 struct TourUI {
     var importsTrack = false
     var importing = false
@@ -29,117 +29,7 @@ struct TourUI {
     }
 }
 
-/// "Tour" section of the entry editor. Its pickers are presented by `TourSheets`.
-struct TourSection: View {
-    @Environment(AppModel.self) private var model
-    @Binding var entry: PeakEntry
-    @Binding var ui: TourUI
-    private var tour: PeakEntry.Tour {
-        get { entry.tour }
-        nonmutating set { entry.tour = newValue }
-    }
-    typealias TimeField = TourUI.TimeField
-
-    var body: some View {
-        let settings = model.settings
-        Section {
-            if let path = tour.track {
-                TrackRow(path: path)
-                    .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) { tour.track = nil }
-                    }
-            }
-            Button {
-                ui.importsTrack = true
-            } label: {
-                HStack {
-                    Label(tour.track == nil ? "Import track (GPX, KML)" : "Replace track", systemImage: "square.and.arrow.down")
-                    if ui.importing {
-                        Spacer()
-                        ProgressView()
-                    }
-                }
-            }
-            .disabled(ui.importing)
-
-            Button {
-                ui.showsWeather = true
-            } label: {
-                LabeledContent {
-                    Text(weatherText(settings) ?? "Add").foregroundStyle(weatherText(settings) == nil ? .secondary : .primary)
-                } label: {
-                    Label("Weather", systemImage: "sun.max")
-                }
-            }
-            .foregroundStyle(.primary)
-            .accessibilityIdentifier("tour.weather")
-
-            NumberRow(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit, decimals: 0,
-                      value: converted($entry.tour.ascent, settings.elevationValue, settings.metres(fromElevation:)))
-            NumberRow(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit, decimals: 0,
-                      value: converted($entry.tour.descent, settings.elevationValue, settings.metres(fromElevation:)))
-            NumberRow(title: "Distance", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                      unit: settings.distanceUnit, decimals: 2,
-                      value: converted($entry.tour.distance, settings.distanceValue, settings.kilometres(fromDistance:)))
-            timeRow("Total time", systemImage: "clock", minutes: tour.time, field: .total)
-                .accessibilityIdentifier("tour.totalTime")
-            timeRow("Moving time", systemImage: "figure.hiking", minutes: tour.movingTime, field: .moving)
-
-            ForEach(Array(tour.difficulty.enumerated()), id: \.offset) { _, text in
-                Label(Difficulty(text).localizedText, systemImage: "gauge.with.dots.needle.33percent")
-            }
-            .onDelete { tour.difficulty.remove(atOffsets: $0) }
-            Button("Add difficulty", systemImage: "plus") { ui.showsDifficulty = true }
-                .accessibilityIdentifier("tour.addDifficulty")
-
-            ForEach(Array(tour.huts.enumerated()), id: \.offset) { _, hut in
-                HStack {
-                    Label(hut.displayName, systemImage: "house.lodge")
-                    Spacer()
-                    if let e = hut.elevation {
-                        Text(settings.elevation(e)).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-            }
-            .onDelete { tour.huts.remove(atOffsets: $0) }
-            Button("Add hut or place to eat", systemImage: "plus") { ui.showsHutPicker = true }
-                .accessibilityIdentifier("tour.addHut")
-        } header: {
-            Text("Tour")
-        } footer: {
-            if tour.track != nil {
-                Text("Swipe the track to remove it from the entry; its file stays in the Tracks folder.")
-            }
-        }
-    }
-
-    private func weatherText(_ settings: AppSettings) -> String? {
-        TourSummary.weather(tour, settings: settings, names: true)
-    }
-
-    private func timeRow(_ title: String, systemImage: String, minutes: Int?, field: TimeField) -> some View {
-        Button {
-            ui.editsTime = field
-        } label: {
-            LabeledContent {
-                Text(minutes.map(TourValues.formatMinutes) ?? "Add")
-                    .foregroundStyle(minutes == nil ? .secondary : .primary)
-                    .monospacedDigit()
-            } label: {
-                Label(title, systemImage: systemImage)
-            }
-        }
-        .foregroundStyle(.primary)
-    }
-
-    /// A stored value (metres, km) shown in the display unit.
-    private func converted(_ binding: Binding<Double?>, _ toDisplay: @escaping @MainActor (Double) -> Double,
-                           _ fromDisplay: @escaping @MainActor (Double) -> Double) -> Binding<Double?> {
-        Binding(get: { binding.wrappedValue.map(toDisplay) }, set: { binding.wrappedValue = $0.map(fromDisplay) })
-    }
-}
-
-/// The Tour section's sheets, alerts and file importer, attached to the editor's form.
+/// The tour parts' sheets, alerts and file importer, attached to the editor's root.
 struct TourSheets: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var entry: PeakEntry
@@ -206,47 +96,6 @@ private struct TourAlerts: ViewModifier {
             } message: {
                 Text(ui.importError ?? "")
             }
-    }
-}
-
-/// A labelled number field with its unit; empty = not recorded.
-private struct NumberRow: View {
-    let title: String
-    let systemImage: String
-    let unit: String
-    let decimals: Int
-    @Binding var value: Double?
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        LabeledContent {
-            HStack(spacing: 4) {
-                TextField("–", text: $text)
-                    .keyboardType(decimals == 0 ? .numberPad : .decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .focused($focused)
-                Text(unit).foregroundStyle(.secondary)
-            }
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
-        .onAppear { text = Self.format(value, decimals) }
-        .onChange(of: text) {
-            // Only typing changes the value (not showing it: rounding for display must not rewrite the file).
-            guard focused else { return }
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            value = trimmed.isEmpty ? nil : Double(trimmed.replacingOccurrences(of: ",", with: "."))
-                ?? TourValues.metres(trimmed)
-        }
-        // Changed elsewhere (e.g. the unit setting): show it, unless the user is typing.
-        .onChange(of: value) { if !focused { text = Self.format(value, decimals) } }
-        .onChange(of: focused) { if !focused { text = Self.format(value, decimals) } }
-    }
-
-    private static func format(_ value: Double?, _ decimals: Int) -> String {
-        value.map { TourValues.plain($0, decimals: decimals) } ?? ""
     }
 }
 

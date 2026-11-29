@@ -3,7 +3,9 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Edit one peak book entry: status, date, peaks, companions, photos and the Markdown text. Saves as you type.
+/// Edit one peak book entry, laid out like the entry page (`EntryView`) with every value editable in place:
+/// status and date, the peaks, a card with the tour numbers, weather and companions, photos, the route (track,
+/// difficulty, huts) and the notes. Saves as you type.
 ///
 /// While open, saves keep the file name (the list and navigation refer to the entry by it); the file is renamed
 /// to match the entry, if the app named it, when the editor closes.
@@ -47,16 +49,28 @@ struct EntryEditorView: View {
     }
 
     var body: some View {
-        Form {
-            detailsSection
-            peaksSection
-            if entry.status != .planned {
-                TourSection(entry: $entry, ui: $tourUI)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                peaksRow
+                summaryCard
+                photosRow
+                if entry.status != .planned {
+                    routeCard
+                }
+                notesCard
+                Button("Delete Entry", role: .destructive) { confirmsDelete = true }
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .editorCard(cornerRadius: 14)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
             }
-            companionsSection
-            photosSection
-            notesSection
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
+        .background(Color(.systemGroupedBackground))
+        .scrollDismissesKeyboard(.interactively)
         .modifier(TourSheets(entry: $entry, ui: $tourUI,
                              stem: String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))))
         .navigationTitle(navigationTitle)
@@ -125,130 +139,345 @@ struct EntryEditorView: View {
         entry.peaks.first?.displayName ?? (entry.status == .planned ? "Wishlist" : "Entry")
     }
 
-    // MARK: Sections
+    // MARK: Parts
 
-    private var detailsSection: some View {
-        Section {
-            Picker("Status", selection: statusBinding) {
-                Text("Climbed").tag(PeakEntry.Status.summited)
-                Text("Attempted").tag(PeakEntry.Status.attempted)
-                Text("Wishlist").tag(PeakEntry.Status.planned)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+    private var settings: AppSettings { model.settings }
 
-            // The date is only set when picked (no automatic "today").
-            Button {
-                picksDate = true
-            } label: {
-                LabeledContent(dateLabel) {
-                    Text(entry.date?.noon?.formatted(date: .long, time: .omitted) ?? "Set date")
-                        .foregroundStyle(entry.date == nil ? Color.accentColor : .secondary)
+    /// Status pills and the date on the left, the 3D picture of the highest peak on the right.
+    private var header: some View {
+        let subject = PeakPortraits.subject(of: entry)
+        return HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    ForEach(PeakEntry.Status.allCases, id: \.self) { status in
+                        let selected = entry.status == status
+                        Button(statusTitle(status)) { statusBinding.wrappedValue = status }
+                            .font(.footnote.weight(selected ? .bold : .semibold))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 32)
+                            .foregroundStyle(selected ? Color.white : Color.primary)
+                            .background(selected ? EntryView.accent : Color(.tertiarySystemFill), in: Capsule())
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
                 }
+                // The date is only set when picked (no automatic "today").
+                Button {
+                    picksDate = true
+                } label: {
+                    Label(entry.date?.noon?.formatted(date: .long, time: .omitted)
+                          ?? (entry.status == .planned ? "Set planned date" : "Set date"),
+                          systemImage: "calendar")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(EntryView.accent)
+                .accessibilityIdentifier("entry.date")
             }
-            .foregroundStyle(.primary)
-            .accessibilityIdentifier("entry.date")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let subject, let image = model.portraits.image(for: subject) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 96, height: 96)
+                    .padding(.top, -8)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 20)
+        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
+            if let subject { model.portraits.request(subject) }
         }
     }
 
-    private var peaksSection: some View {
-        Section {
+    private func statusTitle(_ status: PeakEntry.Status) -> String {
+        switch status {
+        case .summited: "Climbed"
+        case .attempted: "Attempted"
+        case .planned: "Wishlist"
+        }
+    }
+
+    /// The peaks as the title, each with a remove button.
+    private var peaksRow: some View {
+        FlowLayout(spacing: 10, lineSpacing: 6) {
             ForEach(Array(entry.peaks.enumerated()), id: \.offset) { _, peak in
-                HStack {
-                    Image(systemName: "mountain.2.fill").foregroundStyle(.tint)
+                HStack(spacing: 6) {
                     Text(peak.displayName)
-                    Spacer()
-                    if let e = peak.elevation {
-                        Text(model.settings.elevation(e)).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-            }
-            .onDelete { entry.peaks.remove(atOffsets: $0) }
-            Button("Add peak", systemImage: "plus") { showsPeakPicker = true }
-        } header: {
-            Text("Peaks")
-        } footer: {
-            if entry.peaks.isEmpty {
-                Text("Link the entry to the peaks of the outing; they get a mark in the view.")
-            }
-        }
-    }
-
-    private var companionsSection: some View {
-        Section("Companions") {
-            ForEach(Array(entry.companions.enumerated()), id: \.offset) { _, name in
-                Label(name, systemImage: "person.fill")
-            }
-            .onDelete { entry.companions.remove(atOffsets: $0) }
-            Button("Add companion", systemImage: "person.badge.plus") { showsCompanionPicker = true }
-                .accessibilityIdentifier("entry.addCompanion")
-        }
-    }
-
-    private var photosSection: some View {
-        Section {
-            if !photoPaths.isEmpty {
-                PhotoGrid(urls: photoURLs, onOpen: { viewedPhoto = ViewedPhoto(index: $0) },
-                          onRemove: { removePhoto(photoPaths[$0]) })
-            }
-            Button {
-                showsPhotoPicker = true
-            } label: {
-                HStack {
-                    Label("Add photos", systemImage: "photo.badge.plus")
-                    if addsPhotos {
-                        Spacer()
-                        ProgressView()
-                    }
-                }
-            }
-            .disabled(addsPhotos)
-            .accessibilityIdentifier("entry.addPhotos")
-            if CameraPicker.isAvailable {
-                Button("Take photo", systemImage: "camera") { showsCamera = true }
-                    .disabled(addsPhotos)
-            }
-        } header: {
-            Text("Photos")
-        } footer: {
-            if !photoPaths.isEmpty {
-                Text("Kept in the peak book's Photos folder, without their location. Touch and hold a photo to remove it.")
-            }
-        }
-    }
-
-    private var notesSection: some View {
-        Section {
-            Button {
-                editsNotes = true
-            } label: {
-                Group {
-                    // Photos show in their own section; their links stay in the text, for other Markdown apps.
-                    let notes = EntryPhotos.text(of: entry.body)
-                    if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Label("Write about the day…", systemImage: "square.and.pencil")
+                        .font(.title2.weight(.heavy))
+                        .kerning(-0.5)
+                    Button {
+                        entry.peaks.removeAll { $0 == peak }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
-                    } else {
-                        MarkdownPreview(text: notes)
-                            .foregroundStyle(.primary)
+                            .frame(width: 22, height: 22)
+                            .background(Color(.tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(peak.displayName)")
+                }
+            }
+            AddBubble(title: entry.peaks.isEmpty ? "Add peak" : "Peak") { showsPeakPicker = true }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    /// The tour numbers in tiles (not for wishlist entries), then weather and companions as bubbles.
+    private var summaryCard: some View {
+        VStack(spacing: 0) {
+            if entry.status != .planned {
+                Grid(horizontalSpacing: 1, verticalSpacing: 1) {
+                    GridRow {
+                        StatField(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit,
+                                  decimals: 0, value: converted($entry.tour.ascent, settings.elevationValue,
+                                                                settings.metres(fromElevation:)))
+                        StatField(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit,
+                                  decimals: 0, value: converted($entry.tour.descent, settings.elevationValue,
+                                                                settings.metres(fromElevation:)))
+                    }
+                    GridRow {
+                        StatField(title: "Distance", systemImage: "arrow.left.and.right", unit: settings.distanceUnit,
+                                  decimals: 2, value: converted($entry.tour.distance, settings.distanceValue,
+                                                                settings.kilometres(fromDistance:)))
+                        timeTile
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.vertical, 6)
+                .background(Color(.separator))
+                Divider()
+            }
+            FlowLayout {
+                if entry.status != .planned {
+                    Button {
+                        tourUI.showsWeather = true
+                    } label: {
+                        Group {
+                            if let weather = TourSummary.weather(entry.tour, settings: settings, names: true) {
+                                Text(weather).monospacedDigit()
+                            } else {
+                                Label("Weather", systemImage: "sun.max")
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Color.orange.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("tour.weather")
+                }
+                ForEach(Array(entry.companions.enumerated()), id: \.offset) { _, name in
+                    TagBubble(text: name, person: TagBubble.color(for: name)) {
+                        entry.companions.removeAll { $0 == name }
+                    }
+                }
+                AddBubble(title: entry.companions.isEmpty ? "Companion" : "") { showsCompanionPicker = true }
+                    .accessibilityLabel("Add companion")
+                    .accessibilityIdentifier("entry.addCompanion")
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .editorCard()
+        .clipShape(.rect(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.06), radius: 12, y: 6)
+        .padding(.horizontal, 16)
+    }
+
+    /// Total time (tap for the wheels) and, below it, the moving time.
+    private var timeTile: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                tourUI.editsTime = .total
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Time", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(entry.tour.time.map(TourValues.formatMinutes) ?? "–")
+                            .font(.title3.weight(.bold).monospacedDigit())
+                        Text("h").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .editableUnderline()
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        } header: {
-            HStack {
-                Text("Notes")
-                Spacer()
-                Button("Edit") { editsNotes = true }
-                    .font(.subheadline)
+            .accessibilityIdentifier("tour.totalTime")
+            Button {
+                tourUI.editsTime = .moving
+            } label: {
+                Text(entry.tour.movingTime.map { "\(TourValues.formatMinutes($0)) moving" } ?? "+ moving time")
+                    .font(.caption)
+                    .foregroundStyle(entry.tour.movingTime == nil ? EntryView.accent : .secondary)
             }
-        } footer: {
-            Text("Saved as Markdown, also editable in the Files app (\(stored.fileName)).")
+            .buttonStyle(.plain)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemGroupedBackground))
+    }
+
+    /// "Add photos" (and the camera) first, then the photos; tap to view, touch and hold to remove.
+    private var photosRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                photoButton("Add photos", systemImage: "photo.badge.plus") { showsPhotoPicker = true }
+                    .accessibilityIdentifier("entry.addPhotos")
+                if CameraPicker.isAvailable {
+                    photoButton("Camera", systemImage: "camera") { showsCamera = true }
+                }
+                ForEach(Array(photoURLs.enumerated()), id: \.offset) { index, url in
+                    Button {
+                        viewedPhoto = ViewedPhoto(index: index)
+                    } label: {
+                        PhotoThumbnail(url: url, maxPixels: 600)
+                            .frame(width: 180, height: 140)
+                            .clipShape(.rect(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Remove Photo", systemImage: "trash", role: .destructive) {
+                            if index < photoPaths.count { removePhoto(photoPaths[index]) }
+                        }
+                    }
+                    .accessibilityLabel("Photo \(index + 1)")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollClipDisabled()
+    }
+
+    private func photoButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                if addsPhotos {
+                    ProgressView()
+                } else {
+                    Image(systemName: systemImage).font(.title2)
+                }
+                Text(title).font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(EntryView.accent)
+            .frame(width: 110, height: 140)
+            .editorCard(cornerRadius: 16)
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(addsPhotos)
+    }
+
+    /// The track (import, profile, remove), the difficulty and the huts.
+    private var routeCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let path = entry.tour.track {
+                TrackRow(path: path)
+                    .padding(.vertical, 12)
+                HStack(spacing: 16) {
+                    Button("Replace track", systemImage: "arrow.triangle.2.circlepath") { tourUI.importsTrack = true }
+                    Button("Remove", systemImage: "trash", role: .destructive) { entry.tour.track = nil }
+                        .foregroundStyle(.red)
+                    if tourUI.importing { ProgressView() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.bottom, 12)
+            } else {
+                Button {
+                    tourUI.importsTrack = true
+                } label: {
+                    HStack {
+                        Label("Import track (GPX, KML)", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+                        Spacer()
+                        if tourUI.importing { ProgressView() }
+                    }
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .font(.body.weight(.semibold))
+            }
+            Divider()
+            labelledBubbles("Difficulty") {
+                ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { _, text in
+                    TagBubble(text: Difficulty(text).localizedText) { entry.tour.difficulty.removeAll { $0 == text } }
+                }
+                AddBubble(title: entry.tour.difficulty.isEmpty ? "Add" : "") { tourUI.showsDifficulty = true }
+                    .accessibilityLabel("Add difficulty")
+                    .accessibilityIdentifier("tour.addDifficulty")
+            }
+            Divider()
+            labelledBubbles("Huts") {
+                ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { _, hut in
+                    TagBubble(text: hut.displayName, systemImage: "house.lodge") {
+                        entry.tour.huts.removeAll { $0 == hut }
+                    }
+                }
+                AddBubble(title: entry.tour.huts.isEmpty ? "Hut or place to eat" : "") { tourUI.showsHutPicker = true }
+                    .accessibilityLabel("Add hut or place to eat")
+                    .accessibilityIdentifier("tour.addHut")
+            }
+        }
+        .padding(.horizontal, 16)
+        .editorCard()
+        .padding(.horizontal, 16)
+    }
+
+    private func labelledBubbles<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 72, alignment: .leading)
+            FlowLayout { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 12)
+    }
+
+    /// The notes as they read; tap to write (full screen).
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                editsNotes = true
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Group {
+                        // Photos show above; their links stay in the text, for other Markdown apps.
+                        let notes = EntryPhotos.text(of: entry.body)
+                        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text("Write about the day…").foregroundStyle(.secondary)
+                        } else {
+                            MarkdownPreview(text: notes).foregroundStyle(.primary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "square.and.pencil")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(EntryView.accent)
+                }
+                .padding(18)
+                .frame(minHeight: 60)
+                .editorCard()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Text("Saved as Markdown, also editable in the Files app (\(stored.fileName)).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    /// A stored value (metres, km) shown and typed in the display unit.
+    private func converted(_ binding: Binding<Double?>, _ toDisplay: @escaping @MainActor (Double) -> Double,
+                           _ fromDisplay: @escaping @MainActor (Double) -> Double) -> Binding<Double?> {
+        Binding(get: { binding.wrappedValue.map(toDisplay) }, set: { binding.wrappedValue = $0.map(fromDisplay) })
     }
 
     @ToolbarContentBuilder
@@ -276,11 +505,10 @@ struct EntryEditorView: View {
                 }
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button("Delete Entry", systemImage: "trash", role: .destructive) { confirmsDelete = true }
-            } label: {
-                Image(systemName: "ellipsis")
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
         }
     }
@@ -300,8 +528,6 @@ struct EntryEditorView: View {
         save(rename: false)
         model.circleOnMap(item.peak, resolvedID: item.resolvedID)
     }
-
-    private var dateLabel: String { entry.status == .planned ? "Planned date" : "Date" }
 
     // MARK: Bindings
 
