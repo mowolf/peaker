@@ -131,6 +131,9 @@ final class PeakBook {
 
     func mark(of peakID: String) -> PeakMark? { marks[peakID] }
 
+    /// Everyone named as a companion, most frequent first (see `Companions.known`).
+    var knownCompanions: [String] { Companions.known(in: entries.map(\.entry.companions)) }
+
     // MARK: - Changes
 
     /// Record a climb. A wishlist entry for the peak becomes the climb (its notes start the story, the file

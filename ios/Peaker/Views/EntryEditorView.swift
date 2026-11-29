@@ -13,10 +13,10 @@ struct EntryEditorView: View {
     private let opened: StoredEntry
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
-    @State private var companions: String
     @State private var selection: TextSelection?
     @State private var showsPreview = false
     @State private var showsPeakPicker = false
+    @State private var showsCompanionPicker = false
     @State private var confirmsDelete = false
     @State private var isDeleted = false
     @State private var error: String?
@@ -25,17 +25,13 @@ struct EntryEditorView: View {
         opened = stored
         _stored = State(initialValue: stored)
         _entry = State(initialValue: stored.entry)
-        _companions = State(initialValue: stored.entry.companions.joined(separator: ", "))
     }
 
     var body: some View {
         Form {
             detailsSection
             peaksSection
-            Section("Companions") {
-                TextField("Names, separated by commas", text: $companions)
-                    .textContentType(.name)
-            }
+            companionsSection
             notesSection
         }
         .navigationTitle(navigationTitle)
@@ -45,6 +41,9 @@ struct EntryEditorView: View {
             PeakPickerView { peak in
                 if !entry.peaks.contains(peak) { entry.peaks.append(peak) }
             }
+        }
+        .sheet(isPresented: $showsCompanionPicker) {
+            CompanionPickerView(companions: $entry.companions)
         }
         .alert("Delete this entry?", isPresented: $confirmsDelete) {
             Button("Delete", role: .destructive, action: delete)
@@ -56,10 +55,6 @@ struct EntryEditorView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
-        }
-        .onChange(of: companions) {
-            entry.companions = companions.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
         }
         // Save shortly after each change (typing goes on in the meantime), and when leaving.
         .task(id: entry) {
@@ -119,6 +114,16 @@ struct EntryEditorView: View {
             if entry.peaks.isEmpty {
                 Text("Link the entry to the peaks of the outing; they get a mark in the view.")
             }
+        }
+    }
+
+    private var companionsSection: some View {
+        Section("Companions") {
+            ForEach(Array(entry.companions.enumerated()), id: \.offset) { _, name in
+                Label(name, systemImage: "person.fill")
+            }
+            .onDelete { entry.companions.remove(atOffsets: $0) }
+            Button("Add companion", systemImage: "person.badge.plus") { showsCompanionPicker = true }
         }
     }
 

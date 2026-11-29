@@ -29,8 +29,9 @@ enum PackError: LocalizedError {
 /// Networking and file checks for pack downloads. Stateless and off the main actor; `PackStore` keeps the
 /// bookkeeping (which pack owns which tiles).
 enum PackDownloader {
-    /// Session for big files: Wi-Fi only refuses mobile data, hotspots and Low Data Mode. Requests then fail
-    /// right away (see `PackError.needsWiFi`) instead of waiting.
+    /// Session for the catalog and manifests (the files themselves go through `BackgroundDownloader`): Wi-Fi only
+    /// refuses mobile data, hotspots and Low Data Mode. Requests then fail right away (see `PackError.needsWiFi`)
+    /// instead of waiting.
     static func session(allowsMobileData: Bool) -> URLSession {
         allowsMobileData ? anyNetwork : wifiOnly
     }
@@ -82,57 +83,47 @@ enum PackDownloader {
         return (outdated, hashed)
     }
 
-    /// Download tiles, 4 at a time, reporting each tile once it is verified and in place.
+    /// Download tiles in a background session, reporting each tile once it is verified and in place.
+    ///
+    /// All tiles are handed to the system at once (it runs a few at a time): only then do they keep downloading
+    /// while the app is suspended.
     static func downloadTiles(_ tiles: [PackManifest.TileFile], resolution: String, from v1: URL, to dir: URL,
-                              session: URLSession,
+                              downloader: BackgroundDownloader, pack: String, priority: Float,
                               finished: @escaping @Sendable (PackManifest.TileFile) async -> Void) async throws {
         try await withThrowingTaskGroup(of: PackManifest.TileFile.self) { group in
-            var pending = tiles.makeIterator()
-            for _ in 0..<4 {
-                guard let t = pending.next() else { break }
-                group.addTask { try await downloadTile(t, resolution: resolution, from: v1, to: dir, session: session) }
+            for t in tiles {
+                group.addTask {
+                    try await downloader.download(v1.appendingPathComponent("tiles/\(resolution)/\(t.name).pkt"),
+                                                  sha256: t.sha256, to: dir.appendingPathComponent("\(t.name).pkt"),
+                                                  group: pack, priority: priority)
+                    return t
+                }
             }
             while let t = try await group.next() {
                 await finished(t)
-                if let t = pending.next() {
-                    group.addTask { try await downloadTile(t, resolution: resolution, from: v1, to: dir, session: session) }
-                }
             }
         }
     }
 
-    /// Download, verify and inflate the peak database. Returns the size of the SQLite file.
+    /// Download (in a background session), verify and inflate the peak database. Returns the size of the
+    /// SQLite file. The compressed file is kept next to it until it is unpacked, so a download that finished
+    /// while the app was not running is not fetched again.
     static func downloadPeakDatabase(_ file: PackManifest.PeaksFile, from v1: URL, to destination: URL,
-                                     session: URLSession) async throws -> Int {
-        let packed = try await fetch(v1.appendingPathComponent(file.path), session: session)
-        guard sha256(packed) == file.sha256 else { throw PackError.checksumMismatch("Peak database") }
-        guard let inflated = try? (packed as NSData).decompressed(using: .zlib) else {
+                                     downloader: BackgroundDownloader, pack: String) async throws -> Int {
+        let packed = destination.appendingPathExtension("zlib")
+        let existing = try? Data(contentsOf: packed, options: .mappedIfSafe)
+        if existing.map(sha256) != file.sha256 {
+            try await downloader.download(v1.appendingPathComponent(file.path), sha256: file.sha256, to: packed,
+                                          group: pack, priority: 0.9)
+        }
+        defer { try? FileManager.default.removeItem(at: packed) }
+        let data = try Data(contentsOf: packed, options: .mappedIfSafe)
+        guard let inflated = try? (data as NSData).decompressed(using: .zlib) else {
             throw PackError.decompressionFailed
         }
         let sqlite = inflated as Data
         try sqlite.write(to: destination, options: .atomic)
         return sqlite.count
-    }
-
-    private static func downloadTile(_ t: PackManifest.TileFile, resolution: String, from v1: URL,
-                                     to dir: URL, session: URLSession) async throws -> PackManifest.TileFile {
-        try await download(v1.appendingPathComponent("tiles/\(resolution)/\(t.name).pkt"), sha256: t.sha256,
-                           to: dir.appendingPathComponent("\(t.name).pkt"), session: session)
-        return t
-    }
-
-    /// Download to a temporary file, verify the checksum, then move into place.
-    private static func download(_ url: URL, sha256 expected: String, to destination: URL,
-                                 session: URLSession) async throws {
-        let (tmp, response) = try await session.download(from: url)
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw PackError.badResponse(http.statusCode)
-        }
-        let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
-        guard sha256(data) == expected else { throw PackError.checksumMismatch(url.lastPathComponent) }
-        try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: tmp, to: destination)
     }
 
     static func sha256(_ data: Data) -> String {

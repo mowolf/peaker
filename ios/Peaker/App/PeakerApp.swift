@@ -1,7 +1,9 @@
 import SwiftUI
+import UIKit
 
 @main
 struct PeakerApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -11,5 +13,19 @@ struct PeakerApp: App {
                 .preferredColorScheme(.dark)
                 .task { await model.start() }
         }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// iOS launched or woke the app because pack downloads in a background session finished.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard let downloader = BackgroundDownloader.shared(identifier: identifier) else {
+            completionHandler()
+            return
+        }
+        // UIKit calls this on the main thread and expects the handler to be called there.
+        nonisolated(unsafe) let handler = completionHandler
+        downloader.handleEvents { handler() }
     }
 }
