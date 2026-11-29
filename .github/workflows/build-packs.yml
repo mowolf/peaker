@@ -121,15 +121,30 @@ jobs:
           # of reading the published tile index.
           tiles="--tile-index $TILE_INDEX"
           if [ "${BUILD_TILES:-false}" = "true" ]; then tiles="--workers 4"; fi
-          echo "$plan" | while read -r code args; do
-            [ -n "$code" ] || continue
-            extra="--no-wikidata"
+          build() {  # one country: code, then its packs.txt arguments
+            local code=$1; shift
+            local args="$*" extra="--no-wikidata"
             case " $args " in *" --wikidata "*) extra=""; args="${args//--wikidata/}";; esac
-            echo "::group::$code $args $extra"
-            .venv/bin/peaker-pipeline pack "$code" --res 90 30 $tiles --drop-pbf \
-              --out "$OUT" $args $extra || echo "::warning::$code failed"
+            .venv/bin/peaker-pipeline pack "$code" --res 90 30 $tiles --drop-pbf --out "$OUT" $args $extra
+          }
+          failed=""
+          while read -r code args; do
+            [ -n "$code" ] || continue
+            echo "::group::$code $args"
+            build "$code" $args || failed="$failed$code $args"$'\n'
             echo "::endgroup::"
-          done
+          done <<<"$plan"
+          # A download that failed (a mirror down for a while, the runner's network) often works a bit later.
+          if [ -n "$failed" ]; then
+            echo "Retrying in 2 minutes:" $(echo "$failed" | awk '{print $1}')
+            sleep 120
+            while read -r code args; do
+              [ -n "$code" ] || continue
+              echo "::group::$code $args (second try)"
+              build "$code" $args || echo "::warning::$code failed"
+              echo "::endgroup::"
+            done <<<"$failed"
+          fi
 
       - name: Upload build as artifact
         if: always()
