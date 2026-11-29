@@ -36,7 +36,7 @@ jobs:
           # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
           xcode=$(for app in /Applications/Xcode*.app; do
                     v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
-                    case "$v" in 27*) echo "$v $app" ;; esac
+                    if [[ "$v" == 27* ]]; then echo "$v $app"; fi
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
@@ -81,7 +81,7 @@ jobs:
           # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
           xcode=$(for app in /Applications/Xcode*.app; do
                     v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
-                    case "$v" in 27*) echo "$v $app" ;; esac
+                    if [[ "$v" == 27* ]]; then echo "$v $app"; fi
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
@@ -145,7 +145,7 @@ jobs:
           # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
           xcode=$(for app in /Applications/Xcode*.app; do
                     v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
-                    case "$v" in 27*) echo "$v $app" ;; esac
+                    if [[ "$v" == 27* ]]; then echo "$v $app"; fi
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
