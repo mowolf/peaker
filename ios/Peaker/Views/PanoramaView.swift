@@ -422,7 +422,9 @@ struct PanoramaView: View {
         let longSide: Double = Double(Swift.max(size.width, size.height))
         let fieldOfView: Double = 2 * atan(longSide / 2 / pose.focalLength) * 180 / Double.pi
         let zoom: Double = Swift.max(0.4, Swift.min(4.0, model.camera.fieldOfView / fieldOfView))
-        let maxLabels: Int = Int((Double(density.maxLabels) * Swift.min(2.5, zoom)).rounded())
+        // Few: always just the highest few in view, however far zoomed in.
+        let maxLabels: Int = density == .few ? density.maxLabels
+            : Int((Double(density.maxLabels) * Swift.min(2.5, zoom)).rounded())
         let minImportance: Double = density.minImportance / zoom
         // Keep labels below the top bar (shorter in landscape); summits under it couldn't get a label anyway.
         let topInset: Double = size.width > size.height ? 100 : 150
@@ -450,6 +452,11 @@ struct PanoramaView: View {
                   s.x > -20, s.x < screenWidth + 20, s.y > topInset, s.y < screenHeight else { continue }
             entryIndex[v.id] = i
             candidates.append(.init(id: v.id, x: s.x, y: s.y, width: e.width, priority: e.priority))
+        }
+        if density == .few {
+            candidates = LabelLayout.highest(candidates, count: maxLabels, pinned: targetID.map { [$0] } ?? []) { id in
+                entryIndex[id].flatMap { entries[$0].visible.peak.elevation }
+            }
         }
         let placed = LabelLayout.place(candidates, rowHeight: 26, rows: 5, gap: 18, minY: topInset,
                                        maxX: Double(size.width) - 4, maxLabels: maxLabels,

@@ -81,3 +81,26 @@ public enum LabelLayout {
         return true
     }
 }
+
+extension LabelLayout {
+    /// For a sparse view: only the `count` highest peaks among the candidates (those on screen), highest
+    /// first. `pinned` candidates (a search result, a highlighted peak) stay, on top, and don't count.
+    public static func highest(_ candidates: [Candidate], count: Int, pinned: Set<String> = [],
+                               elevation: (String) -> Double?) -> [Candidate] {
+        let ranked = candidates.filter { !pinned.contains($0.id) }
+            .map { ($0, elevation($0.id) ?? -.infinity) }
+            .sorted { $0.1 > $1.1 }
+            .prefix(count)
+        var out = candidates.filter { pinned.contains($0.id) }.map { c -> Candidate in
+            var c = c
+            c.priority = 1_000
+            return c
+        }
+        for (rank, (candidate, _)) in ranked.enumerated() {
+            var c = candidate
+            c.priority = 100 - Double(rank)
+            out.append(c)
+        }
+        return out
+    }
+}

@@ -4,7 +4,7 @@ options:
   bundleIdPrefix: com.moritzwolf
   deploymentTarget:
     iOS: "26.0"
-  xcodeVersion: "26.0"
+  xcodeVersion: "27.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
 

@@ -238,7 +238,11 @@ struct MapScreen: View {
         var candidates: [LabelLayout.Candidate] = []
         var byID: [String: (MapLabelMemory.Entry, PeakMark?)] = [:]
         var visibilityChecks = 0
-        for e in entries {
+        let density = model.settings.labelDensity
+        // Few: the highest peaks in view, so look at the highest first.
+        let ordered = density == .few
+            ? entries.sorted { ($0.peak.elevation ?? 0) > ($1.peak.elevation ?? 0) } : entries
+        for e in ordered {
             let mark = marks[e.peak.id]
             let isHighlighted = e.peak.id == highlighted
             if model.settings.mapPeakFilter == .peakBook && mark == nil && !isHighlighted { continue }
@@ -257,9 +261,18 @@ struct MapScreen: View {
                                     width: e.width + (mark == nil ? 0 : PanoramaView.LabelMemory.markWidth),
                                     priority: priority))
             byID[e.peak.id] = (e, mark)
+            // Few: highest first, so a handful more than will be shown is enough.
+            if density == .few && candidates.count >= density.maxLabels * 3 { break }
         }
+        if density == .few {
+            candidates = LabelLayout.highest(candidates, count: density.maxLabels,
+                                             pinned: highlighted.map { [$0] } ?? []) { id in
+                byID[id]?.0.peak.elevation
+            }
+        }
+        let maxLabels = switch density { case .few: candidates.count; case .normal: 16; case .many: 36 }
         let placed = LabelLayout.place(candidates, rowHeight: 26, rows: 3, gap: 12, minY: Double(topInset),
-                                       maxX: Double(size.width) - 4, maxLabels: 28, previous: labelMemory.rows)
+                                       maxX: Double(size.width) - 4, maxLabels: maxLabels, previous: labelMemory.rows)
         labelMemory.rows = Dictionary(placed.map { ($0.id, $0.row) }, uniquingKeysWith: { first, _ in first })
         return placed.compactMap { p in
             guard let found = byID[p.id] else { return nil }

@@ -12,8 +12,10 @@ enum LabelDensity: String, CaseIterable, Identifiable {
     case few, normal, many
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var maxLabels: Int { switch self { case .few: 12; case .normal: 25; case .many: 45 } }
-    var minImportance: Double { switch self { case .few: 0.55; case .normal: 0.35; case .many: 0.0 } }
+    /// Few: only the highest peaks in view, this many. Normal and many: up to this many, by importance.
+    var maxLabels: Int { switch self { case .few: 6; case .normal: 16; case .many: 45 } }
+    /// Few ranks by height instead (every peak in view is a candidate).
+    var minImportance: Double { switch self { case .few: 0; case .normal: 0.35; case .many: 0.0 } }
 }
 
 /// Look of the 3D map (PeakerKit `MapStyle`).
