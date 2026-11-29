@@ -13,8 +13,7 @@ struct EntryEditorView: View {
     private let opened: StoredEntry
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
-    @State private var selection: TextSelection?
-    @State private var showsPreview = false
+    @State private var editsNotes = false
     @State private var showsPeakPicker = false
     @State private var showsCompanionPicker = false
     @State private var confirmsDelete = false
@@ -42,6 +41,10 @@ struct EntryEditorView: View {
                 if !entry.peaks.contains(peak) { entry.peaks.append(peak) }
             }
         }
+        .fullScreenCover(isPresented: $editsNotes) {
+            // The form isn't on screen meanwhile (its save task is paused): the editor saves as you type.
+            NotesEditorView(text: $entry.body, title: navigationTitle) { save(rename: false) }
+        }
         .sheet(isPresented: $showsCompanionPicker) {
             CompanionPickerView(companions: $entry.companions)
         }
@@ -62,7 +65,10 @@ struct EntryEditorView: View {
             guard !Task.isCancelled else { return }
             save(rename: false)
         }
-        .onDisappear { save(rename: true) }
+        .onDisappear {
+            // Covered by the notes editor: still open, so keep the file name.
+            save(rename: !editsNotes)
+        }
     }
 
     private var navigationTitle: String {
@@ -129,31 +135,32 @@ struct EntryEditorView: View {
 
     private var notesSection: some View {
         Section {
-            if showsPreview {
-                if entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("Nothing written yet.").foregroundStyle(.secondary)
-                } else {
-                    MarkdownPreview(text: entry.body)
-                        .padding(.vertical, 6)
+            Button {
+                editsNotes = true
+            } label: {
+                Group {
+                    if entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Label("Write about the day…", systemImage: "square.and.pencil")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        MarkdownPreview(text: entry.body)
+                            .foregroundStyle(.primary)
+                    }
                 }
-            } else {
-                TextEditor(text: $entry.body, selection: $selection)
-                    .frame(minHeight: 260)
-                    .font(.body)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         } header: {
             HStack {
                 Text("Notes")
                 Spacer()
-                Picker("Mode", selection: $showsPreview) {
-                    Text("Edit").tag(false)
-                    Text("Preview").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
+                Button("Edit") { editsNotes = true }
+                    .font(.subheadline)
             }
         } footer: {
-            Text("Markdown: # heading, **bold**, *italic*, - list. Also editable in the Files app (\(stored.fileName)).")
+            Text("Saved as Markdown, also editable in the Files app (\(stored.fileName)).")
         }
     }
 
@@ -165,15 +172,6 @@ struct EntryEditorView: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
-        }
-        ToolbarItemGroup(placement: .keyboard) {
-            Button("Heading", systemImage: "number") { apply { Markdown.toggleLinePrefix($0, selection: $1, prefix: "# ") } }
-            Button("Bold", systemImage: "bold") { apply { Markdown.toggleWrap($0, selection: $1, marker: "**") } }
-            Button("Italic", systemImage: "italic") { apply { Markdown.toggleWrap($0, selection: $1, marker: "*") } }
-            Button("List", systemImage: "list.bullet") { apply { Markdown.toggleLinePrefix($0, selection: $1, prefix: "- ") } }
-            Spacer()
-            Button("Done") { hideKeyboard() }
-                .fontWeight(.semibold)
         }
     }
 
@@ -189,28 +187,6 @@ struct EntryEditorView: View {
 
     private var dateBinding: Binding<Date> {
         Binding(get: { entry.date?.noon ?? Date() }, set: { entry.date = DayDate($0) })
-    }
-
-    // MARK: Text edits
-
-    /// Run a toolbar edit on the text and selection (as character offsets).
-    private func apply(_ edit: (String, Range<Int>) -> Markdown.Edit) {
-        let text = entry.body
-        var range = text.count..<text.count
-        if let selection, case .selection(let r) = selection.indices,
-           r.lowerBound >= text.startIndex, r.upperBound <= text.endIndex {
-            range = text.distance(from: text.startIndex, to: r.lowerBound)..<text.distance(from: text.startIndex, to: r.upperBound)
-        }
-        let result = edit(text, range)
-        entry.body = result.text
-        let t = result.text
-        let lower = t.index(t.startIndex, offsetBy: min(result.selection.lowerBound, t.count))
-        let upper = t.index(t.startIndex, offsetBy: min(result.selection.upperBound, t.count))
-        selection = TextSelection(range: lower..<upper)
-    }
-
-    private func hideKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     // MARK: Saving
@@ -249,7 +225,6 @@ struct MarkdownPreview: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
     }
 
     @ViewBuilder

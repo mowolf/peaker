@@ -7,7 +7,7 @@ import RealityKit
 /// The 3D map's state: camera, the terrain layers and their RealityKit models, and what to highlight.
 ///
 /// Two layers in one scene frame, the detailed one on top, cutting a hole into the other:
-/// - detail: 40 km at full resolution (30 m where downloaded), closer than 70 km;
+/// - detail: 60 km at full resolution (30 m where downloaded), closer than 110 km;
 /// - regional: 80–2,000 km (growing with the zoom; the 90 m tiles up to 320 km, smaller versions beyond), with
 ///   countries without data in black.
 /// Zoomed out further the map becomes the globe. Layers are rebuilt around the view in the background when it
@@ -40,7 +40,7 @@ final class MapModel {
     /// Each level is shown (and kept up to date) closer than this camera distance (km).
     static func showDistance(_ level: MapTerrain.Level) -> Float {
         switch level {
-        case .detail: 70
+        case .detail: 110
         case .regional: .infinity
         }
     }

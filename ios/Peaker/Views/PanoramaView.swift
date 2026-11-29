@@ -248,7 +248,7 @@ struct PanoramaView: View {
             let summit = label.summit
             var leader = Path()
             leader.move(to: summit)
-            leader.addLine(to: CGPoint(x: summit.x, y: label.frame.maxY))
+            leader.addLine(to: CGPoint(x: summit.x, y: label.frame.capsuleBottom(at: summit.x)))
             context.stroke(leader, with: .color(label.isTarget ? Self.targetColor : .white.opacity(0.8)),
                            lineWidth: label.isTarget ? 2 : 1)
             context.fill(Path(ellipseIn: CGRect(x: summit.x - 2.5, y: summit.y - 2.5, width: 5, height: 5)),

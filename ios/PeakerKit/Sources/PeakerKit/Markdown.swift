@@ -92,41 +92,89 @@ public enum Markdown {
     }
 
     /// Put `prefix` (e.g. "# " or "- ") at the start of every line the selection touches, or remove it if all of
-    /// them have it. Another heading level is replaced rather than stacked ("## " → "# ").
+    /// them have it. Another heading level is replaced rather than stacked ("## " → "# "), and so is another kind
+    /// of list ("- " → "- [ ] "). Numbered lists ("1. ") count up line by line.
     public static func toggleLinePrefix(_ text: String, selection: Range<Int>, prefix: String) -> Edit {
         var chars = Array(text)
         let range = clamp(selection, chars.count)
-        var starts: [Int] = []
-        var i = range.lowerBound
-        while i > 0 && chars[i - 1] != "\n" { i -= 1 }
-        starts.append(i)
-        for j in range.lowerBound..<max(range.lowerBound, range.upperBound) where chars[j] == "\n" && j + 1 < chars.count {
-            if j + 1 < range.upperBound || range.isEmpty { starts.append(j + 1) }
-        }
-        let p = Array(prefix)
+        let starts = lineStarts(chars, range)
         let isHeading = prefix.hasPrefix("#")
-        func existing(_ start: Int) -> Int {
-            // Length of the prefix of the same kind already there (any heading level for headings).
+        let listKind = listMarker(Array(prefix), at: 0)?.kind
+        func existing(_ start: Int) -> (length: Int, matches: Bool) {
             if isHeading {
-                let hashes = chars[start...].prefix { $0 == "#" }.count
-                return hashes > 0 && start + hashes < chars.count && chars[start + hashes] == " " ? hashes + 1 : 0
+                let n = headingLength(chars, at: start)
+                return (n, n == prefix.count && Array(chars[start..<(start + n)]) == Array(prefix))
             }
-            return start + p.count <= chars.count && Array(chars[start..<(start + p.count)]) == p ? p.count : 0
+            if let listKind {
+                let marker = listMarker(chars, at: start)
+                return (marker?.length ?? 0, marker?.kind == listKind)
+            }
+            let p = Array(prefix)
+            let has = start + p.count <= chars.count && Array(chars[start..<(start + p.count)]) == p
+            return (has ? p.count : 0, has)
         }
-        let removing = starts.allSatisfy { start in
-            let n = existing(start)
-            return n == p.count && Array(chars[start..<(start + n)]) == p
-        }
+        let removing = starts.allSatisfy { existing($0).matches }
         var lower = range.lowerBound, upper = range.upperBound
-        for start in starts.reversed() {
-            let n = existing(start)
+        for (i, start) in starts.enumerated().reversed() {
+            let n = existing(start).length
             chars.removeSubrange(start..<(start + n))
-            if !removing { chars.insert(contentsOf: p, at: start) }
-            let delta = (removing ? 0 : p.count) - n
+            let p = removing ? [] : Array(listKind == .number ? "\(i + 1). " : prefix)
+            chars.insert(contentsOf: p, at: start)
+            let delta = p.count - n
             if start <= lower { lower = max(start, lower + delta) }
             if start <= upper { upper = max(start, upper + delta) }
         }
         return Edit(text: String(chars), selection: lower..<max(lower, upper))
+    }
+
+    /// Remove the heading marks ("# ", "## ", …) of the lines the selection touches: back to body text.
+    public static func clearHeading(_ text: String, selection: Range<Int>) -> Edit {
+        var chars = Array(text)
+        let range = clamp(selection, chars.count)
+        var lower = range.lowerBound, upper = range.upperBound
+        for start in lineStarts(chars, range).reversed() {
+            let n = headingLength(chars, at: start)
+            guard n > 0 else { continue }
+            chars.removeSubrange(start..<(start + n))
+            if start < lower { lower = max(start, lower - n) }
+            if start < upper { upper = max(start, upper - n) }
+        }
+        return Edit(text: String(chars), selection: lower..<max(lower, upper))
+    }
+
+    /// Start of each line the selection touches (a selection ending at the start of a line doesn't touch it).
+    private static func lineStarts(_ chars: [Character], _ range: Range<Int>) -> [Int] {
+        var i = range.lowerBound
+        while i > 0 && chars[i - 1] != "\n" { i -= 1 }
+        var starts = [i]
+        for j in range.lowerBound..<max(range.lowerBound, range.upperBound) where chars[j] == "\n" && j + 1 < chars.count {
+            if j + 1 < range.upperBound { starts.append(j + 1) }
+        }
+        return starts
+    }
+
+    /// Length of "#… " at `start` (0: not a heading).
+    private static func headingLength(_ chars: [Character], at start: Int) -> Int {
+        let hashes = chars[start...].prefix { $0 == "#" }.count
+        return hashes > 0 && start + hashes < chars.count && chars[start + hashes] == " " ? hashes + 1 : 0
+    }
+
+    private enum ListKind { case bullet, check, number }
+
+    /// The list marker at `start`: "- ", "* ", "+ ", "- [ ] ", "- [x] ", "12. ", "3) ".
+    private static func listMarker(_ chars: [Character], at start: Int) -> (kind: ListKind, length: Int)? {
+        func has(_ s: String, at i: Int) -> Bool {
+            let p = Array(s)
+            return i + p.count <= chars.count && Array(chars[i..<(i + p.count)]) == p
+        }
+        if ["- ", "* ", "+ "].contains(where: { has($0, at: start) }) {
+            return ["[ ] ", "[x] ", "[X] "].contains(where: { has($0, at: start + 2) }) ? (.check, 6) : (.bullet, 2)
+        }
+        let digits = chars[start...].prefix { $0.isASCII && $0.isNumber }.count
+        if (1...3).contains(digits), has(". ", at: start + digits) || has(") ", at: start + digits) {
+            return (.number, digits + 2)
+        }
+        return nil
     }
 
     private static func clamp(_ r: Range<Int>, _ count: Int) -> Range<Int> {
