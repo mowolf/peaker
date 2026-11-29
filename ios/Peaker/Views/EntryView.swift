@@ -1,7 +1,7 @@
 import PeakerKit
 import SwiftUI
 
-/// One peak book entry to read: a dark band with the peak, its 3D picture and the day; a card with the tour
+/// One peak book entry to read: the peak, its 3D picture and the day on top; a card with the tour
 /// numbers, weather and companions; then photos, the route and the notes. Edit opens `EntryEditorView`.
 struct EntryView: View {
     @Environment(AppModel.self) private var model
@@ -17,8 +17,10 @@ struct EntryView: View {
         var id: Int { index }
     }
 
-    /// Dark alpine green; the same in light and dark mode (white text on it).
-    static let band = Color(red: 0.12, green: 0.23, blue: 0.18)
+    /// Alpine green; lighter in dark mode so it reads on the dark background (as the peak book's stats card).
+    static let accent = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.45, green: 0.74, blue: 0.58, alpha: 1)
+        : UIColor(red: 0.18, green: 0.42, blue: 0.31, alpha: 1) })
 
     init(fileName: String) {
         _fileName = State(initialValue: fileName)
@@ -54,11 +56,11 @@ struct EntryView: View {
         let summary = SummaryCard(entry: entry)
         return ScrollView {
             VStack(spacing: 0) {
-                header(stored, hasCard: summary.hasContent)
+                header(stored)
                 if summary.hasContent {
                     summary
                         .padding(.horizontal, 16)
-                        .padding(.top, -44)
+                        .padding(.top, 8)
                 }
                 VStack(spacing: 20) {
                     if !photos.isEmpty {
@@ -82,8 +84,6 @@ struct EntryView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(stored) }
         .fullScreenCover(item: $viewedPhoto) { viewed in
@@ -93,7 +93,7 @@ struct EntryView: View {
 
     // MARK: Band
 
-    private func header(_ stored: StoredEntry, hasCard: Bool) -> some View {
+    private func header(_ stored: StoredEntry) -> some View {
         let entry = stored.entry
         let subject = PeakPortraits.subject(of: entry)
         return HStack(alignment: .bottom, spacing: 4) {
@@ -102,7 +102,7 @@ struct EntryView: View {
                     .font(.footnote.weight(.semibold))
                     .textCase(.uppercase)
                     .kerning(0.6)
-                    .foregroundStyle(Color(red: 0.66, green: 0.83, blue: 0.73))
+                    .foregroundStyle(Self.accent)
                 Text(title(stored))
                     .font(.system(size: 32, weight: .heavy))
                     .kerning(-0.8)
@@ -111,7 +111,7 @@ struct EntryView: View {
                 if let e = entry.peaks.compactMap(\.elevation).max() {
                     Text(model.settings.elevation(e))
                         .font(.headline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,16 +125,9 @@ struct EntryView: View {
                     .accessibilityHidden(true)
             }
         }
-        .foregroundStyle(.white)
         .padding(.horizontal, 20)
         .padding(.top, 4)
-        .padding(.bottom, hasCard ? 60 : 20)
         .frame(maxWidth: .infinity)
-        // A colour background reaches under the status and navigation bar (and the band above it when pulled
-        // down), while the text stays below the bar.
-        .background(alignment: .bottom) {
-            Self.band.frame(height: 2000).ignoresSafeArea()
-        }
         .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
             if let subject { model.portraits.request(subject) }
         }
@@ -202,30 +195,37 @@ private struct SummaryCard: View {
             if !stats.isEmpty {
                 HStack(spacing: 0) {
                     ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
-                        if index > 0 { Divider().frame(height: 36) }
-                        VStack(spacing: 2) {
+                        if index > 0 { Divider().frame(height: 24) }
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Image(systemName: stat.icon)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(EntryView.accent)
                             Text(stat.value)
-                                .font(.title3.weight(.bold).monospacedDigit())
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                            Text(stat.label)
-                                .font(.caption)
+                                .font(.headline.monospacedDigit())
+                            Text(stat.unit)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
                         }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(stat.accessibility)
                     }
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 16)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 14)
             }
-            if weather != nil || !entry.companions.isEmpty {
+            if weather != nil || !entry.companions.isEmpty || movingTime != nil {
                 if !stats.isEmpty { Divider().padding(.horizontal, 12) }
                 HStack(spacing: 14) {
                     if let weather {
                         Text(weather).monospacedDigit().lineLimit(1)
+                    }
+                    if let moving = movingTime {
+                        Label("\(moving) moving", systemImage: "figure.walk")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     if !entry.companions.isEmpty {
                         Label(entry.companions.joined(separator: ", "), systemImage: "person.2")
@@ -246,28 +246,40 @@ private struct SummaryCard: View {
     }
 
     private struct Stat {
+        var icon: String
         var value: String
-        var label: String
+        var unit: String
+        var accessibility: String
+    }
+
+    /// Shown in the small line when the total time is there too and differs from it.
+    private var movingTime: String? {
+        guard let m = entry.tour.movingTime, let t = entry.tour.time, m != t else { return nil }
+        return TourValues.formatMinutes(m)
     }
 
     private func numbers(_ settings: AppSettings) -> [Stat] {
         let tour = entry.tour
         var stats: [Stat] = []
+        let unit = settings.elevationUnit
         if let a = tour.ascent {
-            stats.append(Stat(value: Int(settings.elevationValue(a).rounded()).formatted(), label: "\(settings.elevationUnit) up"))
+            let v = Int(settings.elevationValue(a).rounded()).formatted()
+            stats.append(Stat(icon: "arrow.up.right", value: v, unit: unit, accessibility: "Ascent \(v) \(unit)"))
         }
         if let d = tour.descent {
-            stats.append(Stat(value: Int(settings.elevationValue(d).rounded()).formatted(), label: "\(settings.elevationUnit) down"))
+            let v = Int(settings.elevationValue(d).rounded()).formatted()
+            stats.append(Stat(icon: "arrow.down.right", value: v, unit: unit, accessibility: "Descent \(v) \(unit)"))
         }
         if let km = tour.distance {
-            let v = settings.distanceValue(km)
-            stats.append(Stat(value: v < 100 ? String(format: "%.1f", v) : "\(Int(v.rounded()))", label: settings.distanceUnit))
+            let d = settings.distanceValue(km)
+            let v = d < 100 ? d.formatted(.number.precision(.fractionLength(1))) : Int(d.rounded()).formatted()
+            stats.append(Stat(icon: "arrow.left.and.right", value: v, unit: settings.distanceUnit,
+                              accessibility: "Distance \(v) \(settings.distanceUnit)"))
         }
-        switch (tour.time, tour.movingTime) {
-        case let (t?, m?): stats.append(Stat(value: TourValues.formatMinutes(t), label: "h · \(TourValues.formatMinutes(m)) moving"))
-        case let (t?, nil): stats.append(Stat(value: TourValues.formatMinutes(t), label: "h"))
-        case let (nil, m?): stats.append(Stat(value: TourValues.formatMinutes(m), label: "h moving"))
-        case (nil, nil): break
+        if let minutes = tour.time ?? tour.movingTime {
+            let v = TourValues.formatMinutes(minutes)
+            stats.append(Stat(icon: "clock", value: v, unit: "h",
+                              accessibility: "\(tour.time == nil ? "Moving time" : "Time") \(v) hours"))
         }
         return stats
     }
@@ -325,7 +337,7 @@ private struct RouteCard: View {
                 }
                 ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
                     if index > 0 { Divider().padding(.leading, 44) }
-                    row(systemImage: "house", tint: EntryView.band, title: hut.displayName,
+                    row(systemImage: "house", tint: EntryView.accent, title: hut.displayName,
                         subtitle: hut.elevation.map { "Hut · \(model.settings.elevation($0))" } ?? "Hut")
                 }
             }
