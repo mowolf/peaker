@@ -14,6 +14,7 @@ struct EntryEditorView: View {
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
     @State private var editsNotes = false
+    @State private var picksDate = false
     /// Sheets of the Tour section, presented from the form (see `TourUI`).
     @State private var tourUI = TourUI()
     @State private var showsPeakPicker = false
@@ -47,6 +48,10 @@ struct EntryEditorView: View {
             PeakPickerView { peak in
                 if !entry.peaks.contains(peak) { entry.peaks.append(peak) }
             }
+        }
+        .sheet(isPresented: $picksDate) {
+            DayPickerSheet(title: entry.status == .planned ? "Planned date" : "Date", day: entry.date,
+                           allowsFuture: entry.status == .planned) { entry.date = $0 }
         }
         .fullScreenCover(isPresented: $editsNotes) {
             // The form isn't on screen meanwhile (its save task is paused): the editor saves as you type.
@@ -95,15 +100,17 @@ struct EntryEditorView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
 
-            if entry.status == .planned {
-                Toggle("Planned date", isOn: Binding(get: { entry.date != nil },
-                                                     set: { entry.date = $0 ? DayDate(Date()) : nil }))
-                if entry.date != nil {
-                    DatePicker("Date", selection: dateBinding, displayedComponents: .date)
+            // The date is only set when picked (no automatic "today").
+            Button {
+                picksDate = true
+            } label: {
+                LabeledContent(dateLabel) {
+                    Text(entry.date?.noon?.formatted(date: .long, time: .omitted) ?? "Set date")
+                        .foregroundStyle(entry.date == nil ? Color.accentColor : .secondary)
                 }
-            } else {
-                DatePicker("Date", selection: dateBinding, in: ...Date(), displayedComponents: .date)
             }
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("entry.date")
         }
     }
 
@@ -216,18 +223,16 @@ struct EntryEditorView: View {
         model.circleOnMap(item.peak, resolvedID: item.resolvedID)
     }
 
+    private var dateLabel: String { entry.status == .planned ? "Planned date" : "Date" }
+
     // MARK: Bindings
 
-    /// Switching to Climbed/Attempted needs a date (today if there was none).
+    /// The date stays as it is (none until picked); a future planned date can't be a climb's date, though.
     private var statusBinding: Binding<PeakEntry.Status> {
         Binding(get: { entry.status }, set: { status in
             entry.status = status
-            if status != .planned, entry.date == nil { entry.date = DayDate(Date()) }
+            if status != .planned, let d = entry.date, d > DayDate(Date()) { entry.date = nil }
         })
-    }
-
-    private var dateBinding: Binding<Date> {
-        Binding(get: { entry.date?.noon ?? Date() }, set: { entry.date = DayDate($0) })
     }
 
     // MARK: Saving

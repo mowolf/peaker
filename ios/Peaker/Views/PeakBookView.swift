@@ -118,11 +118,19 @@ struct PeakBookView: View {
             return entries.isEmpty ? [] : [BookSection(title: "To climb", entries: entries)]
         }
         var byYear: [Int: [StoredEntry]] = [:]
+        var noDate: [StoredEntry] = []
         var undated: [StoredEntry] = []
         for stored in entries {
-            if let year = stored.entry.date?.year { byYear[year, default: []].append(stored) } else { undated.append(stored) }
+            if let year = stored.entry.date?.year {
+                byYear[year, default: []].append(stored)
+            } else if stored.entry.isLinked && stored.entry.status != .planned {
+                noDate.append(stored)  // climbed, date still to pick: on top, so it isn't forgotten
+            } else {
+                undated.append(stored)
+            }
         }
-        var out = byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
+        var out = noDate.isEmpty ? [] : [BookSection(title: "Date not set", entries: noDate)]
+        out += byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
         if !undated.isEmpty { out.append(BookSection(title: "Other notes", entries: undated)) }
         return out
     }
@@ -154,7 +162,7 @@ struct PeakBookView: View {
     private func newEntry() {
         let entry = tab == .wishlist
             ? PeakEntry(date: nil, status: .planned, peaks: [])
-            : PeakEntry(date: DayDate(Date()), status: .summited, peaks: [])
+            : PeakEntry(date: nil, status: .summited, peaks: [])  // the date is picked in the editor
         do {
             let stored = try model.peakBook.create(entry, resolvedIDs: [])
             path.append(stored.fileName)
@@ -247,7 +255,11 @@ private struct BookRow: View {
 
     private var subtitle: String {
         var parts: [String] = []
-        if let date = stored.entry.date?.noon { parts.append(date.formatted(date: .abbreviated, time: .omitted)) }
+        if let date = stored.entry.date?.noon {
+            parts.append(date.formatted(date: .abbreviated, time: .omitted))
+        } else if stored.entry.status != .planned && stored.entry.isLinked {
+            parts.append("No date")
+        }
         if stored.entry.status == .attempted { parts.append("Attempted") }
         if let title = stored.entry.title, title != peaksText { parts.append(title) }
         return parts.isEmpty ? (stored.entry.isLinked ? "No notes yet" : "Not linked to a peak") : parts.joined(separator: " · ")
