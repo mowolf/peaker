@@ -1,8 +1,9 @@
 import PeakerKit
+import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Edit one peak book entry: status, date, peaks, companions and the Markdown text. Saves as you type.
+/// Edit one peak book entry: status, date, peaks, companions, photos and the Markdown text. Saves as you type.
 ///
 /// While open, saves keep the file name (the list and navigation refer to the entry by it); the file is renamed
 /// to match the entry, if the app named it, when the editor closes.
@@ -22,6 +23,16 @@ struct EntryEditorView: View {
     @State private var confirmsDelete = false
     @State private var isDeleted = false
     @State private var error: String?
+    @State private var showsPhotoPicker = false
+    @State private var pickedPhotos: [PhotosPickerItem] = []
+    @State private var showsCamera = false
+    @State private var addsPhotos = false
+    @State private var viewedPhoto: ViewedPhoto?
+
+    struct ViewedPhoto: Identifiable {
+        let index: Int
+        var id: Int { index }
+    }
 
     init(stored: StoredEntry) {
         opened = stored
@@ -37,6 +48,7 @@ struct EntryEditorView: View {
                 TourSection(entry: $entry, ui: $tourUI)
             }
             companionsSection
+            photosSection
             notesSection
         }
         .modifier(TourSheets(entry: $entry, ui: $tourUI,
@@ -60,6 +72,24 @@ struct EntryEditorView: View {
         .sheet(isPresented: $showsCompanionPicker) {
             CompanionPickerView(companions: $entry.companions)
         }
+        // Presented from the form, not from the section's rows (see `TourUI`).
+        .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
+                      matching: .images, preferredItemEncoding: .current)
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []
+            addPhotos(items)
+        }
+        .fullScreenCover(isPresented: $showsCamera) {
+            CameraPicker { image in
+                guard let data = image.jpegData(compressionQuality: 0.95) else { return }
+                storePhotos([data])
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $viewedPhoto) { viewed in
+            PhotoViewer(urls: photoURLs, selection: viewed.index)
+        }
         .alert("Delete this entry?", isPresented: $confirmsDelete) {
             Button("Delete", role: .destructive, action: delete)
             Button("Cancel", role: .cancel) {}
@@ -78,8 +108,8 @@ struct EntryEditorView: View {
             save(rename: false)
         }
         .onDisappear {
-            // Covered by the notes editor: still open, so keep the file name.
-            save(rename: !editsNotes)
+            // Covered by the notes editor, the camera or a photo: still open, so keep the file name.
+            save(rename: !editsNotes && !showsCamera && viewedPhoto == nil)
         }
     }
 
@@ -148,17 +178,51 @@ struct EntryEditorView: View {
         }
     }
 
+    private var photosSection: some View {
+        Section {
+            if !photoPaths.isEmpty {
+                PhotoGrid(urls: photoURLs, onOpen: { viewedPhoto = ViewedPhoto(index: $0) },
+                          onRemove: { removePhoto(photoPaths[$0]) })
+            }
+            Button {
+                showsPhotoPicker = true
+            } label: {
+                HStack {
+                    Label("Add photos", systemImage: "photo.badge.plus")
+                    if addsPhotos {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(addsPhotos)
+            .accessibilityIdentifier("entry.addPhotos")
+            if CameraPicker.isAvailable {
+                Button("Take photo", systemImage: "camera") { showsCamera = true }
+                    .disabled(addsPhotos)
+            }
+        } header: {
+            Text("Photos")
+        } footer: {
+            if !photoPaths.isEmpty {
+                Text("Kept in the peak book's Photos folder, without their location. Touch and hold a photo to remove it.")
+            }
+        }
+    }
+
     private var notesSection: some View {
         Section {
             Button {
                 editsNotes = true
             } label: {
                 Group {
-                    if entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // Photos show in their own section; their links stay in the text, for other Markdown apps.
+                    let notes = EntryPhotos.text(of: entry.body)
+                    if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Label("Write about the day…", systemImage: "square.and.pencil")
                             .foregroundStyle(.secondary)
                     } else {
-                        MarkdownPreview(text: entry.body)
+                        MarkdownPreview(text: notes)
                             .foregroundStyle(.primary)
                     }
                 }
@@ -233,6 +297,59 @@ struct EntryEditorView: View {
             entry.status = status
             if status != .planned, let d = entry.date, d > DayDate(Date()) { entry.date = nil }
         })
+    }
+
+    // MARK: Photos
+
+    private var photoPaths: [String] { EntryPhotos.paths(in: entry.body) }
+    private var photoURLs: [URL] { photoPaths.map(model.peakBook.photoURL) }
+
+    private var fileStem: String {
+        String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))
+    }
+
+    private func addPhotos(_ items: [PhotosPickerItem]) {
+        addsPhotos = true
+        Task {
+            var data: [Data] = []
+            var failed = 0
+            for item in items {
+                if let loaded = try? await item.loadTransferable(type: Data.self) { data.append(loaded) } else { failed += 1 }
+            }
+            addsPhotos = false
+            storePhotos(data, failed: failed)
+        }
+    }
+
+    /// Store the photos (off the main thread) and link them at the end of the notes.
+    private func storePhotos(_ photos: [Data], failed: Int = 0) {
+        addsPhotos = true
+        let book = model.peakBook, stem = fileStem
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (paths: [String], error: String?) in
+                var paths: [String] = []
+                var failure: String?
+                for data in photos {
+                    do { paths.append(try book.savePhoto(data, stem: stem)) } catch { failure = error.localizedDescription }
+                }
+                return (paths, failure)
+            }.value
+            addsPhotos = false
+            guard !isDeleted else { return }
+            entry.body = EntryPhotos.appending(result.paths, to: entry.body)
+            save(rename: false)
+            if let message = result.error {
+                error = message
+            } else if failed > 0 {
+                error = failed == 1 ? "A photo couldn't be loaded." : "\(failed) photos couldn't be loaded."
+            }
+        }
+    }
+
+    private func removePhoto(_ path: String) {
+        entry.body = EntryPhotos.removing(path, from: entry.body)
+        save(rename: false)
+        model.peakBook.deletePhotoIfUnused(path)
     }
 
     // MARK: Saving

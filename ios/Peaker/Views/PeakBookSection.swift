@@ -173,7 +173,7 @@ private struct EntryRow: View {
     /// The entry's heading, else its first line of text.
     private var summary: String? {
         if let title = stored.entry.title { return title }
-        return stored.entry.body.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        return EntryPhotos.text(of: stored.entry.body).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty }
     }
 

@@ -287,11 +287,15 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
 
 ## Milestone 14 — Photos in entries
 
-- [ ] **I-1** Add photos with `PhotosPicker` or the camera, including the AR snapshot (R-6).
-- [ ] **I-2** Store them next to the entries in `images/` (HEIC, max size setting) and insert a relative Markdown link.
-- [ ] **I-3** Privacy: remove EXIF location by default, with a setting to keep it.
+- [x] **I-1** *(photo library and camera in the entry editor's Photos section; the AR snapshot is still open, R-6)*
+      Add photos with `PhotosPicker` or the camera, including the AR snapshot (R-6).
+- [x] **I-2** *(`Photos/` folder, HEIC at most 2560 px — no size setting yet; links at the end of the notes, see
+      `EntryPhotos`)* Store them next to the entries in `images/` (HEIC, max size setting) and insert a relative Markdown link.
+- [ ] **I-3** Privacy: remove EXIF location by default, with a setting to keep it. *(location always removed; the
+      setting is open)*
 - [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak.
-- [ ] **I-5** Delete photos with their entry; find unused photos.
+- [ ] **I-5** Delete photos with their entry; find unused photos. *(deleted with the entry and when removed in the
+      editor, unless another entry links them; finding unused photos is open)*
 
 ---
 

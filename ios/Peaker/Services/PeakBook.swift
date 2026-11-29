@@ -209,10 +209,13 @@ final class PeakBook {
         return updated
     }
 
+    /// Delete an entry file, with its photos (those no other entry links to).
     func delete(_ stored: StoredEntry) throws {
         let url = folder.appendingPathComponent(stored.fileName)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        let photos = EntryPhotos.paths(in: stored.entry.body)
         changed { $0.removeAll { $0.fileName == stored.fileName } }
+        for path in photos { deletePhotoIfUnused(path) }
     }
 
     // MARK: - Tracks
@@ -239,6 +242,32 @@ final class PeakBook {
     /// File of an entry's `track:` path (relative to the peak book folder; absolute paths are taken as they are).
     func trackURL(_ path: String) -> URL {
         path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
+    }
+
+    // MARK: - Photos
+
+    /// Store a photo as "Photos/<stem>.heic" (numbered if taken): scaled down to `PhotoEncoder.maxPixels`, without
+    /// its location. Returns the path relative to the peak book folder, as the entry's Markdown links it.
+    nonisolated func savePhoto(_ data: Data, stem: String) throws -> String {
+        let encoded = try PhotoEncoder.encode(data)
+        let dir = folder.appendingPathComponent(EntryPhotos.folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+        let name = EntryPhotos.uniqueFileName(stem: stem, fileExtension: encoded.fileExtension, existing: existing)
+        try encoded.data.write(to: dir.appendingPathComponent(name), options: [.atomic, .withoutOverwriting])
+        return "\(EntryPhotos.folder)/\(name)"
+    }
+
+    /// File of a photo linked from an entry (relative to the peak book folder; absolute paths as they are).
+    nonisolated func photoURL(_ path: String) -> URL {
+        path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
+    }
+
+    /// Delete a photo file of the Photos folder unless another entry still links to it.
+    func deletePhotoIfUnused(_ path: String) {
+        guard path.hasPrefix(EntryPhotos.folder + "/"), !path.contains("..") else { return }
+        guard !entries.contains(where: { EntryPhotos.paths(in: $0.entry.body).contains(path) }) else { return }
+        try? FileManager.default.removeItem(at: photoURL(path))
     }
 
     private func write(_ entry: PeakEntry, to name: String) throws {

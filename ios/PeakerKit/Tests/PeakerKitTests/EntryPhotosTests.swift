@@ -1,0 +1,50 @@
+import Testing
+@testable import PeakerKit
+
+struct EntryPhotosTests {
+    @Test func findsLocalPhotos() {
+        let body = """
+        # Matterhorn
+        ![](Photos/2026-08-14%20Matterhorn.heic)
+        Text with ![inline](Photos/b.jpg "title") and ![web](https://x.org/a.jpg).
+        ![](<Photos/c d.png>) ![](Photos/2026-08-14%20Matterhorn.heic)
+        ![not closed](Photos/x.jpg
+        """
+        #expect(EntryPhotos.paths(in: body) == ["Photos/2026-08-14 Matterhorn.heic", "Photos/b.jpg", "Photos/c d.png"])
+        #expect(EntryPhotos.paths(in: "no photos [link](a.jpg)") == [])
+    }
+
+    @Test func linksAreEncoded() {
+        #expect(EntryPhotos.link("Photos/2026-08-14 Piz (Bernina).heic") == "![](Photos/2026-08-14%20Piz%20%28Bernina%29.heic)")
+        #expect(EntryPhotos.paths(in: EntryPhotos.link("Photos/a (1) ü.heic")) == ["Photos/a (1) ü.heic"])
+    }
+
+    @Test func appendsAtTheEnd() {
+        #expect(EntryPhotos.appending(["Photos/a.heic"], to: "") == "![](Photos/a.heic)\n")
+        #expect(EntryPhotos.appending(["Photos/a.heic", "Photos/b.heic"], to: "# Day\nNice.\n\n")
+                == "# Day\nNice.\n\n![](Photos/a.heic)\n![](Photos/b.heic)\n")
+        // Next to the photos already at the end.
+        #expect(EntryPhotos.appending(["Photos/b.heic"], to: "Nice.\n\n![](Photos/a.heic)\n")
+                == "Nice.\n\n![](Photos/a.heic)\n![](Photos/b.heic)\n")
+        #expect(EntryPhotos.appending([], to: "x") == "x")
+    }
+
+    @Test func removesPhotos() {
+        let body = "Nice.\n\n![](Photos/a.heic)\n\n![](Photos/b.heic)\nSee ![](Photos/a.heic) here."
+        #expect(EntryPhotos.removing("Photos/a.heic", from: body) == "Nice.\n\n![](Photos/b.heic)\nSee  here.")
+        #expect(EntryPhotos.removing("Photos/c.heic", from: body) == body)
+        let encoded = EntryPhotos.appending(["Photos/a b.heic"], to: "Nice.")
+        #expect(EntryPhotos.removing("Photos/a b.heic", from: encoded) == "Nice.\n")
+    }
+
+    @Test func textLeavesOutPhotoLines() {
+        let body = "Nice.\n![](Photos/a.heic) ![](Photos/b.heic)\n![web](https://x.org/a.jpg)\nSee ![](Photos/a.heic)"
+        #expect(EntryPhotos.text(of: body) == "Nice.\n![web](https://x.org/a.jpg)\nSee ![](Photos/a.heic)")
+    }
+
+    @Test func uniqueNames() {
+        #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: []) == "Day.heic")
+        #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: ["day.HEIC", "Day 2.heic"])
+                == "Day 3.heic")
+    }
+}
