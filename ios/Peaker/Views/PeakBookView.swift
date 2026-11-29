@@ -314,72 +314,119 @@ private struct BookRow: View {
     }
 }
 
-/// Peaks climbed, summits, highest peak, this year: tiles of equal height, each with its own colour.
+/// The peak book's summary: peaks climbed over a ridgeline, this year and summits, the highest peak, and this
+/// year's ascent, distance and the wishlist. One card, one accent colour.
 private struct StatsCard: View {
     @Environment(AppModel.self) private var model
     let stats: PeakBookStats
 
+    /// Alpine green; lighter in dark mode so it reads on the dark card.
+    private static let accent = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.45, green: 0.74, blue: 0.58, alpha: 1)
+        : UIColor(red: 0.18, green: 0.42, blue: 0.31, alpha: 1) })
+
     var body: some View {
         let year = Calendar.current.component(.year, from: Date())
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            tile("Peaks climbed", "\(stats.peaksClimbed)", icon: "mountain.2.fill", tint: .green)
-            tile("In \(String(year))", "\(stats.peaksPerYear[year] ?? 0)", icon: "calendar", tint: .blue)
-            tile("Summits", "\(stats.summits)", icon: "flag.fill", tint: .orange)
+        VStack(spacing: 0) {
+            hero(year: year)
             if let highest = stats.highest, let e = highest.elevation {
-                tile("Highest", model.settings.elevation(e), icon: "arrow.up.to.line", tint: .purple,
-                     detail: highest.displayName)
-            } else {
-                tile("Wishlist", "\(stats.wishlist)", icon: "heart.fill", tint: .pink)
+                Divider()
+                HStack(spacing: 12) {
+                    Image(systemName: "mountain.2")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Self.accent)
+                    Text("Highest").font(.subheadline).foregroundStyle(.secondary)
+                    Text(highest.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(model.settings.elevation(e)).font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
             }
-            // Tour totals of this year, once any entry has them.
-            if let ascent = stats.ascentPerYear[year] {
-                tile("Ascent \(String(year))", model.settings.ascent(ascent), icon: "arrow.up.right", tint: .red)
-            }
-            if let km = stats.distancePerYear[year] {
-                tile("Distance \(String(year))", model.settings.tourDistance(km),
-                     icon: "point.topleft.down.to.point.bottomright.curvepath", tint: .teal)
-            }
+            Divider()
+            metrics(year: year)
         }
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        .clipShape(.rect(cornerRadius: 22))
         .padding(.vertical, 4)
     }
 
-    /// Every tile has the same rows (the detail line is kept, empty, where there is none), so all are equally tall.
-    private func tile(_ title: String, _ value: String, icon: String, tint: Color, detail: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(tint.gradient, in: .rect(cornerRadius: 6))
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+    private func hero(year: Int) -> some View {
+        let thisYear = stats.peaksPerYear[year] ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(stats.peaksClimbed)")
+                    .font(.system(size: 52, weight: .heavy).monospacedDigit())
+                    .kerning(-1.5)
+                Text(stats.peaksClimbed == 1 ? "peak climbed" : "peaks climbed")
+                    .font(.headline)
             }
-            Text(value)
-                .font(.title2.weight(.bold).monospacedDigit())
-                .fontDesign(.rounded)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(detail ?? " ")
-                .font(.caption2)
+            Text("\(thisYear) this year · \(stats.summits) \(stats.summits == 1 ? "summit" : "summits")")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-        .overlay(alignment: .topTrailing) {
-            // A soft wash of the tile's colour in the corner.
-            Circle()
-                .fill(tint.opacity(0.12))
-                .frame(width: 70, height: 70)
-                .offset(x: 22, y: -22)
-                .allowsHitTesting(false)
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .background(alignment: .bottom) {
+            Ridge(accent: Self.accent).frame(height: 78).accessibilityHidden(true)
         }
-        .clipShape(.rect(cornerRadius: 16))
         .accessibilityElement(children: .combine)
+    }
+
+    /// This year's ascent and distance (once any entry has them) and the wishlist, side by side.
+    private func metrics(year: Int) -> some View {
+        var items: [(String, String)] = []
+        if let ascent = stats.ascentPerYear[year] { items.append(("Ascent \(String(year))", model.settings.ascent(ascent))) }
+        if let km = stats.distancePerYear[year] { items.append(("Distance", model.settings.tourDistance(km))) }
+        items.append(("Wishlist", "\(stats.wishlist)"))
+        return HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                if index > 0 { Divider() }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.0).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.1)
+                        .font(.headline.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, index == 0 ? 18 : 14)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A flat ridgeline across the card's foot, its highest point marked.
+private struct Ridge: View {
+    let accent: Color
+    /// Points (x 0…1, y 0…1 from the top) of the ridge.
+    private static let points: [CGPoint] = [
+        .init(x: 0, y: 0.74), .init(x: 0.11, y: 0.56), .init(x: 0.21, y: 0.67), .init(x: 0.33, y: 0.33),
+        .init(x: 0.42, y: 0.49), .init(x: 0.55, y: 0.08), .init(x: 0.66, y: 0.44), .init(x: 0.74, y: 0.31),
+        .init(x: 0.85, y: 0.59), .init(x: 1, y: 0.46),
+    ]
+
+    var body: some View {
+        Canvas { context, size in
+            let pts = Self.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+            var line = Path()
+            line.addLines(pts)
+            var fill = line
+            fill.addLine(to: CGPoint(x: size.width, y: size.height))
+            fill.addLine(to: CGPoint(x: 0, y: size.height))
+            fill.closeSubpath()
+            context.fill(fill, with: .color(accent.opacity(0.12)))
+            context.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+            let top = pts[5]
+            context.fill(Path(ellipseIn: CGRect(x: top.x - 3.5, y: top.y - 3.5, width: 7, height: 7)), with: .color(accent))
+        }
     }
 }
