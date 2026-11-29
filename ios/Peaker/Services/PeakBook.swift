@@ -254,7 +254,7 @@ final class PeakBook {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
         let name = EntryPhotos.uniqueFileName(stem: stem, fileExtension: encoded.fileExtension, existing: existing)
-        try encoded.data.write(to: dir.appendingPathComponent(name), options: [.atomic, .withoutOverwriting])
+        try encoded.data.write(to: dir.appendingPathComponent(name), options: .atomic)  // the name is free (checked above); .withoutOverwriting cannot be combined with .atomic (it raises)
         return "\(EntryPhotos.folder)/\(name)"
     }
 
