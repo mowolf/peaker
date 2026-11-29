@@ -82,11 +82,30 @@ targets:
               public.filename-extension: [kml]
               public.mime-type: [application/vnd.google-earth.kml+xml]
 
+  # UI tests: open the peak book and every picker of the entry editor (CI runs them on a simulator).
+  PeakerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PeakerUITests
+    dependencies:
+      - target: Peaker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.peaker.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: Peaker
+
 schemes:
   Peaker:
     build:
       targets:
         Peaker: all
+    test:
+      config: Debug
+      targets:
+        - PeakerUITests
     run:
       config: Debug
     archive:

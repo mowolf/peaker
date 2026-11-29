@@ -14,6 +14,8 @@ struct EntryEditorView: View {
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
     @State private var editsNotes = false
+    /// Sheets of the Tour section, presented from the form (see `TourUI`).
+    @State private var tourUI = TourUI()
     @State private var showsPeakPicker = false
     @State private var showsCompanionPicker = false
     @State private var confirmsDelete = false
@@ -31,11 +33,13 @@ struct EntryEditorView: View {
             detailsSection
             peaksSection
             if entry.status != .planned {
-                TourSection(entry: $entry, stem: String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0)))
+                TourSection(entry: $entry, ui: $tourUI)
             }
             companionsSection
             notesSection
         }
+        .modifier(TourSheets(entry: $entry, ui: $tourUI,
+                             stem: String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))))
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -133,6 +137,7 @@ struct EntryEditorView: View {
             }
             .onDelete { entry.companions.remove(atOffsets: $0) }
             Button("Add companion", systemImage: "person.badge.plus") { showsCompanionPicker = true }
+                .accessibilityIdentifier("entry.addCompanion")
         }
     }
 

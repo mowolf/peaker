@@ -337,6 +337,8 @@ final class AppModel {
     }
 
     func start() async {
+        // UI tests (PeakerUITests) start in the peak book.
+        if ProcessInfo.processInfo.arguments.contains("-UITestOpenPeakBook") { showPeakBook = true }
         location.onUpdate = { [weak self] _ in
             Task { await self?.recompute() }
         }

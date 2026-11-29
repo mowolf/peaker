@@ -50,12 +50,19 @@ jobs:
         timeout-minutes: 20
         run: ios/scripts/ci-build.sh
 
+      - name: UI tests (simulator)
+        timeout-minutes: 25
+        run: ios/scripts/ci-uitest.sh
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log-${{ github.run_number }}
-          path: ${{ runner.temp }}/xcodebuild.log
+          path: |
+            ${{ runner.temp }}/xcodebuild.log
+            ${{ runner.temp }}/uitest.log
+            ${{ runner.temp }}/uitests.xcresult
           if-no-files-found: ignore
           retention-days: 5
 
