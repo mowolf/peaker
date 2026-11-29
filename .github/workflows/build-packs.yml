@@ -6,6 +6,8 @@ name: build-packs
 # of tiles). For a new country, run it by hand with its code and "build_tiles" on: its tiles are built too.
 # Setup: secret HEIGHT_DATA_TOKEN = fine-grained token with "Contents: read and write" on mowolf/height-data.
 # Without it the packs are built and attached to the run as an artifact.
+# The countries are built in parallel shards (one job can run at most 6 hours, all of packs.txt takes longer);
+# a last job publishes what every shard built, so one failed or slow shard doesn't hold back the others.
 
 on:
   workflow_dispatch:
@@ -39,9 +41,30 @@ env:
   TILE_INDEX: https://raw.githubusercontent.com/mowolf/height-data/main/v1
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          INPUT_COUNTRIES: ${{ github.event.inputs.countries }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_COUNTRIES" ]; then n=$(wc -w <<<"$INPUT_COUNTRIES")
+          else n=$(sed 's/#.*//' pipeline/packs.txt | grep -cE '^[A-Z]{2}'); fi
+          shards=$(( n < 8 ? n : 8 ))
+          echo "shards=$(python3 -c "import json; print(json.dumps(list(range($shards))))")" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,13 +79,16 @@ jobs:
           uv pip install --python .venv/bin/python -e '.[dev]'
           .venv/bin/python -m pytest -q -m "not network"
 
-      # Download cache: Copernicus 90 m sources (summit heights), GeoNames, extracted OSM peaks, Wikidata tiles.
+      # Download cache per shard: Copernicus 90 m sources (summit heights), GeoNames, extracted OSM peaks,
+      # Wikidata tiles.
       - name: Restore download cache
         uses: actions/cache/restore@v4
         with:
           path: .peaker-cache
-          key: peaker-cache-v2-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: peaker-cache-v2-
+          key: peaker-cache-v3-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            peaker-cache-v3-${{ matrix.shard }}-
+            peaker-cache-v2-
 
       - name: Expire stale cache entries
         run: |
@@ -79,6 +105,8 @@ jobs:
         env:
           INPUT_COUNTRIES: ${{ github.event.inputs.countries }}
           BUILD_TILES: ${{ github.event.inputs.build_tiles }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
         run: |
           set -euo pipefail
           if [ -n "$INPUT_COUNTRIES" ]; then
@@ -86,6 +114,9 @@ jobs:
           else
             plan=$(sed 's/#.*//' packs.txt | grep -E '^[A-Z]{2}')
           fi
+          # This shard's countries: every SHARDS-th line.
+          plan=$(echo "$plan" | awk -v s="$SHARD" -v n="$SHARDS" 'NF && (NR - 1) % n == s')
+          echo "Shard $SHARD of $SHARDS:" $(echo "$plan" | awk '{print $1}')
           # New countries: build their tiles from Copernicus (90 m everywhere, 30 m where mountainous) instead
           # of reading the published tile index.
           tiles="--tile-index $TILE_INDEX"
@@ -100,14 +131,53 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Summary
+      - name: Upload build as artifact
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ github.run_id }}-${{ matrix.shard }}
+          path: out
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Save download cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .peaker-cache
+          key: peaker-cache-v3-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Publishes whatever the shards built, also when some of them failed (their countries keep the last build).
+  publish:
+    needs: build
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pipeline
+        working-directory: pipeline
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -e .
+
+      - name: Download the shards' builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packs-${{ github.run_id }}-*
+          path: shards
+
+      - name: Summary
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import glob, json, os
-          files = sorted(glob.glob(os.path.join(os.environ["OUT"], "reports", "*.json")))
+          import glob, json
+          files = sorted(glob.glob("shards/*/reports/*.json"), key=lambda f: f.rsplit("/", 1)[1])
           if not files:
-              print("No reports (build failed early)."); raise SystemExit
+              print("No reports (every shard failed early)."); raise SystemExit
           print("| pack | tiles | peaks | OSM peaks in country | sources | build s |")
           print("|---|---|---|---|---|---|")
           for f in files:
@@ -116,18 +186,6 @@ jobs:
               own = r.get("osm_peaks_in_country", "?")
               print(f"| {r['code']} | {r['tiles']} | {r['peaks']} | {own} | {src} | {r['seconds']} |")
           PY
-
-      - name: Upload build as artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: packs-${{ github.run_id }}
-          path: |
-            out/v1/countries
-            out/v1/peaks
-            out/reports
-          retention-days: 7
-          if-no-files-found: ignore
 
       # Sparse checkout: only manifests, peak DBs, catalog and tile indexes (the tiles are gigabytes).
       - name: Publish to mowolf/height-data
@@ -145,7 +203,12 @@ jobs:
           git sparse-checkout set --no-cone '/README.md' '/v1/catalog.json' '/v1/countries/' '/v1/peaks/' '/v1/tiles/*/index.json'
           git checkout main
           cd ..
-          pipeline/.venv/bin/peaker-pipeline publish --out "$OUT" --repo data
+          count=0
+          for shard in shards/*/; do
+            [ -d "$shard/v1" ] || continue
+            pipeline/.venv/bin/peaker-pipeline publish --out "$shard" --repo data
+            count=$((count + $(ls "$shard/v1/countries" 2>/dev/null | wc -l)))
+          done
           cd data
           # --sparse: new tile files lie outside the sparse checkout (which holds only the tile indexes).
           git add --sparse -A v1
@@ -153,11 +216,4 @@ jobs:
           git -c user.name="peaker-bot" -c user.email="peaker-bot@users.noreply.github.com" \
             commit -qm "Weekly peak update ($(date -u +%Y-%m-%d))"
           git push origin main
-          echo "Published $(ls ../out/v1/countries | wc -l) packs to ${DATA_REPO}" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Save download cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .peaker-cache
-          key: peaker-cache-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          echo "Published $count packs to ${DATA_REPO}" >> "$GITHUB_STEP_SUMMARY"
