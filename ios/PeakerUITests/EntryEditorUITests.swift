@@ -1,0 +1,75 @@
+import XCTest
+
+/// The entry editor's pickers open as sheets over the peak book (itself a sheet). They must open and close
+/// without taking the editor (or the app) down with them.
+final class EntryEditorUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testPickersOpenAndCloseInTheEditor() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook"]
+        app.launch()
+        allowSystemAlerts()
+
+        let newEntry = app.buttons["New Entry"]
+        XCTAssertTrue(newEntry.waitForExistence(timeout: 30), "peak book didn't open")
+        newEntry.tap()
+
+        open(app, "tour.weather", expecting: "Weather")
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "weather")
+
+        open(app, "tour.totalTime", expecting: "Total time")
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "total time")
+
+        open(app, "tour.addDifficulty", expecting: "Difficulty")
+        app.buttons["Close"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "difficulty")
+
+        open(app, "entry.addCompanion", expecting: "Add companion")
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "companions")
+    }
+
+    @MainActor
+    private func open(_ app: XCUIApplication, _ identifier: String, expecting title: String,
+                      file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[identifier].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "\(identifier) not found", file: file, line: line)
+        var swipes = 0
+        while !button.isHittable && swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
+        button.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5),
+                      "\(title) didn't open; app state \(app.state.rawValue)", file: file, line: line)
+        // Still there a moment later (not closed again right away).
+        sleep(1)
+        XCTAssertEqual(app.state, .runningForeground, "app is gone after opening \(title)", file: file, line: line)
+        XCTAssertTrue(app.navigationBars[title].exists, "\(title) closed by itself", file: file, line: line)
+    }
+
+    @MainActor
+    private func assertEditorStillOpen(_ app: XCUIApplication, after what: String,
+                                       file: StaticString = #filePath, line: UInt = #line) {
+        sleep(1)
+        XCTAssertEqual(app.state, .runningForeground, "app is gone after \(what)", file: file, line: line)
+        XCTAssertTrue(app.buttons["tour.weather"].firstMatch.waitForExistence(timeout: 5),
+                      "editor closed after \(what)", file: file, line: line)
+    }
+
+    /// Location/camera permission prompts at launch.
+    @MainActor
+    private func allowSystemAlerts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow While Using App", "Allow Once", "OK", "Allow"] {
+            let button = springboard.buttons[label]
+            if button.waitForExistence(timeout: 3) { button.tap() }
+        }
+    }
+}

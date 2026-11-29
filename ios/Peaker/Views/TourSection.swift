@@ -62,6 +62,7 @@ struct TourSection: View {
                 }
             }
             .foregroundStyle(.primary)
+            .accessibilityIdentifier("tour.weather")
 
             NumberRow(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit, decimals: 0,
                       value: converted($entry.tour.ascent, settings.elevationValue, settings.metres(fromElevation:)))
@@ -71,6 +72,7 @@ struct TourSection: View {
                       unit: settings.distanceUnit, decimals: 2,
                       value: converted($entry.tour.distance, settings.distanceValue, settings.kilometres(fromDistance:)))
             timeRow("Total time", systemImage: "clock", minutes: tour.time, field: .total)
+                .accessibilityIdentifier("tour.totalTime")
             timeRow("Moving time", systemImage: "figure.hiking", minutes: tour.movingTime, field: .moving)
 
             ForEach(Array(tour.difficulty.enumerated()), id: \.offset) { _, text in
@@ -78,6 +80,7 @@ struct TourSection: View {
             }
             .onDelete { tour.difficulty.remove(atOffsets: $0) }
             Button("Add difficulty", systemImage: "plus") { showsDifficulty = true }
+                .accessibilityIdentifier("tour.addDifficulty")
 
             ForEach(Array(tour.huts.enumerated()), id: \.offset) { _, hut in
                 HStack {

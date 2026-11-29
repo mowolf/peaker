@@ -133,6 +133,7 @@ struct EntryEditorView: View {
             }
             .onDelete { entry.companions.remove(atOffsets: $0) }
             Button("Add companion", systemImage: "person.badge.plus") { showsCompanionPicker = true }
+                .accessibilityIdentifier("entry.addCompanion")
         }
     }
 
