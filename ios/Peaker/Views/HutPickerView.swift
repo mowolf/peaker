@@ -34,7 +34,7 @@ struct HutPickerView: View {
                     if loaded && onTrack.isEmpty && nearby.isEmpty {
                         Section {
                         } footer: {
-                            Text("No huts known around this tour. Search by name, or type one in. Huts come with the country downloads (downloaded again if yours are older).")
+                            Text("No huts known around this tour. Search by name, or type one in. Huts come with the country downloads: update yours in Offline data if it offers an update.")
                         }
                     }
                 } else {

@@ -144,10 +144,11 @@ final class PeakBook {
 
     // MARK: - Changes
 
-    /// Record a climb. A wishlist entry for the peak becomes the climb (its notes start the story, the file
-    /// gets the date in its name); a climb of the same peak on the same day is not duplicated.
+    /// Record a climb, on `day` or without a date (the user picks it later). A wishlist entry for the peak becomes
+    /// the climb (its notes start the story, the file gets the date in its name once there is one); a climb of the
+    /// same peak on the same day (or a second one without a date) is not duplicated.
     @discardableResult
-    func markClimbed(_ peak: PeakInfo, on day: DayDate, language: String?) throws -> StoredEntry {
+    func markClimbed(_ peak: PeakInfo, on day: DayDate?, language: String?) throws -> StoredEntry {
         let mine = entries(forPeak: peak.id)
         if let existing = mine.first(where: { $0.entry.status == .summited && $0.entry.date == day }) {
             return existing

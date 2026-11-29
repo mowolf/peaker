@@ -45,9 +45,23 @@ struct DownloadsView: View {
                     }
             }
         } header: {
-            Text("On this iPhone")
+            HStack {
+                Text("On this iPhone")
+                Spacer()
+                let updates = packs.updatesAvailable.filter { packs.downloads[$0.code] == nil }
+                if updates.count > 1 {
+                    Button("Update All") {
+                        for entry in updates {
+                            packs.startInstall(entry, allowsMobileData: model.settings.allowsMobileDataDownloads)
+                        }
+                    }
+                    .font(.subheadline)
+                }
+            }
         } footer: {
-            if packs.downloadedBytes > 0 {
+            if !packs.updatesAvailable.isEmpty {
+                Text("Newer data is available (e.g. huts for the peak book). Updating downloads only what changed.")
+            } else if packs.downloadedBytes > 0 {
                 Text("\(ByteCountFormatter.string(fromByteCount: Int64(packs.downloadedBytes), countStyle: .file)) used")
             }
         }
@@ -139,8 +153,21 @@ private struct InstalledRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+            let packs = model.packs
+            if let state = packs.downloads[pack.code], state.error == nil {
+                ProgressView(value: state.fraction)
+                    .frame(width: 60)
+            } else if let entry = packs.catalog?.countries.first(where: { $0.code == pack.code }), packs.hasUpdate(pack.code) {
+                Button("Update") {
+                    packs.clearError(pack.code)
+                    packs.startInstall(entry, allowsMobileData: model.settings.allowsMobileDataDownloads)
+                }
+                .buttonStyle(.glass)
+                .accessibilityLabel("Update \(pack.name)")
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
         }
     }
 }
@@ -204,7 +231,11 @@ private struct CountryRowAction: View {
 
     var body: some View {
         let packs = model.packs
-        if packs.isDownloaded(entry.code) {
+        if packs.isDownloaded(entry.code) && state == nil && packs.hasUpdate(entry.code) {
+            RoundButton(icon: "arrow.triangle.2.circlepath", label: "Update \(entry.name)") {
+                packs.startInstall(entry, allowsMobileData: model.settings.allowsMobileDataDownloads)
+            }
+        } else if packs.isDownloaded(entry.code) && state == nil {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else if let state, state.error == nil {

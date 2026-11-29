@@ -12,17 +12,18 @@ struct PeakBookSection: View {
         let book = model.peakBook
         let entries = book.entries(forPeak: peak.id)
         let planned = entries.first { $0.entry.status == .planned }
-        let climbedToday = entries.contains { $0.entry.status == .summited && $0.entry.date == DayDate(Date()) }
+        // A climb without a date is waiting for its date: no second one.
+        let undatedClimb = entries.contains { $0.entry.status == .summited && $0.entry.date == nil }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Button { perform { try book.markClimbed(peak, on: DayDate(Date()), language: language) } } label: {
-                    Label(climbedToday ? "Climbed today" : "Mark as climbed",
-                          systemImage: climbedToday ? "checkmark.circle.fill" : "checkmark.circle")
+                Button { perform { try book.markClimbed(peak, on: nil, language: language) } } label: {
+                    Label(undatedClimb ? "Climbed" : "Mark as climbed",
+                          systemImage: undatedClimb ? "checkmark.circle.fill" : "checkmark.circle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
                 .tint(.primary)  // a normal button, not in the orange accent
-                .disabled(climbedToday)
+                .disabled(undatedClimb)
 
                 Button { toggleWishlist(planned) } label: {
                     Label(planned == nil ? "Wishlist" : "On wishlist", systemImage: planned == nil ? "heart" : "heart.fill")
@@ -91,6 +92,7 @@ struct PeakBookSection: View {
 private struct EntryRow: View {
     let stored: StoredEntry
     let onDateChange: (DayDate) -> Void
+    @State private var picksDate = false
     let onDelete: () -> Void
 
     var body: some View {
@@ -105,9 +107,14 @@ private struct EntryRow: View {
                     Text(statusText).font(.subheadline.weight(.semibold))
                     Spacer(minLength: 8)
                     if entry.status != .planned {
-                        DatePicker("Date", selection: dateBinding, in: ...Date(), displayedComponents: .date)
-                            .labelsHidden()
-                            .datePickerStyle(.compact)
+                        if entry.date == nil {
+                            Button("Set date", systemImage: "calendar.badge.plus") { picksDate = true }
+                                .font(.subheadline)
+                        } else {
+                            DatePicker("Date", selection: dateBinding, in: ...Date(), displayedComponents: .date)
+                                .labelsHidden()
+                                .datePickerStyle(.compact)
+                        }
                     }
                 }
                 if let line = summary {
@@ -131,6 +138,11 @@ private struct EntryRow: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .contextMenu {
             Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+        }
+        .sheet(isPresented: $picksDate) {
+            DayPickerSheet(title: "Date of the climb", day: nil, allowsFuture: false) { day in
+                if let day { onDateChange(day) }
+            }
         }
     }
 
@@ -175,5 +187,55 @@ extension DayDate {
     /// Noon on this day in the current time zone (a safe `Date` for pickers around DST changes).
     var noon: Date? {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+    }
+}
+
+/// Pick a day (or clear it): a calendar in its own sheet, so a date is only stored once chosen.
+struct DayPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let day: DayDate?
+    /// Climbs are in the past; planned dates may be in the future.
+    let allowsFuture: Bool
+    /// The chosen day, or nil for "no date".
+    let onDone: (DayDate?) -> Void
+    @State private var selection = Date()
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if allowsFuture {
+                    DatePicker(title, selection: $selection, displayedComponents: .date)
+                } else {
+                    DatePicker(title, selection: $selection, in: ...Date(), displayedComponents: .date)
+                }
+            }
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .padding(.horizontal)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                if day != nil {
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button("No Date", role: .destructive) {
+                            onDone(nil)
+                            dismiss()
+                        }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") {
+                        onDone(DayDate(selection))
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { selection = day?.noon ?? Date() }
     }
 }

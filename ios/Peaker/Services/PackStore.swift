@@ -161,6 +161,18 @@ final class PackStore {
 
     func isDownloaded(_ code: String) -> Bool { installed.contains { $0.code == code } }
 
+    /// The catalog has a newer build of this installed country (new peaks, huts; tiles rarely change).
+    /// Updating downloads only what changed (`startInstall` skips tiles already in place).
+    func hasUpdate(_ code: String) -> Bool {
+        guard let pack = installed.first(where: { $0.code == code }),
+              let entry = catalog?.countries.first(where: { $0.code == code }) else { return false }
+        return entry.builtAt > pack.builtAt  // ISO 8601 UTC: text order is time order
+    }
+
+    var updatesAvailable: [Catalog.CountryEntry] {
+        (catalog?.countries ?? []).filter { hasUpdate($0.code) }
+    }
+
     var downloadedBytes: Int { installed.reduce(0) { $0 + $1.bytes } }
 
     /// Countries to suggest for a viewpoint that aren't downloaded yet: the one it's in, and up to four
