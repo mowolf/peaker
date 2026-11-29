@@ -174,6 +174,23 @@ struct EntryEditorView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // Jump to the peak on the map, with the camera circling it (closes the peak book).
+        let onMap = mapPeaks
+        if !onMap.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                if onMap.count == 1 {
+                    Button("Show on Map", systemImage: "map") { showOnMap(onMap[0]) }
+                } else {
+                    Menu {
+                        ForEach(Array(onMap.enumerated()), id: \.offset) { _, item in
+                            Button(item.peak.displayName, systemImage: "mountain.2") { showOnMap(item) }
+                        }
+                    } label: {
+                        Label("Show on Map", systemImage: "map")
+                    }
+                }
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button("Delete Entry", systemImage: "trash", role: .destructive) { confirmsDelete = true }
@@ -181,6 +198,22 @@ struct EntryEditorView: View {
                 Image(systemName: "ellipsis")
             }
         }
+    }
+
+    // MARK: Map
+
+    /// The entry's peaks that have a position, with the installed peak they were matched to.
+    private var mapPeaks: [(peak: PeakEntry.Peak, resolvedID: String?)] {
+        // Matched IDs belong to the peaks as opened; for peaks added since, their own ID.
+        let resolved = entry.peaks == stored.entry.peaks ? stored.resolvedIDs : entry.peaks.map(\.id)
+        return zip(entry.peaks, resolved + Array(repeating: nil, count: max(0, entry.peaks.count - resolved.count)))
+            .filter { $0.0.coordinate != nil }
+            .map { (peak: $0.0, resolvedID: $0.1) }
+    }
+
+    private func showOnMap(_ item: (peak: PeakEntry.Peak, resolvedID: String?)) {
+        save(rename: false)
+        model.circleOnMap(item.peak, resolvedID: item.resolvedID)
     }
 
     // MARK: Bindings

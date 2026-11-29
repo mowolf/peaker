@@ -179,3 +179,20 @@ struct TrackStatsTests {
         #expect(t.peaksPassed([on, off]).map(\.id) == ["a"])
     }
 }
+
+struct DuplicatePeakTests {
+    @Test func sameNameNearbyIsOnePeak() {
+        let c = GeoCoordinate(latitude: 47.5, longitude: 10.9)
+        let osm = PeakInfo(id: "osm:n1", name: "Schellschlicht", coordinate: c, elevation: 2052, importance: 0.5)
+        let wd = PeakInfo(id: "wd:Q9", name: "Schellschlicht", coordinate: Geo.destination(from: c, bearing: 0, distance: 40),
+                          elevation: 2052, importance: 0.5)
+        let twin = PeakInfo(id: "gn:7", name: "hoher brand", coordinate: Geo.destination(from: c, bearing: 90, distance: 5000),
+                            elevation: 1756, importance: 0.2)
+        let brand = PeakInfo(id: "osm:n2", name: "Hoher Brand", coordinate: Geo.destination(from: c, bearing: 90, distance: 5200),
+                             elevation: 1764, importance: 0.4)
+        let farNamesake = PeakInfo(id: "osm:n3", name: "Schellschlicht", coordinate: Geo.destination(from: c, bearing: 180, distance: 3000),
+                                   elevation: 1500, importance: 0.1)
+        let result = PeakInfo.deduplicated([osm, twin, wd, brand, farNamesake])
+        #expect(result.map(\.id) == ["wd:Q9", "osm:n2", "osm:n3"])
+    }
+}
