@@ -7,7 +7,7 @@ visible ridge lines and label the peaks.
 Each item has an ID (e.g. `D-3`) so it can be turned into a GitHub issue later.
 Decisions and measurements: [`docs/decisions.md`](docs/decisions.md). Data formats:
 [`docs/tile-format.md`](docs/tile-format.md), [`docs/pack-format.md`](docs/pack-format.md). Pipeline: [`pipeline/`](pipeline/README.md).
-Tour log (weather, GPX stats, huts, difficulty, items `L-…`): [`docs/tour-log-plan.md`](docs/tour-log-plan.md).
+Tour log (weather, GPX stats, huts, difficulty, items `L-…`; automatic weather lookup: future): [`docs/tour-log-plan.md`](docs/tour-log-plan.md).
 Milestones are listed roughly in order, but the **data pipeline (D, P, K)** and the
 **iOS app (A, T, R, M)** can be worked on in parallel once milestone 0 is done.
 
