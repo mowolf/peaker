@@ -1,6 +1,6 @@
 # Tour log: weather, track stats, huts, difficulty — implementation plan
 
-Status: **phase 1 done** (L-1…L-5); phases 2 and 3 open. Decisions from the review (2026-11-29) are worked in: weather is
+Status: **phases 1 and 2 done** (L-1…L-9, the profile of L-10); phase 3 (huts) open. Decisions from the review (2026-11-29) are worked in: weather is
 entered by hand (WeatherKit lookup moved to the future list), total *and* moving time are shown, scale and weather
 names are stored in English and translated on screen. Tick the boxes as work lands, and keep this file the source of truth
 across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
@@ -126,14 +126,14 @@ Decisions:
 
 ## Phase 2 — GPX / KML track import
 
-- [ ] **L-6** PeakerKit `TrackParser` (`XMLParser`, which Foundation has on all platforms):
+- [x] **L-6** *(`Track.swift`; KMZ still open)* PeakerKit `TrackParser` (`XMLParser`, which Foundation has on all platforms):
       - GPX 1.0/1.1: `trk/trkseg/trkpt` (lat, lon, `ele`, `time`); several tracks/segments kept apart (a gap
         between segments is a pause, not a straight line); `rte/rtept` as a fallback (no times).
       - KML: `LineString/coordinates` ("lon,lat[,alt]" tuples, no times) and `gx:Track` (`when` + `gx:coord`).
       - KMZ (zipped KML): later, needs an unzip; most apps export GPX anyway.
       - Robust to: missing elevations or times on some points, unsorted/duplicate times, huge files
         (stream, don't build a DOM; 100k points must stay fast).
-- [ ] **L-7** PeakerKit `TrackStats` — the important part, test-driven:
+- [x] **L-7** *(`TrackStats`: 5 m jitter filter, 50 km/h jump filter, 10 m resampling, 50 m moving average, 5 m hysteresis; tests in `TrackTests.swift`; the real-GPX comparison with another tool is still to do)* PeakerKit `TrackStats` — the important part, test-driven:
       - **Distance**: sum of great-circle segment lengths (haversine), 2D (hiking apps report 2D). Drop GPS
         jumps (implied speed > 50 km/h on foot) and jitter while standing (points within ~3 m of the last kept
         point).
@@ -155,14 +155,14 @@ Decisions:
         both stay empty (user types them).
       - Also from the track: highest point (and whether it matches a peak of the entry), start point (for a
         future weather lookup), bounding box.
-- [ ] **L-8** Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
+- [x] **L-8** *(`TrackImportView.swift`: review sheet with recorded vs. map heights, fill empty or replace, date from the track; "Open in Peaker" still open)* Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
       and KML as imported types in `project.yml`). Copies the file to `Tracks/<entry name>.gpx`, sets `track:`,
       fills ascent/descent/distance/time/moving time — overwriting only empty fields, or after asking. Shows a summary sheet
       first ("⬆️1412 ⬇️1398 · 14.3 km · 6:31 — use these?"). Also: open a GPX from Files/AirDrop/another app
       ("Open in Peaker" → new entry or attach to an existing one), later.
-- [ ] **L-9** Suggest peaks from the track: peaks within ~50 m (horizontal) of the track's high points, from the
+- [x] **L-9** *(peaks within 75 m, in the review sheet; huts follow with phase 3)* Suggest peaks from the track: peaks within ~50 m (horizontal) of the track's high points, from the
       installed peak DBs → "Add Großvenediger, Kleinvenediger to this entry?". Same for huts the track passes.
-- [ ] **L-10** Show the track: elevation profile (Swift Charts) in the entry; the track as a line on the 3D map
+- [ ] **L-10** *(profile done: `ElevationProfile` in the entry and the review sheet; the line on the 3D map is open)* Show the track: elevation profile (Swift Charts) in the entry; the track as a line on the 3D map
       when the entry is shown on the map (later; needs a line mesh draped over the terrain).
 
 ## Phase 3 — Huts and places to eat (Hütten / Einkehr)

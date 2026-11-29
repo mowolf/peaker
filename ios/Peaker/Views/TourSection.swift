@@ -1,5 +1,6 @@
 import PeakerKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The tour log part of an entry (docs/tour-log-plan.md, phase 1): weather, ascent/descent, distance, times,
 // difficulty, huts. Values are stored in metres/km/°C/minutes and shown in the unit setting.
@@ -7,7 +8,17 @@ import SwiftUI
 /// "Tour" section of the entry editor.
 struct TourSection: View {
     @Environment(AppModel.self) private var model
-    @Binding var tour: PeakEntry.Tour
+    @Binding var entry: PeakEntry
+    /// The entry's file name without ".md", for the track copy.
+    let stem: String
+    private var tour: PeakEntry.Tour {
+        get { entry.tour }
+        nonmutating set { entry.tour = newValue }
+    }
+    @State private var importsTrack = false
+    @State private var importing = false
+    @State private var imported: IdentifiedImport?
+    @State private var importError: String?
     @State private var showsWeather = false
     @State private var showsDifficulty = false
     @State private var editsTime: TimeField?
@@ -21,7 +32,26 @@ struct TourSection: View {
 
     var body: some View {
         let settings = model.settings
-        Section("Tour") {
+        Section {
+            if let path = tour.track {
+                TrackRow(path: path)
+                    .swipeActions {
+                        Button("Remove", systemImage: "trash", role: .destructive) { tour.track = nil }
+                    }
+            }
+            Button {
+                importsTrack = true
+            } label: {
+                HStack {
+                    Label(tour.track == nil ? "Import track (GPX, KML)" : "Replace track", systemImage: "square.and.arrow.down")
+                    if importing {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(importing)
+
             Button {
                 showsWeather = true
             } label: {
@@ -34,12 +64,12 @@ struct TourSection: View {
             .foregroundStyle(.primary)
 
             NumberRow(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit, decimals: 0,
-                      value: converted($tour.ascent, settings.elevationValue, settings.metres(fromElevation:)))
+                      value: converted($entry.tour.ascent, settings.elevationValue, settings.metres(fromElevation:)))
             NumberRow(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit, decimals: 0,
-                      value: converted($tour.descent, settings.elevationValue, settings.metres(fromElevation:)))
+                      value: converted($entry.tour.descent, settings.elevationValue, settings.metres(fromElevation:)))
             NumberRow(title: "Distance", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
                       unit: settings.distanceUnit, decimals: 2,
-                      value: converted($tour.distance, settings.distanceValue, settings.kilometres(fromDistance:)))
+                      value: converted($entry.tour.distance, settings.distanceValue, settings.kilometres(fromDistance:)))
             timeRow("Total time", systemImage: "clock", minutes: tour.time, field: .total)
             timeRow("Moving time", systemImage: "figure.hiking", minutes: tour.movingTime, field: .moving)
 
@@ -63,16 +93,37 @@ struct TourSection: View {
                 hutName = ""
                 addsHut = true
             }
+        } header: {
+            Text("Tour")
+        } footer: {
+            if tour.track != nil {
+                Text("Swipe the track to remove it from the entry; its file stays in the Tracks folder.")
+            }
+        }
+        .fileImporter(isPresented: $importsTrack, allowedContentTypes: [.gpx, .kml, .xml]) { result in
+            switch result {
+            case .success(let url): read(url)
+            case .failure(let error): importError = error.localizedDescription
+            }
+        }
+        .sheet(item: $imported) { item in
+            TrackImportSheet(result: item.value, entry: $entry, stem: stem)
+        }
+        .alert("Couldn't import the track", isPresented: Binding(get: { importError != nil },
+                                                                 set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
         }
         .sheet(isPresented: $showsWeather) {
-            WeatherPickerView(weather: $tour.weather, temperature: $tour.temperature)
+            WeatherPickerView(weather: $entry.tour.weather, temperature: $entry.tour.temperature)
         }
         .sheet(isPresented: $showsDifficulty) {
             DifficultyPickerView { tour.difficulty.append($0) }
         }
         .sheet(item: $editsTime) { field in
             DurationPicker(title: field == .total ? "Total time" : "Moving time",
-                           minutes: field == .total ? $tour.time : $tour.movingTime)
+                           minutes: field == .total ? $entry.tour.time : $entry.tour.movingTime)
         }
         .alert("Add hut or place to eat", isPresented: $addsHut) {
             TextField("Name", text: $hutName)
@@ -84,6 +135,24 @@ struct TourSection: View {
         } message: {
             Text("Choosing huts from the map data comes later.")
         }
+    }
+
+    private func read(_ url: URL) {
+        importing = true
+        let packs = model.packs.snapshot()
+        Task {
+            defer { importing = false }
+            do {
+                imported = IdentifiedImport(value: try await TrackImport.read(url, packs: packs))
+            } catch {
+                importError = error.localizedDescription
+            }
+        }
+    }
+
+    private struct IdentifiedImport: Identifiable {
+        let id = UUID()
+        let value: TrackImport
     }
 
     private func weatherText(_ settings: AppSettings) -> String? {

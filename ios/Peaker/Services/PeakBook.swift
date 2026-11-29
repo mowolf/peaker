@@ -209,6 +209,32 @@ final class PeakBook {
         changed { $0.removeAll { $0.fileName == stored.fileName } }
     }
 
+    // MARK: - Tracks
+
+    /// Folder for GPX/KML tracks, next to the entries (shown in the Files app, backed up with them).
+    static let tracksFolder = "Tracks"
+
+    /// Store a copy of a track file as "Tracks/<stem>.<ext>" (numbered if taken); returns the path relative to the
+    /// peak book folder, as the entry's `track:` key holds it.
+    func saveTrack(_ data: Data, stem: String, fileExtension: String) throws -> String {
+        let dir = folder.appendingPathComponent(Self.tracksFolder, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ext = fileExtension.isEmpty ? "gpx" : fileExtension.lowercased()
+        var name = "\(stem).\(ext)"
+        var n = 2
+        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) {
+            name = "\(stem) \(n).\(ext)"
+            n += 1
+        }
+        try data.write(to: dir.appendingPathComponent(name), options: .atomic)
+        return "\(Self.tracksFolder)/\(name)"
+    }
+
+    /// File of an entry's `track:` path (relative to the peak book folder; absolute paths are taken as they are).
+    func trackURL(_ path: String) -> URL {
+        path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
+    }
+
     private func write(_ entry: PeakEntry, to name: String) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(entry.markdown().utf8).write(to: folder.appendingPathComponent(name), options: .atomic)
