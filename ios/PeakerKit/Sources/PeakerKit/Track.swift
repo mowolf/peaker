@@ -429,3 +429,39 @@ public extension Track {
         .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
     }
 }
+
+// MARK: - Duplicate peaks
+
+public extension PeakInfo {
+    /// Within this distance (metres), two peaks with the same name are the same summit.
+    static let duplicateRadius = 300.0
+
+    /// `peaks` without second copies of a summit: the same name (ignoring case and accents) within
+    /// `duplicateRadius`. Happens across overlapping country packs built from different data (one has the
+    /// Wikidata ID, the other the OSM one) and where the sources list a summit twice. Keeps the copy with a
+    /// Wikidata ID, else the more important one; the order of the kept peaks is unchanged.
+    static func deduplicated(_ peaks: [PeakInfo]) -> [PeakInfo] {
+        func key(_ p: PeakInfo) -> String {
+            p.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        func better(_ a: PeakInfo, than b: PeakInfo) -> Bool {
+            let aWD = a.id.hasPrefix("wd:"), bWD = b.id.hasPrefix("wd:")
+            if aWD != bWD { return aWD }
+            if a.importance != b.importance { return a.importance > b.importance }
+            return a.elevation != nil && b.elevation == nil
+        }
+        var kept: [PeakInfo?] = []
+        var byName: [String: [Int]] = [:]
+        for p in peaks {
+            let k = key(p)
+            if let i = byName[k]?.first(where: { kept[$0].map { Geo.distance($0.coordinate, p.coordinate) <= duplicateRadius } ?? false }) {
+                if better(p, than: kept[i]!) { kept[i] = p }
+                continue
+            }
+            byName[k, default: []].append(kept.count)
+            kept.append(p)
+        }
+        return kept.compactMap { $0 }
+    }
+}

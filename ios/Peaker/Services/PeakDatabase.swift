@@ -6,7 +6,8 @@ import SQLite3
 enum PeakDatabase {
     private static let columns = "p.id, p.name, p.names, p.lat, p.lon, p.ele, p.importance, p.kind, p.wikipedia, p.prominence"
 
-    /// Peaks inside any of the boxes from all databases, de-duplicated by stable ID. One connection per
+    /// Peaks inside any of the boxes from all databases, de-duplicated by stable ID and by name and place
+    /// (`PeakInfo.deduplicated`). One connection per
     /// database for all boxes (`GeoBox.covering` splits areas that cross ±180° into two boxes).
     /// - Parameter limit: only the most important peaks, at most this many per database and box (zoomed-out map).
     static func peaks(in databases: [URL], boxes: [GeoBox], limit: Int? = nil) -> [PeakInfo] {
@@ -31,7 +32,8 @@ enum PeakDatabase {
                 }
             }
         }
-        return out
+        // The same summit under different IDs (overlapping packs, sources listing it twice): once.
+        return PeakInfo.deduplicated(out)
     }
 
     /// The highest peaks (by elevation) inside a box, highest first, de-duplicated across databases. For
@@ -55,7 +57,7 @@ enum PeakDatabase {
                 }
             }
         }
-        return out.sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
+        return PeakInfo.deduplicated(out).sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
     }
 
     /// Peaks within `radius` metres of a point (boxes are cheap to query; the distance filter is exact).

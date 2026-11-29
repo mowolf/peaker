@@ -87,9 +87,14 @@ final class PeakBook {
         let ids = Set(files.flatMap { $0.1.peaks.compactMap(\.id) })
         let byID = databases.isEmpty ? [:] : PeakDatabase.peaks(ids: ids, in: databases)
         return files.map { name, entry, modified in
-            let resolved = entry.peaks.map { peak in
-                peak.resolve(byID: { byID[$0] },
-                             near: { databases.isEmpty ? [] : PeakDatabase.peaks(near: $0, radius: $1, in: databases) })?.id
+            let resolved = entry.peaks.map { peak -> String? in
+                guard let found = peak.resolve(byID: { byID[$0] },
+                                               near: { databases.isEmpty ? [] : PeakDatabase.peaks(near: $0, radius: $1, in: databases) })
+                else { return nil }
+                // The copy the map and the viewer show: another pack may have the same summit under another ID
+                // (see `PeakInfo.deduplicated`), and the marks must be on that one.
+                let nearby = PeakDatabase.peaks(near: found.coordinate, radius: PeakInfo.duplicateRadius, in: databases)
+                return PeakInfo.deduplicated([found] + nearby).first?.id ?? found.id
             }
             return StoredEntry(fileName: name, entry: entry, modified: modified, resolvedIDs: resolved)
         }
