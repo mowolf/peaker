@@ -25,7 +25,7 @@ permissions:
 jobs:
   build:
     name: Test & build
-    runs-on: macos-26
+    runs-on: macos-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +66,7 @@ jobs:
   uitest:
     name: UI tests
     needs: build
-    runs-on: macos-26
+    runs-on: macos-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +102,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.testflight) ||
       (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-    runs-on: macos-26
+    runs-on: macos-27
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
