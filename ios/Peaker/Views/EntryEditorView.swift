@@ -31,7 +31,7 @@ struct EntryEditorView: View {
             detailsSection
             peaksSection
             if entry.status != .planned {
-                TourSection(tour: $entry.tour)
+                TourSection(entry: $entry, stem: String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0)))
             }
             companionsSection
             notesSection

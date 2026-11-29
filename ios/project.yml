@@ -67,6 +67,20 @@ targets:
         NSLocationWhenInUseUsageDescription: Peaker uses your location to work out which mountains you can see.
         NSMotionUsageDescription: Peaker uses the compass and motion sensors to know where you are pointing the iPhone.
         PeakerDataURL: $(PEAKER_DATA_URL)
+        # GPX/KML tracks for the peak book (file importer); declared here as iOS doesn't know them.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPS Exchange Format (GPX)
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: [application/gpx+xml]
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: Keyhole Markup Language (KML)
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: [application/vnd.google-earth.kml+xml]
 
 schemes:
   Peaker:
