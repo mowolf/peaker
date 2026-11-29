@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// Edit one peak book entry, laid out like the entry page (`EntryView`) with every value editable in place:
-/// status and date, the peaks, one card with the track, the tour numbers, weather, companions, difficulty and
-/// huts, then photos and the notes. Saves as you type.
+/// status and date, the peaks, one card with the track, the tour numbers, weather, companions, tags, difficulty
+/// and huts, then photos and the notes. Saves as you type.
 ///
 /// While open, saves keep the file name (the list and navigation refer to the entry by it); the file is renamed
 /// to match the entry, if the app named it, when the editor closes.
@@ -22,6 +22,7 @@ struct EntryEditorView: View {
     @State private var tourUI = TourUI()
     @State private var showsPeakPicker = false
     @State private var showsCompanionPicker = false
+    @State private var showsTagPicker = false
     @State private var confirmsDelete = false
     @State private var isDeleted = false
     @State private var error: String?
@@ -88,6 +89,9 @@ struct EntryEditorView: View {
         }
         .sheet(isPresented: $showsCompanionPicker) {
             CompanionPickerView(companions: $entry.companions)
+        }
+        .sheet(isPresented: $showsTagPicker) {
+            TagPickerView(tags: $entry.tags)
         }
         // Presented from the form, not from the section's rows (see `TourUI`).
         .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
@@ -279,6 +283,16 @@ struct EntryEditorView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
+            labelledBubbles("Tags") {
+                ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
+                    TagBubble(text: EntryTags.display(tag)) { entry.tags.removeAll { $0 == tag } }
+                }
+                AddBubble(title: entry.tags.isEmpty ? "Tag" : "") { showsTagPicker = true }
+                    .accessibilityLabel("Add tag")
+                    .accessibilityIdentifier("entry.addTag")
+            }
+            .padding(.horizontal, 14)
             if entry.status != .planned {
                 Divider()
                 difficultyAndHuts

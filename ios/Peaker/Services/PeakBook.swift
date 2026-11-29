@@ -139,6 +139,9 @@ final class PeakBook {
     /// Everyone named as a companion, most frequent first (see `Companions.known`).
     var knownCompanions: [String] { Companions.known(in: entries.map(\.entry.companions)) }
 
+    /// Tags used before, most frequent first (same rules as companions).
+    var knownTags: [String] { EntryTags.known(in: entries.map(\.entry.tags)) }
+
     /// Difficulty grades used before, most frequent first (same rules as companions).
     var knownDifficulties: [String] { Companions.known(in: entries.map(\.entry.tour.difficulty)) }
 

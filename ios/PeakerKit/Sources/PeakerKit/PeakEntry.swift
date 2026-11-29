@@ -46,6 +46,7 @@ public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
 ///     lat: 45.97630
 ///     lon: 7.65860
 /// companions: [Anna]
+/// tags: [skitour, sunset]
 /// weather: [sunny, thunderstorm]
 /// temperature: [2, 14]
 /// ascent: 1400
@@ -95,6 +96,9 @@ public struct PeakEntry: Sendable, Equatable {
     public var status: Status
     public var peaks: [Peak]
     public var companions: [String]
+    /// Labels of the user's own ("skitour", "sunset"): written without "#", shown with it; also the peak book's
+    /// groups to filter by (see `EntryTags`).
+    public var tags: [String]
     /// Weather, ascent, distance, times, huts, difficulty, track (see `Tour`).
     public var tour: Tour
     /// Markdown after the front matter, as written.
@@ -102,9 +106,10 @@ public struct PeakEntry: Sendable, Equatable {
     /// The front matter as read, so writing can keep what the app didn't change. Nil for new entries.
     var source: FrontMatter?
 
-    public init(date: DayDate?, status: Status, peaks: [Peak], companions: [String] = [], tour: Tour = Tour(),
-                body: String = "") {
-        self.date = date; self.status = status; self.peaks = peaks; self.companions = companions; self.tour = tour
+    public init(date: DayDate?, status: Status, peaks: [Peak], companions: [String] = [], tags: [String] = [],
+                tour: Tour = Tour(), body: String = "") {
+        self.date = date; self.status = status; self.peaks = peaks; self.companions = companions; self.tags = tags
+        self.tour = tour
         self.body = body
     }
 

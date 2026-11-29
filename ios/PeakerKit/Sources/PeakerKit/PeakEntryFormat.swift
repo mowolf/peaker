@@ -16,11 +16,12 @@ struct FrontMatter: Sendable, Equatable {
     var status: PeakEntry.Status
     var peaks: [PeakEntry.Peak]
     var companions: [String]
+    var tags: [String]
     var tour: PeakEntry.Tour
 }
 
 extension PeakEntry {
-    static let knownKeys = ["date", "status", "peaks", "companions", "weather", "temperature", "ascent", "descent",
+    static let knownKeys = ["date", "status", "peaks", "companions", "tags", "weather", "temperature", "ascent", "descent",
                             "distance", "time", "moving_time", "huts", "difficulty", "track"]
 
     // MARK: - Reading
@@ -41,10 +42,12 @@ extension PeakEntry {
         let status = statusText.flatMap(Status.init(rawValue:)) ?? (date == nil ? .planned : .summited)
         let peaks = byKey["peaks"].map(Self.peaks) ?? []
         let companions = byKey["companions"].map(Self.stringList) ?? []
+        let tags = EntryTags.cleaned(byKey["tags"].map(Self.stringList) ?? [])
         let tour = Self.tour(byKey)
 
-        self.init(date: date, status: status, peaks: peaks, companions: companions, tour: tour, body: body)
-        source = FrontMatter(blocks: blocks, date: date, status: status, peaks: peaks, companions: companions, tour: tour)
+        self.init(date: date, status: status, peaks: peaks, companions: companions, tags: tags, tour: tour, body: body)
+        source = FrontMatter(blocks: blocks, date: date, status: status, peaks: peaks, companions: companions,
+                             tags: tags, tour: tour)
     }
 
     private static func tour(_ byKey: [String: FrontMatter.Block]) -> Tour {
@@ -308,6 +311,7 @@ extension PeakEntry {
         case "status": status == source.status
         case "peaks": peaks == source.peaks
         case "companions": companions == source.companions
+        case "tags": tags == source.tags
         case "weather": tour.weather == source.tour.weather
         case "temperature": tour.temperature == source.tour.temperature
         case "ascent": tour.ascent == source.tour.ascent
@@ -333,6 +337,8 @@ extension PeakEntry {
             return Self.places("peaks", peaks)
         case "companions":
             return Self.flow("companions", companions)
+        case "tags":
+            return Self.flow("tags", tags)
         case "weather":
             return Self.flow("weather", tour.weather)
         case "temperature":

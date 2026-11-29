@@ -220,3 +220,29 @@ struct PeakEntryMatchingTests {
         #expect(resolve(.init(id: nil, name: "Matterhorn")) == nil)  // names alone are not matched
     }
 }
+
+struct EntryTagsTests {
+    @Test func readsAndWritesTags() {
+        let text = "---\ndate: 2026-08-14\nstatus: summited\ntags: [\"#Skitour\", sunset, skitour, \" \"]\n---\nBody\n"
+        var entry = PeakEntry(markdown: text)
+        #expect(entry.tags == ["Skitour", "sunset"])
+        #expect(entry.markdown() == text)  // unchanged: written as it was
+
+        entry.tags.append("Sonnenuntergang Tour")
+        #expect(entry.markdown() == "---\ndate: 2026-08-14\nstatus: summited\ntags: [Skitour, sunset, Sonnenuntergang Tour]\n---\nBody\n")
+
+        // A new entry writes them after the companions; a block list is read too.
+        let fresh = PeakEntry(date: nil, status: .planned, peaks: [], companions: ["Anna"], tags: ["skitour"])
+        #expect(fresh.markdown() == "---\nstatus: planned\ncompanions: [Anna]\ntags: [skitour]\n---\n")
+        #expect(PeakEntry(markdown: "---\ntags:\n  - skitour\n  - '#sunset'\n---\n").tags == ["skitour", "sunset"])
+    }
+
+    @Test func cleansAndMatches() {
+        #expect(EntryTags.clean("  ##ski  tour ") == "ski tour")
+        #expect(EntryTags.clean("#") == nil)
+        #expect(EntryTags.contains(["Skitour"], "skitour"))
+        #expect(EntryTags.display("skitour") == "#skitour")
+        #expect(EntryTags.known(in: [["skitour"], ["sunset", "Skitour"]]) == ["skitour", "sunset"])
+        #expect(EntryTags.suggestions(["skitour", "sunset"], matching: "#sun", excluding: []) == ["sunset"])
+    }
+}

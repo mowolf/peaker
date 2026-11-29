@@ -27,6 +27,8 @@ struct PeakBookView: View {
     }
 
     @State private var filter = Filter.all
+    /// Only entries with this tag (a group of the user's own), or all.
+    @State private var tag: String?
     @State private var query = ""
     @State private var path: [Route] = []
 
@@ -63,8 +65,16 @@ struct PeakBookView: View {
 
     private var list: some View {
         let book = model.peakBook
+        let tags = book.knownTags
         return List {
-            if filter != .wishlist && query.isEmpty && !book.entries.isEmpty {
+            if !tags.isEmpty {
+                Section {
+                    TagFilterRow(tags: tags, selection: $tag.animation())
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            if filter != .wishlist && tag == nil && query.isEmpty && !book.entries.isEmpty {
                 Section {
                     StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))
                 }
@@ -106,9 +116,16 @@ struct PeakBookView: View {
                 Picker("Show", selection: $filter.animation()) {
                     ForEach(Filter.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
                 }
+                let tags = model.peakBook.knownTags
+                if !tags.isEmpty {
+                    Picker("Tag", selection: $tag.animation()) {
+                        Label("All tags", systemImage: "tag").tag(String?.none)
+                        ForEach(tags, id: \.self) { Text(EntryTags.display($0)).tag(String?.some($0)) }
+                    }
+                }
             } label: {
-                Label("Filter", systemImage: filter == .all ? "line.3.horizontal.decrease"
-                                                             : "line.3.horizontal.decrease.circle.fill")
+                Label("Filter", systemImage: filter == .all && tag == nil ? "line.3.horizontal.decrease"
+                                                                          : "line.3.horizontal.decrease.circle.fill")
             }
             .accessibilityValue(filter.title)
         }
@@ -147,6 +164,7 @@ struct PeakBookView: View {
             case .climbed: if Self.isWish(stored) { return false }
             case .wishlist: if !Self.isWish(stored) { return false }
             }
+            if let tag, !EntryTags.contains(stored.entry.tags, tag) { return false }
             return query.isEmpty || matches(stored, query)
         }
     }
@@ -180,6 +198,7 @@ struct PeakBookView: View {
         let weather = e.tour.weather.map { WeatherCondition(word: $0)?.localizedName ?? $0 }
         let difficulty = e.tour.difficulty.flatMap { [$0, Difficulty($0).localizedText] }
         let haystack = ([stored.fileName, e.body] + e.peaks.map(\.displayName) + e.companions
+            + e.tags.map(EntryTags.display)
             + e.tour.huts.map(\.displayName) + difficulty + weather).joined(separator: "\n")
         return haystack.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
@@ -189,6 +208,10 @@ struct PeakBookView: View {
         if isEmpty {
             if !query.isEmpty {
                 ContentUnavailableView.search(text: query)
+            } else if let tag {
+                ContentUnavailableView("No entries with \(EntryTags.display(tag))", systemImage: "tag",
+                                       description: Text(filter == .all ? "Add the tag to an entry in its editor."
+                                                                        : "Try “All entries” in the filter."))
             } else if filter == .all {
                 ContentUnavailableView("Your peak book is empty", systemImage: "book",
                                        description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry."))
@@ -451,5 +474,38 @@ private struct StatsCard: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The user's tags as chips that scroll sideways: tap one to show only its entries, again (or "All") for all.
+private struct TagFilterRow: View {
+    let tags: [String]
+    @Binding var selection: String?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("All", selected: selection == nil) { selection = nil }
+                ForEach(tags, id: \.self) { tag in
+                    let selected = selection.map { EntryTags.contains([$0], tag) } ?? false
+                    chip(EntryTags.display(tag), selected: selected) { selection = selected ? nil : tag }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(selected ? EntryView.accent : Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

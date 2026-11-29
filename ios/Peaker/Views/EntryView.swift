@@ -113,6 +113,19 @@ struct EntryView: View {
                         .font(.headline)
                         .foregroundStyle(.secondary)
                 }
+                if !entry.tags.isEmpty {
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                        ForEach(entry.tags, id: \.self) { tag in
+                            Text(EntryTags.display(tag))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Self.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Self.accent.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    .padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 10)
