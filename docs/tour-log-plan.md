@@ -1,6 +1,6 @@
 # Tour log: weather, track stats, huts, difficulty — implementation plan
 
-Status: **planned**, nothing implemented yet. Decisions from the review (2026-11-29) are worked in: weather is
+Status: **phase 1 done** (L-1…L-5); phases 2 and 3 open. Decisions from the review (2026-11-29) are worked in: weather is
 entered by hand (WeatherKit lookup moved to the future list), total *and* moving time are shown, scale and weather
 names are stored in English and translated on screen. Tick the boxes as work lands, and keep this file the source of truth
 across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
@@ -89,18 +89,20 @@ Decisions:
 
 ## Phase 1 — Format and manual entry
 
-- [ ] **L-1** PeakerKit: `PeakEntry` gets `weather: String?`, `ascent: Double?`, `descent: Double?`,
+- [x] **L-1** PeakerKit: `PeakEntry` gets `weather: String?`, `ascent: Double?`, `descent: Double?`,
+      *(done as `PeakEntry.Tour`; times are whole minutes)*
       `distance: Double?` (km), `time: Duration?`, `movingTime: Duration?`, `weather: [String]`,
       `temperature: ClosedRange<Double>?` (a single value is min == max), `huts: [Place]`,
       `difficulty: [String]`, `track: String?`. Reader/writer in `PeakEntryFormat` (add to `knownKeys`, keep
       unknown keys/comments). Parse leniently: `1400`, `1400 m`, `1'400`, `1.400`; `6:30`, `6h30`, `6.5 h`.
       Tests: round trip, old files unchanged on save, hand-written variants, field-only edits keep the rest of
       the front matter byte-identical.
-- [ ] **L-2** Entry editor: a "Tour" section between Peaks and Companions:
+- [x] **L-2** *(`TourSection`; shown for climbed/attempted entries; huts can be typed by name until phase 3;
+      times via hours/minutes wheels)* Entry editor: a "Tour" section between Peaks and Companions:
       ascent ⬆️ / descent ⬇️ (number fields with unit), distance, total time and moving time (hours + minutes
       wheels; moving time optional), weather + temperature (see L-3b), difficulty (chips + "Add", see L-3),
       huts (list + "Add", phase 3), "Import track" button (phase 2). Empty fields show as placeholders, not zeros.
-- [ ] **L-3** Difficulty picker (PeakerKit `DifficultyScale` with the grades; UI: scale → grade, or free text,
+- [x] **L-3** Difficulty picker (PeakerKit `DifficultyScale` with the grades; UI: scale → grade, or free text,
       plus "recently used" like companions):
       - Hiking: SAC T1–T6
       - Via ferrata: A, A/B, B, B/C, C, C/D, D, D/E, E, F (Schall); optional K1–K6 (Hüsler)
@@ -110,17 +112,17 @@ Decisions:
       - Snowshoe: WT1–WT6
       - Mountain bike: S0–S5
       - Free text (e.g. "easy", "exposed ridge")
-- [ ] **L-3b** Weather picker (PeakerKit `WeatherCondition`: keyword ↔ emoji, English name; localized in the
+- [x] **L-3b** *(`WeatherPickerView`; temperature with steppers)* Weather picker (PeakerKit `WeatherCondition`: keyword ↔ emoji, English name; localized in the
       app's string catalog):
       sunny ☀️, mostly-sunny 🌤, partly-cloudy ⛅, cloudy ☁️, fog 🌫, showers 🌦, rain 🌧, thunderstorm ⛈,
       snow 🌨, wind 💨, hot 🥵, cold 🥶.
       UI: a menu/grid of the symbols (tap to add, tap again to remove; order kept), plus temperature: a toggle
       "Range" between one value and min–max, number fields in the display unit (°C/°F from the unit setting).
       Shown in the entry and the list row as `☀️⛈ 2–14 °C`.
-- [ ] **L-4** Peak book list row: one line with the stats when present:
+- [x] **L-4** Peak book list row: one line with the stats when present:
       `☀️ 14 °C · ⬆️1400 ⬇️1400 · 14.2 km · 6:30 (moving 5:10) · T4` — total and moving time both shown when known.
       Search (`PeakBookView` haystack) also covers huts, difficulty and weather.
-- [ ] **L-5** Stats (`PeakBookStats`): total ascent and distance per year, next to the peaks per year.
+- [x] **L-5** *(this year's ascent and distance tiles in the stats card)* Stats (`PeakBookStats`): total ascent and distance per year, next to the peaks per year.
 
 ## Phase 2 — GPX / KML track import
 
@@ -199,6 +201,9 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
 
 
 ## Decisions
+
+- Translation: names go through `String(localized:)` (`TourSection.swift`); the app has no string catalog yet, so
+  they show in English until the app gets its German localization.
 
 - Weather: entered by hand (symbols + temperature); the automatic lookup (WeatherKit, maybe Open-Meteo) is a
   future item.

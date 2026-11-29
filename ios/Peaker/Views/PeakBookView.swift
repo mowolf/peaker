@@ -129,7 +129,10 @@ struct PeakBookView: View {
 
     private func matches(_ stored: StoredEntry, _ query: String) -> Bool {
         let e = stored.entry
-        let haystack = ([stored.fileName, e.body] + e.peaks.map(\.displayName) + e.companions).joined(separator: "\n")
+        let weather = e.tour.weather.map { WeatherCondition(word: $0)?.localizedName ?? $0 }
+        let difficulty = e.tour.difficulty.flatMap { [$0, Difficulty($0).localizedText] }
+        let haystack = ([stored.fileName, e.body] + e.peaks.map(\.displayName) + e.companions
+            + e.tour.huts.map(\.displayName) + difficulty + weather).joined(separator: "\n")
         return haystack.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
@@ -214,6 +217,12 @@ private struct BookRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(peaksText).font(.body.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let tour = TourSummary.line(entry.tour, settings: model.settings) {
+                    Text(tour)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 if !entry.companions.isEmpty {
                     Label(entry.companions.joined(separator: ", "), systemImage: "person.2")
                         .font(.caption2)
@@ -276,6 +285,13 @@ private struct StatsCard: View {
                 tile("Highest", model.settings.elevation(e), icon: "arrow.up.to.line", detail: highest.displayName)
             } else {
                 tile("Wishlist", "\(stats.wishlist)", icon: "heart.fill")
+            }
+            // Tour totals of this year, once any entry has them.
+            if let ascent = stats.ascentPerYear[year] {
+                tile("Ascent \(String(year))", model.settings.ascent(ascent), icon: "arrow.up.right")
+            }
+            if let km = stats.distancePerYear[year] {
+                tile("Distance \(String(year))", model.settings.tourDistance(km), icon: "point.topleft.down.to.point.bottomright.curvepath")
             }
         }
         .padding(.vertical, 4)

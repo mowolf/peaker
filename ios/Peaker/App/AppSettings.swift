@@ -71,6 +71,37 @@ final class AppSettings {
             : "\(Int((metres / 0.3048).rounded())) ft"
     }
 
+    // MARK: Tour values (stored in metres, km, °C; shown and typed in the unit setting)
+
+    var elevationUnit: String { units == .metric ? "m" : "ft" }
+    var distanceUnit: String { units == .metric ? "km" : "mi" }
+    var temperatureUnit: String { units == .metric ? "°C" : "°F" }
+
+    /// Metres ⇄ the elevation unit.
+    func elevationValue(_ metres: Double) -> Double { units == .metric ? metres : metres / 0.3048 }
+    func metres(fromElevation value: Double) -> Double { units == .metric ? value : value * 0.3048 }
+    /// Kilometres ⇄ the distance unit.
+    func distanceValue(_ km: Double) -> Double { units == .metric ? km : km / 1.609344 }
+    func kilometres(fromDistance value: Double) -> Double { units == .metric ? value : value * 1.609344 }
+    /// °C ⇄ the temperature unit.
+    func temperatureValue(_ celsius: Double) -> Double { units == .metric ? celsius : celsius * 9 / 5 + 32 }
+    func celsius(fromTemperature value: Double) -> Double { units == .metric ? value : (value - 32) * 5 / 9 }
+
+    /// "1400 m" / "4593 ft" for an ascent.
+    func ascent(_ metres: Double) -> String { elevation(metres) }
+
+    /// "14.2 km" / "8.8 mi".
+    func tourDistance(_ km: Double) -> String {
+        let v = distanceValue(km)
+        return (v < 100 ? String(format: "%.1f", v) : "\(Int(v.rounded()))") + " " + distanceUnit
+    }
+
+    /// "12 °C", "2–14 °C".
+    func temperature(_ range: ClosedRange<Double>) -> String {
+        let lo = Int(temperatureValue(range.lowerBound).rounded()), hi = Int(temperatureValue(range.upperBound).rounded())
+        return (lo == hi ? "\(lo)" : "\(lo)–\(hi)") + " " + temperatureUnit
+    }
+
     func distance(_ metres: Double) -> String {
         if units == .metric {
             return metres < 10_000 ? String(format: "%.1f km", metres / 1000) : "\(Int((metres / 1000).rounded())) km"

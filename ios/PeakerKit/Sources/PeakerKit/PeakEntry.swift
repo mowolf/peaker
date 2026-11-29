@@ -46,6 +46,13 @@ public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
 ///     lat: 45.97630
 ///     lon: 7.65860
 /// companions: [Anna]
+/// weather: [sunny, thunderstorm]
+/// temperature: [2, 14]
+/// ascent: 1400
+/// descent: 1400
+/// distance: 14.2
+/// time: "6:30"
+/// difficulty: [SAC T4, Via ferrata B]
 /// ---
 /// # Matterhorn via the Hörnli ridge
 /// ```
@@ -88,13 +95,17 @@ public struct PeakEntry: Sendable, Equatable {
     public var status: Status
     public var peaks: [Peak]
     public var companions: [String]
+    /// Weather, ascent, distance, times, huts, difficulty, track (see `Tour`).
+    public var tour: Tour
     /// Markdown after the front matter, as written.
     public var body: String
     /// The front matter as read, so writing can keep what the app didn't change. Nil for new entries.
     var source: FrontMatter?
 
-    public init(date: DayDate?, status: Status, peaks: [Peak], companions: [String] = [], body: String = "") {
-        self.date = date; self.status = status; self.peaks = peaks; self.companions = companions; self.body = body
+    public init(date: DayDate?, status: Status, peaks: [Peak], companions: [String] = [], tour: Tour = Tour(),
+                body: String = "") {
+        self.date = date; self.status = status; self.peaks = peaks; self.companions = companions; self.tour = tour
+        self.body = body
     }
 
     /// Linked to at least one peak (files without front matter, or without peaks, are not).

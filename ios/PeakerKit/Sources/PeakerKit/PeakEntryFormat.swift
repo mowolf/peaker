@@ -16,10 +16,12 @@ struct FrontMatter: Sendable, Equatable {
     var status: PeakEntry.Status
     var peaks: [PeakEntry.Peak]
     var companions: [String]
+    var tour: PeakEntry.Tour
 }
 
 extension PeakEntry {
-    static let knownKeys = ["date", "status", "peaks", "companions"]
+    static let knownKeys = ["date", "status", "peaks", "companions", "weather", "temperature", "ascent", "descent",
+                            "distance", "time", "moving_time", "huts", "difficulty", "track"]
 
     // MARK: - Reading
 
@@ -39,9 +41,36 @@ extension PeakEntry {
         let status = statusText.flatMap(Status.init(rawValue:)) ?? (date == nil ? .planned : .summited)
         let peaks = byKey["peaks"].map(Self.peaks) ?? []
         let companions = byKey["companions"].map(Self.stringList) ?? []
+        let tour = Self.tour(byKey)
 
-        self.init(date: date, status: status, peaks: peaks, companions: companions, body: body)
-        source = FrontMatter(blocks: blocks, date: date, status: status, peaks: peaks, companions: companions)
+        self.init(date: date, status: status, peaks: peaks, companions: companions, tour: tour, body: body)
+        source = FrontMatter(blocks: blocks, date: date, status: status, peaks: peaks, companions: companions, tour: tour)
+    }
+
+    private static func tour(_ byKey: [String: FrontMatter.Block]) -> Tour {
+        func value(_ key: String) -> String? {
+            byKey[key].map { scalar(inlineValue($0)) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        var tour = Tour()
+        tour.weather = byKey["weather"].map(stringList) ?? []
+        if let block = byKey["temperature"] {
+            let inline = inlineValue(block)
+            if inline.hasPrefix("[") {
+                let values = flowList(inline).compactMap { TourValues.temperature($0)?.lowerBound }
+                if let lo = values.min(), let hi = values.max() { tour.temperature = lo...hi }
+            } else {
+                tour.temperature = TourValues.temperature(scalar(inline))
+            }
+        }
+        tour.ascent = value("ascent").flatMap(TourValues.metres)
+        tour.descent = value("descent").flatMap(TourValues.metres)
+        tour.distance = value("distance").flatMap(TourValues.kilometres)
+        tour.time = value("time").flatMap(TourValues.minutes)
+        tour.movingTime = value("moving_time").flatMap(TourValues.minutes)
+        tour.huts = byKey["huts"].map(peaks) ?? []
+        tour.difficulty = byKey["difficulty"].map(stringList) ?? []
+        tour.track = value("track")
+        return tour
     }
 
     /// Front matter lines and the body, if the text starts with a `---` line and has a closing `---`/`...` line.
@@ -279,6 +308,16 @@ extension PeakEntry {
         case "status": status == source.status
         case "peaks": peaks == source.peaks
         case "companions": companions == source.companions
+        case "weather": tour.weather == source.tour.weather
+        case "temperature": tour.temperature == source.tour.temperature
+        case "ascent": tour.ascent == source.tour.ascent
+        case "descent": tour.descent == source.tour.descent
+        case "distance": tour.distance == source.tour.distance
+        case "time": tour.time == source.tour.time
+        case "moving_time": tour.movingTime == source.tour.movingTime
+        case "huts": tour.huts == source.tour.huts
+        case "difficulty": tour.difficulty == source.tour.difficulty
+        case "track": tour.track == source.tour.track
         default: true
         }
     }
@@ -291,28 +330,62 @@ extension PeakEntry {
         case "status":
             return ["status: \(status.rawValue)"]
         case "peaks":
-            guard !peaks.isEmpty else { return nil }
-            var out = ["peaks:"]
-            for p in peaks {
-                var fields: [String] = []
-                if let id = p.id { fields.append("id: \(Self.quoted(id))") }
-                if let name = p.name { fields.append("name: \(Self.quoted(name))") }
-                if let e = p.elevation { fields.append("elevation: \(Self.format(e, decimals: 1))") }
-                if let c = p.coordinate {
-                    fields.append(String(format: "lat: %.5f", c.latitude))
-                    fields.append(String(format: "lon: %.5f", c.longitude))
-                }
-                guard let first = fields.first else { continue }
-                out.append("  - " + first)
-                out += fields.dropFirst().map { "    " + $0 }
-            }
-            return out
+            return Self.places("peaks", peaks)
         case "companions":
-            guard !companions.isEmpty else { return nil }
-            return ["companions: [" + companions.map { Self.quoted($0, inFlowList: true) }.joined(separator: ", ") + "]"]
+            return Self.flow("companions", companions)
+        case "weather":
+            return Self.flow("weather", tour.weather)
+        case "temperature":
+            guard let t = tour.temperature else { return nil }
+            return t.lowerBound == t.upperBound
+                ? ["temperature: \(TourValues.plain(t.lowerBound, decimals: 1))"]
+                : ["temperature: [\(TourValues.plain(t.lowerBound, decimals: 1)), \(TourValues.plain(t.upperBound, decimals: 1))]"]
+        case "ascent":
+            return tour.ascent.map { ["ascent: \(TourValues.plain($0, decimals: 0))"] }
+        case "descent":
+            return tour.descent.map { ["descent: \(TourValues.plain($0, decimals: 0))"] }
+        case "distance":
+            return tour.distance.map { ["distance: \(TourValues.plain($0, decimals: 2))"] }
+        case "time":
+            // Quoted: YAML 1.1 would read a plain 6:30 as the number 390.
+            return tour.time.map { ["time: \"\(TourValues.formatMinutes($0))\""] }
+        case "moving_time":
+            return tour.movingTime.map { ["moving_time: \"\(TourValues.formatMinutes($0))\""] }
+        case "huts":
+            return Self.places("huts", tour.huts)
+        case "difficulty":
+            return Self.flow("difficulty", tour.difficulty)
+        case "track":
+            return tour.track.map { ["track: \(Self.quoted($0))"] }
         default:
             return nil
         }
+    }
+
+    /// `key: [a, b]`, or nil for an empty list.
+    private static func flow(_ key: String, _ items: [String]) -> [String]? {
+        guard !items.isEmpty else { return nil }
+        return ["\(key): [" + items.map { quoted($0, inFlowList: true) }.joined(separator: ", ") + "]"]
+    }
+
+    /// A block list of peaks or huts (id, name, elevation, lat, lon), or nil for none.
+    private static func places(_ key: String, _ places: [Peak]) -> [String]? {
+        guard !places.isEmpty else { return nil }
+        var out = ["\(key):"]
+        for p in places {
+            var fields: [String] = []
+            if let id = p.id { fields.append("id: \(quoted(id))") }
+            if let name = p.name { fields.append("name: \(quoted(name))") }
+            if let e = p.elevation { fields.append("elevation: \(format(e, decimals: 1))") }
+            if let c = p.coordinate {
+                fields.append(String(format: "lat: %.5f", c.latitude))
+                fields.append(String(format: "lon: %.5f", c.longitude))
+            }
+            guard let first = fields.first else { continue }
+            out.append("  - " + first)
+            out += fields.dropFirst().map { "    " + $0 }
+        }
+        return out
     }
 
     /// A YAML scalar, quoted only when a plain one would be misread.

@@ -134,6 +134,9 @@ final class PeakBook {
     /// Everyone named as a companion, most frequent first (see `Companions.known`).
     var knownCompanions: [String] { Companions.known(in: entries.map(\.entry.companions)) }
 
+    /// Difficulty grades used before, most frequent first (same rules as companions).
+    var knownDifficulties: [String] { Companions.known(in: entries.map(\.entry.tour.difficulty)) }
+
     // MARK: - Changes
 
     /// Record a climb. A wishlist entry for the peak becomes the climb (its notes start the story, the file
