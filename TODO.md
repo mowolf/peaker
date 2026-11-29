@@ -273,7 +273,7 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
 - [x] **M-6** Peak book on the map: filter "Peak book only", "Map" in peak details and as a swipe action in the
       peak book.
 - [x] **M-7** Zoom out to whole countries: an overview layer (160–2,400 km, from ~1 km overview tiles cached per
-      downloaded tile) under the detailed 40 km layer, which cuts a hole into it; country outlines (Natural Earth,
+      downloaded tile) under the detailed 60 km layer (shown closer than 110 km), which cuts a hole into it; country outlines (Natural Earth,
       shipped with the app) with land of countries without data in black, sea and borders.
 - [x] **M-7b** Globe: zooming out past the flat map's 400 km shows the whole Earth (downloaded countries in colour,
       others black, borders); zooming in below 350 km returns to the flat map there.

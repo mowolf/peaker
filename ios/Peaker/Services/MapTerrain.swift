@@ -5,7 +5,7 @@ import PeakerKit
 /// visibility) and the peaks on it. Built off the main thread; the RealityKit model is made on the main actor.
 ///
 /// Two levels share one scene frame:
-/// - `detail`: 40 km around the view from the full-resolution tiles (30 m where downloaded);
+/// - `detail`: 60 km around the view from the full-resolution tiles (30 m where downloaded);
 /// - `regional`: 80–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
 ///   the world around the downloaded data: countries without data in black, sea, lakes, borders.
 struct MapTerrain: Sendable {
@@ -39,7 +39,9 @@ struct MapTerrain: Sendable {
         var packVersion: Int
     }
 
-    static let detailSize = 40_000.0
+    /// Side of the detailed layer: large enough that zoomed out to ~100 km the middle of the view stays detailed
+    /// (up to 6 high-detail tiles in memory, see `TileLoader`).
+    static let detailSize = 60_000.0
 
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
@@ -57,7 +59,7 @@ struct MapTerrain: Sendable {
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
             tiles = await loader.tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
                                        peaks: peaks, version: request.packVersion)
-            meshSamples = 513
+            meshSamples = 769  // ~80 m between vertices, as before at 40 km
         case .regional where request.size <= Self.fullResolutionSize:
             // All peaks for the summit heights burned into the tiles; labels use the important ones.
             let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
@@ -74,7 +76,8 @@ struct MapTerrain: Sendable {
         }
         // Stop early when a newer request replaced this one (checked between the expensive steps).
         if Task.isCancelled { return nil }
-        let textureSamples = request.level == .regional ? 2560 : 2048
+        // Detail: ~20 m per texture pixel, the shading shows the 30 m tiles.
+        let textureSamples = request.level == .regional ? 2560 : 3072
         // Where no tile is downloaded there is no height: the texture then shows the country (black) or the sea.
         let heightAt: (Double, Double) -> Float? = { lat, lon in
             tiles[TileID.containing(latitude: lat, longitude: lon)]?.height(latitude: lat, longitude: lon)

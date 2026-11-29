@@ -28,9 +28,9 @@ struct MapScreen: View {
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
                     drawLeaders(&context, labels: labels)
-                    drawBookMarkers(&context, size: size)
+                    let marked = drawBookMarkers(&context, size: size)
                     drawPosition(&context, size: size)
-                    drawLabels(&context, labels: labels)
+                    drawLabels(&context, labels: labels, markedAtSummit: marked)
                 }
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
@@ -241,7 +241,7 @@ struct MapScreen: View {
         for label in labels {
             var leader = Path()
             leader.move(to: label.summit)
-            leader.addLine(to: CGPoint(x: label.summit.x, y: label.frame.maxY))
+            leader.addLine(to: CGPoint(x: label.summit.x, y: label.frame.capsuleBottom(at: label.summit.x)))
             let color: Color = label.isHighlighted ? .blue : .white
             context.stroke(leader, with: .color(color.opacity(0.9)), lineWidth: label.isHighlighted ? 2 : 1)
             context.fill(Path(ellipseIn: CGRect(x: label.summit.x - 3, y: label.summit.y - 3, width: 6, height: 6)),
@@ -249,13 +249,14 @@ struct MapScreen: View {
         }
     }
 
-    private func drawLabels(_ context: inout GraphicsContext, labels: [MapLabel]) {
+    /// - Parameter markedAtSummit: peaks with a peak book marker at their summit: their label needs no symbol.
+    private func drawLabels(_ context: inout GraphicsContext, labels: [MapLabel], markedAtSummit: Set<String>) {
         for label in labels {
             let background = Path(roundedRect: label.frame, cornerRadius: label.frame.height / 2)
             // The selected peak (search result, "Show on map"): blue.
             context.fill(background, with: .color(label.isHighlighted ? .blue : .black.opacity(0.55)))
             var title = Text(label.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-            if let mark = label.mark {
+            if let mark = label.mark, !markedAtSummit.contains(label.peak.id) {
                 let symbol = Text(Image(systemName: mark == .climbed ? "checkmark.circle.fill" : "heart.fill"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(mark == .climbed ? Color.green : Color.pink)
@@ -269,11 +270,12 @@ struct MapScreen: View {
 
     /// Climbed peaks (green, with a tick) and wishlist peaks (pink heart) from the peak book, wherever they are in
     /// view, on the flat map and on the globe: from the entries' own coordinates, so they show even where no
-    /// peak data is loaded and when there is no room for their label.
-    private func drawBookMarkers(_ context: inout GraphicsContext, size: CGSize) {
+    /// peak data is loaded and when there is no room for their label. Returns the peaks it drew a marker for.
+    private func drawBookMarkers(_ context: inout GraphicsContext, size: CGSize) -> Set<String> {
         let map = model.map
         let w = Float(size.width), h = Float(size.height)
         var seen = Set<String>()
+        var drawn = Set<String>()
         // Climbed first: a peak both climbed and on an old wishlist entry shows as climbed.
         let entries = model.peakBook.entries.filter { $0.entry.status == .summited }
             + model.peakBook.entries.filter { $0.entry.status == .planned }
@@ -296,8 +298,10 @@ struct MapScreen: View {
                 guard let s = screen, s.x > -20, s.x < w + 20, s.y > -20, s.y < h + 20 else { continue }
                 drawMarker(&context, at: CGPoint(x: CGFloat(s.x), y: CGFloat(s.y)), climbed: climbed,
                            small: map.mode == .globe)
+                drawn.insert(key)
             }
         }
+        return drawn
     }
 
     private func drawMarker(_ context: inout GraphicsContext, at p: CGPoint, climbed: Bool, small: Bool) {
@@ -539,5 +543,15 @@ private struct MapBottomControls: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+}
+
+extension CGRect {
+    /// Where a vertical line at `x` meets the bottom of a capsule (a label with fully rounded ends): higher up
+    /// near the ends, so a leader line touches the label instead of stopping short of it.
+    func capsuleBottom(at x: CGFloat) -> CGFloat {
+        let r = height / 2
+        let dx = x < minX + r ? minX + r - x : x > maxX - r ? x - (maxX - r) : 0
+        return midY + (r * r - min(dx * dx, r * r)).squareRoot()
     }
 }
