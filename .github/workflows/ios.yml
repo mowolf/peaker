@@ -25,7 +25,7 @@ permissions:
 jobs:
   build:
     name: Test & build
-    runs-on: macos-26
+    runs-on: xcode-27  # GitHub image with Xcode 27 on macOS 27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,11 @@ jobs:
       - name: Select Xcode 27
         run: |
           # iOS 27 SDK (deployment target stays iOS 26). No silent fallback to an older Xcode.
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
+          xcode=$(for app in /Applications/Xcode*.app; do
+                    v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
+                    case "$v" in 27*) echo "$v $app" ;; esac
+                  done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
@@ -66,7 +70,7 @@ jobs:
   uitest:
     name: UI tests
     needs: build
-    runs-on: macos-26
+    runs-on: xcode-27  # GitHub image with Xcode 27 on macOS 27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +78,11 @@ jobs:
       - name: Select Xcode 27 and generate project
         run: |
           # iOS 27 SDK (deployment target stays iOS 26). No silent fallback to an older Xcode.
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
+          xcode=$(for app in /Applications/Xcode*.app; do
+                    v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
+                    case "$v" in 27*) echo "$v $app" ;; esac
+                  done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -102,7 +110,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.testflight) ||
       (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-    runs-on: macos-26
+    runs-on: xcode-27  # GitHub image with Xcode 27 on macOS 27
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -134,7 +142,11 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: |
           # iOS 27 SDK (deployment target stays iOS 26). No silent fallback to an older Xcode.
-          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          # By version, not by name: the xcode-27 image may ship it as Xcode.app or Xcode_27.x.app.
+          xcode=$(for app in /Applications/Xcode*.app; do
+                    v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null) || continue
+                    case "$v" in 27*) echo "$v $app" ;; esac
+                  done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
