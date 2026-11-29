@@ -30,6 +30,9 @@ struct EntryEditorView: View {
         Form {
             detailsSection
             peaksSection
+            if entry.status != .planned {
+                TourSection(tour: $entry.tour)
+            }
             companionsSection
             notesSection
         }

@@ -12,6 +12,9 @@ public struct PeakBookStats: Sendable, Equatable {
     public var peaksPerYear: [Int: Int]
     /// Distinct peaks on the wishlist and not climbed yet.
     public var wishlist: Int
+    /// Metres of ascent and kilometres per year, from the tour fields of climbed and attempted entries.
+    public var ascentPerYear: [Int: Double]
+    public var distancePerYear: [Int: Double]
 
     /// - Parameter entries: each entry with the resolved peak IDs of its peaks (same order, nil: not found).
     public init(_ entries: [(entry: PeakEntry, resolvedIDs: [String?])]) {
@@ -20,7 +23,12 @@ public struct PeakBookStats: Sendable, Equatable {
         var planned = Set<String>()
         var summits = 0
         var highest: PeakEntry.Peak?
+        var ascent: [Int: Double] = [:], distance: [Int: Double] = [:]
         for (entry, resolved) in entries {
+            if entry.status != .planned, let year = entry.date?.year {
+                if let a = entry.tour.ascent { ascent[year, default: 0] += a }
+                if let d = entry.tour.distance { distance[year, default: 0] += d }
+            }
             for (i, peak) in entry.peaks.enumerated() {
                 let key = Self.key(peak, resolved: i < resolved.count ? resolved[i] : nil)
                 switch entry.status {
@@ -41,6 +49,8 @@ public struct PeakBookStats: Sendable, Equatable {
         self.highest = highest
         peaksPerYear = perYear.mapValues(\.count)
         wishlist = planned.subtracting(climbed).count
+        ascentPerYear = ascent
+        distancePerYear = distance
     }
 
     /// The same peak in different entries: resolved ID, else the written ID, else the name.
