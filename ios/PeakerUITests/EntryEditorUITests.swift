@@ -39,12 +39,13 @@ final class EntryEditorUITests: XCTestCase {
     private func open(_ app: XCUIApplication, _ identifier: String, expecting title: String,
                       file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "\(identifier) not found", file: file, line: line)
+        // Rows below the fold aren't created until scrolled to.
         var swipes = 0
-        while !button.isHittable && swipes < 6 {
+        while !(button.waitForExistence(timeout: 2) && button.isHittable) && swipes < 8 {
             app.swipeUp()
             swipes += 1
         }
+        XCTAssertTrue(button.exists, "\(identifier) not found; screens: \(screens(app))", file: file, line: line)
         button.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5),
                       "\(title) didn't open; app state \(app.state.rawValue); screens: \(screens(app))",
@@ -60,7 +61,8 @@ final class EntryEditorUITests: XCTestCase {
                                        file: StaticString = #filePath, line: UInt = #line) {
         sleep(1)
         XCTAssertEqual(app.state, .runningForeground, "app is gone after \(what)", file: file, line: line)
-        XCTAssertTrue(app.buttons["tour.weather"].firstMatch.waitForExistence(timeout: 5),
+        // The editor of a new entry is titled "Entry"; the peak book's list would be "Peak book".
+        XCTAssertTrue(app.navigationBars["Entry"].waitForExistence(timeout: 5),
                       "editor closed after \(what); screens: \(screens(app))", file: file, line: line)
     }
 
