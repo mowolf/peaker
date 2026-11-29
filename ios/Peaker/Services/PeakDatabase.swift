@@ -135,9 +135,9 @@ enum PeakDatabase {
     // MARK: - SQLite
 
     /// SQLite copies bound strings (Swift strings are temporary).
-    private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    fileprivate static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    private static func withStatement(_ sql: String, in url: URL, _ body: (OpaquePointer) -> Void) {
+    fileprivate static func withStatement(_ sql: String, in url: URL, _ body: (OpaquePointer) -> Void) {
         var db: OpaquePointer?
         guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
             sqlite3_close(db)
@@ -169,5 +169,116 @@ enum PeakDatabase {
                         coordinate: GeoCoordinate(latitude: double(3) ?? 0, longitude: double(4) ?? 0),
                         elevation: double(5), importance: double(6) ?? 0, kind: text(7) ?? "peak",
                         wikipedia: text(8), prominence: double(9))
+    }
+}
+
+/// A hut or mountain place to eat from the pack data (pipeline `peaks/huts.py`).
+struct HutInfo: Sendable, Identifiable, Hashable {
+    enum Kind: String, Sendable { case hut, bivouac, restaurant }
+
+    let id: String
+    let name: String
+    let names: [String: String]
+    let coordinate: GeoCoordinate
+    let elevation: Double?
+    let kind: Kind
+    /// Who runs it, e.g. an alpine club section.
+    let operatorName: String?
+    let website: String?
+    let beds: Int?
+
+    func displayName(language: String?) -> String {
+        if let language, let n = names[language], !n.isEmpty { return n }
+        return name
+    }
+
+    var systemImage: String {
+        switch kind {
+        case .hut: "house.lodge.fill"
+        case .bivouac: "tent.fill"
+        case .restaurant: "fork.knife"
+        }
+    }
+
+    /// English, translated on screen.
+    var kindName: String {
+        switch kind {
+        case .hut: "Mountain hut"
+        case .bivouac: "Bivouac"
+        case .restaurant: "Place to eat"
+        }
+    }
+}
+
+/// Huts of the installed packs (`huts` table; packs built before it have none and simply return nothing).
+enum HutDatabase {
+    private static let columns = "h.id, h.name, h.names, h.lat, h.lon, h.ele, h.kind, h.operator, h.website, h.beds"
+
+    /// Huts within `radius` metres of `center`, nearest first, de-duplicated across databases.
+    static func huts(near center: GeoCoordinate, radius: Double, in databases: [URL], limit: Int = 60) -> [HutInfo] {
+        let dLat = radius / 111_320
+        let dLon = radius / (111_320 * max(0.01, cos(center.latitude * .pi / 180)))
+        let sql = """
+            SELECT \(columns) FROM huts_rtree r JOIN huts h ON h.rowid = r.rowid
+            WHERE r.min_lat <= ? AND r.max_lat >= ? AND r.min_lon <= ? AND r.max_lon >= ?
+            """
+        var seen = Set<String>()
+        var out: [HutInfo] = []
+        for url in databases {
+            PeakDatabase.withStatement(sql, in: url) { stmt in
+                sqlite3_bind_double(stmt, 1, center.latitude + dLat)
+                sqlite3_bind_double(stmt, 2, center.latitude - dLat)
+                sqlite3_bind_double(stmt, 3, center.longitude + dLon)
+                sqlite3_bind_double(stmt, 4, center.longitude - dLon)
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if let h = hut(stmt), seen.insert(h.id).inserted { out.append(h) }
+                }
+            }
+        }
+        return Array(out.map { ($0, Geo.distance(center, $0.coordinate)) }
+            .filter { $0.1 <= radius }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+            .prefix(limit))
+    }
+
+    /// Huts whose name matches `query` (word prefixes, accents ignored); nearest to `near` first if given.
+    static func search(_ query: String, near: GeoCoordinate?, in databases: [URL], limit: Int = 40) -> [HutInfo] {
+        guard let match = PeakSearch.ftsQuery(query) else { return [] }
+        let sql = "SELECT \(columns) FROM huts_fts f JOIN huts h ON h.rowid = f.rowid WHERE huts_fts MATCH ? LIMIT 200"
+        var seen = Set<String>()
+        var out: [HutInfo] = []
+        for url in databases {
+            PeakDatabase.withStatement(sql, in: url) { stmt in
+                sqlite3_bind_text(stmt, 1, match, -1, PeakDatabase.sqliteTransient)
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    if let h = hut(stmt), seen.insert(h.id).inserted { out.append(h) }
+                }
+            }
+        }
+        if let near {
+            out.sort { Geo.distance(near, $0.coordinate) < Geo.distance(near, $1.coordinate) }
+        }
+        return Array(out.prefix(limit))
+    }
+
+    private static func hut(_ stmt: OpaquePointer) -> HutInfo? {
+        func text(_ i: Int32) -> String? {
+            guard let c = sqlite3_column_text(stmt, i) else { return nil }
+            return String(cString: c)
+        }
+        func double(_ i: Int32) -> Double? {
+            sqlite3_column_type(stmt, i) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, i)
+        }
+        guard let id = text(0), let name = text(1), let lat = double(3), let lon = double(4) else { return nil }
+        var names: [String: String] = [:]
+        if let json = text(2), let data = json.data(using: .utf8),
+           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+            names = dict
+        }
+        let beds = sqlite3_column_type(stmt, 9) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 9))
+        return HutInfo(id: id, name: name, names: names, coordinate: GeoCoordinate(latitude: lat, longitude: lon),
+                       elevation: double(5), kind: HutInfo.Kind(rawValue: text(6) ?? "") ?? .hut,
+                       operatorName: text(7), website: text(8), beds: beds)
     }
 }

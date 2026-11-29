@@ -3,7 +3,7 @@
 Builds the offline data the app downloads, packaged by country:
 
 - **elevation tiles**: Copernicus DEM GLO-90 (optionally GLO-30), 1°×1°, `.pkt` format → [docs/tile-format.md](../docs/tile-format.md)
-- **peak databases**: OpenStreetMap + Wikidata + GeoNames, merged, one SQLite per pack → [docs/pack-format.md](../docs/pack-format.md)
+- **peak databases**: OpenStreetMap + Wikidata + GeoNames, merged, one SQLite per pack (with the huts and mountain places to eat from OpenStreetMap) → [docs/pack-format.md](../docs/pack-format.md)
 - **catalog + manifests** for the app's download manager
 
 Decisions and measurements are in [docs/decisions.md](../docs/decisions.md).
