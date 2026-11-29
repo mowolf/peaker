@@ -4,7 +4,8 @@ import SwiftUI
 import UIKit
 
 /// The 3D map: our own terrain from the elevation tiles, peaks labelled where they can be seen.
-/// Drag to move, pinch to zoom, twist to turn; 2D/3D tilts between a flat map and a bird's-eye view.
+/// Drag to move, pinch to zoom, twist to turn, drag two fingers up or down to tilt; 2D/3D switches between a
+/// flat map and a bird's-eye view.
 /// Zoomed out past the flat map's range it becomes a globe of the whole Earth.
 struct MapScreen: View {
     @Environment(AppModel.self) private var model
@@ -13,6 +14,10 @@ struct MapScreen: View {
     /// Zoom value (flat: distance; globe: altitude) and magnification when the pinch started or changed mode.
     @State private var pinchBase: (value: Float, magnification: CGFloat)?
     @State private var rotateStart: Float?
+    /// Pitch when a two-finger tilt started; while set, one-finger panning pauses.
+    @State private var tiltStart: Float?
+    /// Drag translation when panning resumed after a tilt, so the map doesn't jump.
+    @State private var dragOrigin: CGSize = .zero
     @State private var showsSearch = false
     @State private var labelMemory = MapLabelMemory()
 
@@ -36,6 +41,7 @@ struct MapScreen: View {
                 .gesture(dragGesture(size: size))
                 .simultaneousGesture(pinchGesture)
                 .simultaneousGesture(rotateGesture)
+                .simultaneousGesture(TiltGesture(onChanged: tilt, onEnded: endTilt))
                 .onTapGesture(coordinateSpace: .local) { point in
                     model.map.stopCinematic()
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
@@ -93,7 +99,14 @@ struct MapScreen: View {
             .onChanged { value in
                 let map = model.map
                 map.stopCinematic()
-                let dx = Float(value.translation.width), dy = Float(value.translation.height)
+                if tiltStart != nil {
+                    // Tilting: no panning; start afresh from here once the tilt ends.
+                    dragStart = nil
+                    dragOrigin = value.translation
+                    return
+                }
+                let dx = Float(value.translation.width - dragOrigin.width)
+                let dy = Float(value.translation.height - dragOrigin.height)
                 if map.mode == .globe {
                     let start = globeDragStart ?? map.globe
                     if globeDragStart == nil { globeDragStart = start }
@@ -108,12 +121,14 @@ struct MapScreen: View {
                     // Keep pinch and rotation of a simultaneous gesture.
                     moved.distance = map.camera.distance
                     moved.heading = map.camera.heading
+                    moved.pitch = map.camera.pitch
                     map.camera = moved.clamped()
                 }
             }
             .onEnded { _ in
                 dragStart = nil
                 globeDragStart = nil
+                dragOrigin = .zero
                 refresh()
             }
     }
@@ -126,6 +141,7 @@ struct MapScreen: View {
                 let map = model.map
                 map.stopCinematic()
                 let m = max(0.05, value.magnification)
+                if tiltStart != nil { pinchBase = nil; return }  // two fingers tilting: no zoom
                 let current = map.mode == .globe ? map.globe.altitude : map.camera.distance
                 let base = pinchBase ?? (current, m)
                 if pinchBase == nil { pinchBase = base }
@@ -178,6 +194,24 @@ struct MapScreen: View {
             .onEnded { _ in rotateStart = nil }
     }
 
+    /// Two fingers dragged up tilt towards the horizon, down towards the flat map (flat map only).
+    private func tilt(_ dy: CGFloat) {
+        let map = model.map
+        guard map.mode == .flat else { return }
+        map.stopCinematic()
+        let start = tiltStart ?? map.camera.pitch
+        if tiltStart == nil { tiltStart = start }
+        var camera = map.camera
+        camera.pitch = start + Float(dy) * 0.3
+        map.camera = camera.clamped()
+    }
+
+    private func endTilt() {
+        guard tiltStart != nil else { return }
+        tiltStart = nil
+        refresh()
+    }
+
     // MARK: - Labels
 
     struct MapLabel {
@@ -207,7 +241,7 @@ struct MapScreen: View {
         for e in entries {
             let mark = marks[e.peak.id]
             let isHighlighted = e.peak.id == highlighted
-            if map.filter == .peakBook && mark == nil && !isHighlighted { continue }
+            if model.settings.mapPeakFilter == .peakBook && mark == nil && !isHighlighted { continue }
             guard let s = camera.project(e.point, width: w, height: h),
                   s.x > -20, s.x < w + 20, s.y > topInset, s.y < h - bottomInset else { continue }
             // Visibility tests cost a few hundred samples each: plenty for the labels that can fit.
@@ -423,34 +457,19 @@ struct MapSceneView: UIViewRepresentable {
 
 // MARK: - Controls
 
-/// Close on the left; 2D/3D, north and "my position" on the right; a note while an area is being built.
+/// Settings on the left; 2D/3D and "my position" on the right (north only while turned); a note while an area
+/// is being built.
 private struct MapTopControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var map = model.map
+        let map = model.map
         VStack(spacing: 10) {
         // The same bar as in the peak finder; its compass follows the map's direction.
         HeadingBar(heading: Double(map.mode == .globe ? map.globe.heading : map.camera.heading))
         HStack(alignment: .top) {
-            // Settings (leftmost) and which peaks to show, below the bar on the left.
-            HStack(spacing: 10) {
-                GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
-                    Image(systemName: "gearshape").font(.title3)
-                }
-                Menu {
-                    Picker("Show", selection: $map.filter) {
-                        ForEach(MapModel.MapFilter.allCases) { Text($0.title).tag($0) }
-                    }
-                } label: {
-                    Image(systemName: map.filter == .all ? "mountain.2" : "book.fill")
-                        .font(.title3)
-                        .frame(width: 52, height: 52)
-                        .contentShape(Circle())
-                        .glassEffect(map.filter == .all ? .regular : .regular.tint(.green), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(map.filter.title)
+            GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
+                Image(systemName: "gearshape").font(.title3)
             }
             Spacer()
             if map.isBuilding {
@@ -471,21 +490,7 @@ private struct MapTopControls: View {
                     .glassEffect(.regular, in: .capsule)
             }
             Spacer()
-            VStack(spacing: 10) {
-                if map.mode == .flat {
-                    GlassCircleButton(title: map.camera.pitch > 80 ? "3D view" : "Flat map", action: toggleTilt) {
-                        Text(map.camera.pitch > 80 ? "3D" : "2D").font(.headline)
-                    }
-                }
-                GlassCircleButton(title: "North up", action: northUp) {
-                    Image(systemName: "location.north.line.fill")
-                        .font(.title3)
-                        .rotationEffect(.degrees(Double(-(map.mode == .globe ? map.globe.heading : map.camera.heading))))
-                }
-                GlassCircleButton(title: "My position", action: locate) {
-                    Image(systemName: "location.fill").font(.title3)
-                }
-            }
+            viewControls
         }
         }
         .padding(.horizontal, 16)
@@ -511,10 +516,58 @@ private struct MapTopControls: View {
         }
     }
 
+    private var heading: Float { model.map.mode == .globe ? model.map.globe.heading : model.map.camera.heading }
+
+    /// Turned away from north by more than a degree: only then is the north button shown.
+    private var isRotated: Bool { min(heading, 360 - heading) > 1 }
+
+    /// One glass pill: 2D/3D (flat map only) above "my position"; a north button appears below only while the
+    /// map is turned (like a compass that hides itself when north is up).
+    private var viewControls: some View {
+        let map = model.map
+        return GlassEffectContainer(spacing: 10) {
+            VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    if map.mode == .flat {
+                        pillButton(map.camera.pitch > 80 ? "3D view" : "Flat map", action: toggleTilt) {
+                            Text(map.camera.pitch > 80 ? "3D" : "2D").font(.headline)
+                        }
+                        Divider().frame(width: 28)
+                    }
+                    pillButton("My position", action: locate) {
+                        Image(systemName: "location.fill").font(.title3)
+                    }
+                }
+                .glassEffect(.regular, in: .capsule)
+                if isRotated {
+                    GlassCircleButton(title: "North up", action: northUp) {
+                        Image(systemName: "location.north.line.fill")
+                            .font(.title3)
+                            .rotationEffect(.degrees(Double(-heading)))
+                    }
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.smooth, value: isRotated)
+        .animation(.smooth, value: map.mode == .flat)
+    }
+
+    private func pillButton(_ title: String, action: @escaping () -> Void,
+                            @ViewBuilder icon: () -> some View) -> some View {
+        Button(action: action) {
+            icon()
+                .frame(width: 52, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
+    }
+
     private func toggleTilt() {
         var camera = model.map.camera
         camera.pitch = camera.pitch > 80 ? 55 : 90
-        model.map.camera = camera.clamped()
+        withAnimation(.smooth) { model.map.camera = camera.clamped() }
     }
 
     private func northUp() {
@@ -543,6 +596,52 @@ private struct MapBottomControls: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+}
+
+/// Two-finger vertical drag (to tilt the map), recognised alongside the pinch and rotation: only when both
+/// fingers lie side by side and start moving up or down together, so a pinch or twist doesn't tilt.
+struct TiltGesture: UIGestureRecognizerRepresentable {
+    /// Vertical translation (points) since the tilt started.
+    let onChanged: (CGFloat) -> Void
+    let onEnded: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ g: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer, pan.numberOfTouches == 2, let view = pan.view else {
+                return false
+            }
+            let a = pan.location(ofTouch: 0, in: view), b = pan.location(ofTouch: 1, in: view)
+            // Fingers side by side (less than 40° from horizontal) …
+            guard abs(b.y - a.y) < abs(b.x - a.x) * 0.84 else { return false }
+            // … moving mostly vertically.
+            let v = pan.velocity(in: view)
+            return abs(v.y) > abs(v.x) * 1.5
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.minimumNumberOfTouches = 2
+        pan.maximumNumberOfTouches = 2
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .changed:
+            onChanged(pan.translation(in: pan.view).y)
+        case .ended, .cancelled, .failed:
+            onEnded()
+        default:
+            break
+        }
     }
 }
 

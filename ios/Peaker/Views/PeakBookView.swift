@@ -1,14 +1,32 @@
 import PeakerKit
 import SwiftUI
 
-/// The peak book: climbed peaks by year with statistics, and the wishlist. Entries open in the editor.
+/// The peak book: statistics, the wishlist and climbed peaks by year; a filter narrows it to climbed peaks or the
+/// wishlist. Entries open in the editor.
 struct PeakBookView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    enum Tab: Hashable { case climbed, wishlist }
+    enum Filter: String, CaseIterable, Identifiable {
+        case all, climbed, wishlist
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: "All entries"
+            case .climbed: "Climbed"
+            case .wishlist: "Wishlist"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .all: "book"
+            case .climbed: "checkmark.circle"
+            case .wishlist: "heart"
+            }
+        }
+    }
 
-    @State private var tab = Tab.climbed
+    @State private var filter = Filter.all
     @State private var query = ""
     @State private var path: [String] = []
     @State private var pendingDelete: StoredEntry?
@@ -21,7 +39,6 @@ struct PeakBookView: View {
                 .navigationTitle("Peak book")
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $query, prompt: "Peaks, notes, companions")
-                .safeAreaInset(edge: .top) { tabPicker }
                 .toolbar { toolbar }
                 .navigationDestination(for: String.self) { editor(for: $0) }
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
@@ -36,7 +53,7 @@ struct PeakBookView: View {
     private var list: some View {
         let book = model.peakBook
         return List {
-            if tab == .climbed && query.isEmpty && !book.entries.isEmpty {
+            if filter != .wishlist && query.isEmpty && !book.entries.isEmpty {
                 Section {
                     StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))
                 }
@@ -67,21 +84,24 @@ struct PeakBookView: View {
         }
     }
 
-    private var tabPicker: some View {
-        Picker("Show", selection: $tab) {
-            Text("Climbed").tag(Tab.climbed)
-            Text("Wishlist").tag(Tab.wishlist)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button("Close", systemImage: "xmark") { dismiss() }
         }
+        ToolbarItem(placement: .primaryAction) {
+            // Like Mail's filter: the symbol is filled while a filter is on.
+            Menu {
+                Picker("Show", selection: $filter.animation()) {
+                    ForEach(Filter.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+                }
+            } label: {
+                Label("Filter", systemImage: filter == .all ? "line.3.horizontal.decrease"
+                                                             : "line.3.horizontal.decrease.circle.fill")
+            }
+            .accessibilityValue(filter.title)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
             Button("New Entry", systemImage: "square.and.pencil", action: newEntry)
         }
@@ -104,24 +124,32 @@ struct PeakBookView: View {
         var entries: [StoredEntry]
     }
 
-    /// Wishlist: linked entries marked planned. Climbed: everything else, by year (newest first).
+    /// On the wishlist: linked entries marked planned. Everything else counts as climbed (or notes).
+    private static func isWish(_ stored: StoredEntry) -> Bool {
+        stored.entry.status == .planned && stored.entry.isLinked
+    }
+
     private func filtered(_ entries: [StoredEntry]) -> [StoredEntry] {
         entries.filter { stored in
-            let wish = stored.entry.status == .planned && stored.entry.isLinked
-            guard (tab == .wishlist) == wish else { return false }
+            switch filter {
+            case .all: break
+            case .climbed: if Self.isWish(stored) { return false }
+            case .wishlist: if !Self.isWish(stored) { return false }
+            }
             return query.isEmpty || matches(stored, query)
         }
     }
 
+    /// Climbed without a date first (so it isn't forgotten), then the wishlist, the years, other notes.
     private func sections(_ entries: [StoredEntry]) -> [BookSection] {
-        if tab == .wishlist {
-            return entries.isEmpty ? [] : [BookSection(title: "To climb", entries: entries)]
-        }
         var byYear: [Int: [StoredEntry]] = [:]
         var noDate: [StoredEntry] = []
+        var wishes: [StoredEntry] = []
         var undated: [StoredEntry] = []
         for stored in entries {
-            if let year = stored.entry.date?.year {
+            if Self.isWish(stored) {
+                wishes.append(stored)
+            } else if let year = stored.entry.date?.year {
                 byYear[year, default: []].append(stored)
             } else if stored.entry.isLinked && stored.entry.status != .planned {
                 noDate.append(stored)  // climbed, date still to pick: on top, so it isn't forgotten
@@ -130,6 +158,7 @@ struct PeakBookView: View {
             }
         }
         var out = noDate.isEmpty ? [] : [BookSection(title: "Date not set", entries: noDate)]
+        if !wishes.isEmpty { out.append(BookSection(title: "Wishlist", entries: wishes)) }
         out += byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
         if !undated.isEmpty { out.append(BookSection(title: "Other notes", entries: undated)) }
         return out
@@ -149,7 +178,10 @@ struct PeakBookView: View {
         if isEmpty {
             if !query.isEmpty {
                 ContentUnavailableView.search(text: query)
-            } else if tab == .climbed {
+            } else if filter == .all {
+                ContentUnavailableView("Your peak book is empty", systemImage: "book",
+                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry."))
+            } else if filter == .climbed {
                 ContentUnavailableView("No climbs yet", systemImage: "mountain.2",
                                        description: Text("Tap a peak in the view and choose “Mark as climbed”, or write a new entry."))
             } else {
@@ -160,7 +192,7 @@ struct PeakBookView: View {
     }
 
     private func newEntry() {
-        let entry = tab == .wishlist
+        let entry = filter == .wishlist
             ? PeakEntry(date: nil, status: .planned, peaks: [])
             : PeakEntry(date: nil, status: .summited, peaks: [])  // the date is picked in the editor
         do {
@@ -282,43 +314,72 @@ private struct BookRow: View {
     }
 }
 
-/// Peaks climbed, summits, highest peak, this year.
+/// Peaks climbed, summits, highest peak, this year: tiles of equal height, each with its own colour.
 private struct StatsCard: View {
     @Environment(AppModel.self) private var model
     let stats: PeakBookStats
 
     var body: some View {
         let year = Calendar.current.component(.year, from: Date())
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            tile("Peaks climbed", "\(stats.peaksClimbed)", icon: "mountain.2.fill")
-            tile("In \(String(year))", "\(stats.peaksPerYear[year] ?? 0)", icon: "calendar")
-            tile("Summits", "\(stats.summits)", icon: "flag.fill")
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            tile("Peaks climbed", "\(stats.peaksClimbed)", icon: "mountain.2.fill", tint: .green)
+            tile("In \(String(year))", "\(stats.peaksPerYear[year] ?? 0)", icon: "calendar", tint: .blue)
+            tile("Summits", "\(stats.summits)", icon: "flag.fill", tint: .orange)
             if let highest = stats.highest, let e = highest.elevation {
-                tile("Highest", model.settings.elevation(e), icon: "arrow.up.to.line", detail: highest.displayName)
+                tile("Highest", model.settings.elevation(e), icon: "arrow.up.to.line", tint: .purple,
+                     detail: highest.displayName)
             } else {
-                tile("Wishlist", "\(stats.wishlist)", icon: "heart.fill")
+                tile("Wishlist", "\(stats.wishlist)", icon: "heart.fill", tint: .pink)
             }
             // Tour totals of this year, once any entry has them.
             if let ascent = stats.ascentPerYear[year] {
-                tile("Ascent \(String(year))", model.settings.ascent(ascent), icon: "arrow.up.right")
+                tile("Ascent \(String(year))", model.settings.ascent(ascent), icon: "arrow.up.right", tint: .red)
             }
             if let km = stats.distancePerYear[year] {
-                tile("Distance \(String(year))", model.settings.tourDistance(km), icon: "point.topleft.down.to.point.bottomright.curvepath")
+                tile("Distance \(String(year))", model.settings.tourDistance(km),
+                     icon: "point.topleft.down.to.point.bottomright.curvepath", tint: .teal)
             }
         }
         .padding(.vertical, 4)
     }
 
-    private func tile(_ title: String, _ value: String, icon: String, detail: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: icon).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.semibold).monospacedDigit())
-            if let detail {
-                Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+    /// Every tile has the same rows (the detail line is kept, empty, where there is none), so all are equally tall.
+    private func tile(_ title: String, _ value: String, icon: String, tint: Color, detail: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(tint.gradient, in: .rect(cornerRadius: 6))
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
+            Text(value)
+                .font(.title2.weight(.bold).monospacedDigit())
+                .fontDesign(.rounded)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(detail ?? " ")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .overlay(alignment: .topTrailing) {
+            // A soft wash of the tile's colour in the corner.
+            Circle()
+                .fill(tint.opacity(0.12))
+                .frame(width: 70, height: 70)
+                .offset(x: 22, y: -22)
+                .allowsHitTesting(false)
+        }
+        .clipShape(.rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 }
