@@ -20,6 +20,9 @@ final class AppModel {
     let peakBook = PeakBook()
     /// The 3D map (kept while closed, so reopening shows the same place at once).
     let map = MapModel()
+    /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data.
+    @ObservationIgnored private(set) lazy var portraits = PeakPortraits(tileLoader: horizonStore.tileLoader,
+                                                                         packs: packs)
 
     /// Current interface orientation (portrait, or landscape for the wide panorama view).
     private(set) var interfaceOrientation: UIInterfaceOrientation = .portrait

@@ -249,11 +249,12 @@ private struct BookRow: View {
 
     var body: some View {
         let entry = stored.entry
+        let subject = PeakPortraits.subject(of: entry)
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(color)
-                .frame(width: 28)
+            picture(subject)
+                .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
+                    if let subject { model.portraits.request(subject) }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(peaksText).font(.body.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -276,6 +277,31 @@ private struct BookRow: View {
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// The peak's 3D picture with the status as a small badge; just the status symbol until there is one.
+    @ViewBuilder
+    private func picture(_ subject: GeoCoordinate?) -> some View {
+        if let subject, let image = model.portraits.image(for: subject) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 52, height: 52)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: icon)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(color)
+                        .background(Circle().fill(Color(.secondarySystemGroupedBackground)).padding(-1.5))
+                        .offset(x: 2, y: -2)
+                }
+                .padding(.vertical, -4)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(color)
+                .frame(width: 52)
         }
     }
 
@@ -314,8 +340,8 @@ private struct BookRow: View {
     }
 }
 
-/// The peak book's summary: peaks climbed over a ridgeline, this year and summits, the highest peak, and this
-/// year's ascent, distance and the wishlist. One card, one accent colour.
+/// The peak book's summary: peaks climbed with the highest peak in 3D beside it, this year and summits, the
+/// highest peak's row, and this year's ascent, distance and the wishlist. One card, one accent colour.
 private struct StatsCard: View {
     @Environment(AppModel.self) private var model
     let stats: PeakBookStats
@@ -356,26 +382,39 @@ private struct StatsCard: View {
 
     private func hero(year: Int) -> some View {
         let thisYear = stats.peaksPerYear[year] ?? 0
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(stats.peaksClimbed)")
-                    .font(.system(size: 52, weight: .heavy).monospacedDigit())
-                    .kerning(-1.5)
-                Text(stats.peaksClimbed == 1 ? "peak climbed" : "peaks climbed")
-                    .font(.headline)
+        let subject = stats.highest?.coordinate
+        return HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(stats.peaksClimbed)")
+                        .font(.system(size: 52, weight: .heavy).monospacedDigit())
+                        .kerning(-1.5)
+                    Text(stats.peaksClimbed == 1 ? "peak climbed" : "peaks climbed")
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Text("\(thisYear) this year · \(stats.summits) \(stats.summits == 1 ? "summit" : "summits")")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
-            Text("\(thisYear) this year · \(stats.summits) \(stats.summits == 1 ? "summit" : "summits")")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            // The highest peak, in 3D.
+            if let subject, let image = model.portraits.image(for: subject) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 112, height: 112)
+                    .padding(.vertical, -10)
+                    .accessibilityHidden(true)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
         .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .background(alignment: .bottom) {
-            Ridge(accent: Self.accent).frame(height: 78).accessibilityHidden(true)
+        .padding(.vertical, 16)
+        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
+            if let subject { model.portraits.request(subject) }
         }
-        .accessibilityElement(children: .combine)
     }
 
     /// This year's ascent and distance (once any entry has them) and the wishlist, side by side.
@@ -401,32 +440,5 @@ private struct StatsCard: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A flat ridgeline across the card's foot, its highest point marked.
-private struct Ridge: View {
-    let accent: Color
-    /// Points (x 0…1, y 0…1 from the top) of the ridge.
-    private static let points: [CGPoint] = [
-        .init(x: 0, y: 0.74), .init(x: 0.11, y: 0.56), .init(x: 0.21, y: 0.67), .init(x: 0.33, y: 0.33),
-        .init(x: 0.42, y: 0.49), .init(x: 0.55, y: 0.08), .init(x: 0.66, y: 0.44), .init(x: 0.74, y: 0.31),
-        .init(x: 0.85, y: 0.59), .init(x: 1, y: 0.46),
-    ]
-
-    var body: some View {
-        Canvas { context, size in
-            let pts = Self.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
-            var line = Path()
-            line.addLines(pts)
-            var fill = line
-            fill.addLine(to: CGPoint(x: size.width, y: size.height))
-            fill.addLine(to: CGPoint(x: 0, y: size.height))
-            fill.closeSubpath()
-            context.fill(fill, with: .color(accent.opacity(0.12)))
-            context.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-            let top = pts[5]
-            context.fill(Path(ellipseIn: CGRect(x: top.x - 3.5, y: top.y - 3.5, width: 7, height: 7)), with: .color(accent))
-        }
     }
 }

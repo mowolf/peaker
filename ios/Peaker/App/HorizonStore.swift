@@ -38,7 +38,8 @@ final class HorizonStore {
     @ObservationIgnored private var sunDayStart: Date?
     @ObservationIgnored private let policy = RecomputePolicy()
     @ObservationIgnored private var computedFor: Request?
-    @ObservationIgnored private let tileLoader = TileLoader()
+    /// Shared with the peak portraits, so tiles decoded for one serve the other.
+    @ObservationIgnored let tileLoader = TileLoader()
     /// A computation is running; new requests go to `pending`.
     @ObservationIgnored private var isRunning = false
     /// The latest request that arrived while computing (older ones are dropped).
