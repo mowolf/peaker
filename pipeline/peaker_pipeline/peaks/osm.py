@@ -104,36 +104,65 @@ def osmfr_pbf_urls(cc: str) -> list[str]:
     return [f"https://download.openstreetmap.fr/extracts/europe/{name}-latest.osm.pbf"] if name else []
 
 
-def osm_peaks_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
-                          keep_pbf: bool = True, mirror: str = "geofabrik") -> list[Peak]:
-    """Peaks of one country from Geofabrik.
-
-    The extracted peaks are cached as JSON (``osm-peaks/``), which is tiny compared
-    to the extract. With ``keep_pbf=False`` the .pbf is deleted right after reading,
-    so CI runners never hold more than one extract (Germany/France are ~4.5 GB each).
-    Delete the JSON to refresh (CI prunes it weekly).
-    """
+def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bool) -> tuple[Path, Path]:
+    """Peaks and huts of one extract, cached as JSON (``osm-peaks/``, ``osm-huts/``), tiny compared to the
+    extract. The .pbf is read once for both; with ``keep_pbf=False`` it is deleted right after, so CI runners
+    never hold more than one extract (Germany/France are ~4.5 GB each). Delete the JSON to refresh."""
     import json
 
     from ..http import download
+    from .huts import read_osm_huts
 
+    rel = url.split("download.geofabrik.de/", 1)[-1].split("download.openstreetmap.fr/", 1)[-1]
+    key = rel.replace("/", "_")
+    peaks_json = Path(cache_dir) / "osm-peaks" / (key + ("-hills" if include_hills else "") + ".json")
+    huts_json = Path(cache_dir) / "osm-huts" / (key + ".json")
+    if peaks_json.exists() and huts_json.exists():
+        return peaks_json, huts_json
+    path = Path(cache_dir) / "geofabrik" / rel
+    if not path.exists():
+        download(url, path, timeout=1800)
+    if not peaks_json.exists():
+        found = read_osm_peaks(path, include_hills=include_hills)
+        peaks_json.parent.mkdir(parents=True, exist_ok=True)
+        peaks_json.write_text(json.dumps([p.to_dict() for p in found], ensure_ascii=False))
+    if not huts_json.exists():
+        huts = read_osm_huts(path)
+        huts_json.parent.mkdir(parents=True, exist_ok=True)
+        huts_json.write_text(json.dumps([h.to_dict() for h in huts], ensure_ascii=False))
+    if not keep_pbf:
+        path.unlink()
+    return peaks_json, huts_json
+
+
+def _extract_urls(cc: str, cache_dir: Path, mirror: str) -> list[str]:
     urls = osmfr_pbf_urls(cc) if mirror == "osmfr" else geofabrik_pbf_urls(cc, cache_dir)
     if not urls:
         raise LookupError(f"no {mirror} extract for {cc}")
+    return urls
+
+
+def osm_peaks_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
+                          keep_pbf: bool = True, mirror: str = "geofabrik") -> list[Peak]:
+    """Peaks of one country from Geofabrik (or openstreetmap.fr); see ``_cached_extract``."""
+    import json
+
     peaks: list[Peak] = []
-    for url in urls:
-        rel = url.split("download.geofabrik.de/", 1)[-1].split("download.openstreetmap.fr/", 1)[-1]
-        cached = Path(cache_dir) / "osm-peaks" / (rel.replace("/", "_") + ("-hills" if include_hills else "") + ".json")
-        if cached.exists():
-            peaks += [Peak.from_dict(d) for d in json.loads(cached.read_text())]
-            continue
-        path = Path(cache_dir) / "geofabrik" / rel
-        if not path.exists():
-            download(url, path, timeout=1800)
-        found = read_osm_peaks(path, include_hills=include_hills)
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        cached.write_text(json.dumps([p.to_dict() for p in found], ensure_ascii=False))
-        if not keep_pbf:
-            path.unlink()
-        peaks += found
+    for url in _extract_urls(cc, cache_dir, mirror):
+        peaks_json, _ = _cached_extract(url, cache_dir, include_hills, keep_pbf)
+        peaks += [Peak.from_dict(d) for d in json.loads(peaks_json.read_text())]
     return peaks
+
+
+def osm_huts_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
+                         keep_pbf: bool = True, mirror: str = "geofabrik") -> list:
+    """Huts and mountain places to eat of one country (``huts.py``); read with the peaks from the same extract."""
+    import json
+
+    from .huts import Hut
+
+    huts: list[Hut] = []
+    for url in _extract_urls(cc, cache_dir, mirror):
+        _, huts_json = _cached_extract(url, cache_dir, include_hills, keep_pbf)
+        huts += [Hut.from_dict(d) for d in json.loads(huts_json.read_text())]
+    return huts

@@ -33,6 +33,7 @@ from .encode import DEFAULT_CODEC, codec_by_name, pack_tile
 from .peaks import geonames, osm, wikidata
 from .peaks import wikitext
 from .peaks.db import write_peak_db
+from .peaks.huts import Hut, add_hut_heights, unique_huts
 from .peaks.enrich import add_dem_heights, elevation_report
 from .peaks.merge import compute_isolation, merge_peaks
 from .peaks.model import Peak
@@ -45,7 +46,7 @@ ATTRIBUTION = [
     {"name": "Copernicus DEM", "text": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 "
      "provided under COPERNICUS by the European Union and ESA; all rights reserved", "url":
      "https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model"},
-    {"name": "OpenStreetMap", "text": "© OpenStreetMap contributors, ODbL 1.0",
+    {"name": "OpenStreetMap", "text": "© OpenStreetMap contributors, ODbL 1.0 (peaks, huts)",
      "url": "https://www.openstreetmap.org/copyright"},
     {"name": "Wikidata", "text": "Wikidata, CC0", "url": "https://www.wikidata.org"},
     {"name": "GeoNames", "text": "GeoNames, CC BY 4.0", "url": "https://www.geonames.org"},
@@ -268,6 +269,41 @@ def collect_peaks(country: Country, countries: dict[str, Country], area_tiles: l
     return result, [c.code for c in involved]
 
 
+def collect_huts(involved: list[str], area_tiles: list[TileId], cache_dir: Path, opts: PackOptions,
+                 grid_for: Callable) -> list[Hut]:
+    """Huts and mountain places to eat inside the pack area (peaks/huts.py), with DEM heights where OSM has none.
+    A nice-to-have: a country whose extract fails is skipped with a warning, never failing the pack."""
+    found: list[Hut] = []
+    if opts.osm_pbfs:
+        from .peaks.huts import read_osm_huts
+
+        for p in opts.osm_pbfs:
+            found += read_osm_huts(p)
+    elif opts.use_osm:
+        for code in involved:
+            try:
+                found += osm.osm_huts_for_country(code, cache_dir, include_hills=opts.include_hills,
+                                                  keep_pbf=opts.keep_pbf, mirror=opts.osm_mirror)
+            except Exception as e:
+                log.warning("no huts for %s: %s", code, e)
+    inside = prep(unary_union([box(*t.bounds) for t in area_tiles]))
+    huts = [h for h in unique_huts(found) if inside.contains(Point(h.lon, h.lat))]
+
+    grids: dict[TileId, object] = {}
+
+    def sample(lat: float, lon: float) -> float | None:
+        tile = TileId.containing(lat, lon)
+        if tile not in grids:
+            grids[tile] = grid_for(tile)
+        g = grids[tile]
+        return None if g is None else g.sample(lat, lon)
+
+    huts = add_hut_heights(huts, sample)
+    log.info("huts: %d (%s)", len(huts), ", ".join(f"{k} {sum(h.kind == k for h in huts)}"
+                                                   for k in ("hut", "bivouac", "restaurant")))
+    return huts
+
+
 def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict:
     t0 = time.time()
     code = code.upper()
@@ -313,16 +349,18 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
     base = sources[opts.resolutions[0]]
     land = [t for t in tiles if base.exists(t)]
     if opts.peaks_db:
-        from .peaks.db import read_peak_db
+        from .peaks.db import read_huts_db, read_peak_db
 
         area = prep(unary_union([box(*t.bounds) for t in land]))
         peaks = [p for p in read_peak_db(opts.peaks_db) if area.contains(Point(p.lon, p.lat))]
+        huts = [h for h in read_huts_db(opts.peaks_db) if area.contains(Point(h.lon, h.lat))]
         involved = [code]
-        log.info("reusing %d peaks from %s", len(peaks), opts.peaks_db)
+        log.info("reusing %d peaks and %d huts from %s", len(peaks), len(huts), opts.peaks_db)
     else:
         peaks, involved = collect_peaks(country, countries, land, cache_dir, opts)
         add_dem_heights(peaks, base.grid)
         compute_isolation(peaks)
+        huts = collect_huts(involved, land, cache_dir, opts, base.grid)
     texts: dict = {}
     if opts.use_wikipedia_text:
         try:
@@ -331,7 +369,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
             log.warning("wikipedia texts for %s skipped: %s", code, e)
     db_path = out / "build" / f"{code}.sqlite"
     write_peak_db(db_path, peaks, {"country": code, "built_at": manifest["built_at"],
-                                   "sources": ",".join(involved)}, texts)
+                                   "sources": ",".join(involved)}, texts, huts)
     raw = db_path.read_bytes()
     c = zlib.compressobj(9, zlib.DEFLATED, -15)
     packed = c.compress(raw) + c.flush()
@@ -348,6 +386,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
         "uncompressed_bytes": len(raw),
         "sha256": hashlib.sha256(packed).hexdigest(),
         "count": len(peaks),
+        "huts": len(huts),
         "schema_version": 1,
     }
     manifest["neighbours"] = [c for c in involved if c != code]
@@ -361,6 +400,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
         "tiles": {r: len(v) for r, v in manifest["tiles"].items()},
         "tile_mb": {r: round(sum(e["bytes"] for e in v) / 1e6, 1) for r, v in manifest["tiles"].items()},
         "peaks": len(peaks),
+        "huts": {k: sum(h.kind == k for h in huts) for k in ("hut", "bivouac", "restaurant")},
         "peaks_by_source": _count_sources(peaks),
         # OSM peaks inside the country itself; 0 means its extract was missing (see check_osm_coverage).
         "osm_peaks_in_country": osm_peaks_inside(country, peaks),
