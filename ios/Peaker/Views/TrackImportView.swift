@@ -256,24 +256,32 @@ struct ElevationProfile: View {
     }
 }
 
-/// The entry's track: name, profile; loaded from the Tracks folder.
+/// The entry's track: its elevation profile (and the file name, in the editor); loaded from the Tracks folder off
+/// the main thread.
 struct TrackRow: View {
     @Environment(AppModel.self) private var model
     let path: String
+    var showsName = true
     @State private var stats: TrackStats?
     @State private var failed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label((path as NSString).lastPathComponent, systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
-                .lineLimit(1)
+            if showsName {
+                Label((path as NSString).lastPathComponent, systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+                    .lineLimit(1)
+            }
             if let stats, !stats.profile.isEmpty {
                 ElevationProfile(profile: stats.profile).frame(height: 110)
             } else if failed {
-                Text("The track file is missing or can't be read.").font(.caption).foregroundStyle(.secondary)
+                Label("The track file is missing or can't be read.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 110)
             }
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: path) {
             let url = model.peakBook.trackURL(path)
             let loaded = await Task.detached(priority: .utility) { () -> TrackStats? in

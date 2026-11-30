@@ -1,8 +1,9 @@
 import PeakerKit
 import SwiftUI
 
-/// One peak book entry to read: the peak, its 3D picture, the day and the tags on top; a card with the track, the tour
-/// numbers, weather and companions; then photos, the route and the notes. Edit opens `EntryEditorView`.
+/// One peak book entry to read: the day, the peaks, their tags and the 3D picture on top; a card with the track, the
+/// tour numbers, weather and companions, difficulty and huts; then the photos and the notes. Edit opens
+/// `EntryEditorView`, which has the same layout.
 struct EntryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -10,17 +11,7 @@ struct EntryView: View {
     @State private var fileName: String
     @State private var edits = false
     @State private var wasDeleted = false
-    @State private var viewedPhoto: ViewedPhoto?
-
-    struct ViewedPhoto: Identifiable {
-        let index: Int
-        var id: Int { index }
-    }
-
-    /// Alpine green; lighter in dark mode so it reads on the dark background (as the peak book's stats card).
-    static let accent = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.45, green: 0.74, blue: 0.58, alpha: 1)
-        : UIColor(red: 0.18, green: 0.42, blue: 0.31, alpha: 1) })
+    @State private var viewedPhoto: PhotoIndex?
 
     init(fileName: String) {
         _fileName = State(initialValue: fileName)
@@ -64,7 +55,7 @@ struct EntryView: View {
                 }
                 VStack(spacing: 20) {
                     if !photos.isEmpty {
-                        PhotoStrip(urls: photos) { viewedPhoto = ViewedPhoto(index: $0) }
+                        PhotoStrip(urls: photos) { viewedPhoto = PhotoIndex(index: $0) }
                     }
                     if !notes.isEmpty {
                         MarkdownPreview(text: notes)
@@ -72,7 +63,8 @@ struct EntryView: View {
                             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
                             .padding(.horizontal, 16)
                     }
-                    if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty {
+                    if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
+                        && entry.tags.isEmpty {
                         Button("Add the tour, photos and notes", systemImage: "square.and.pencil") { edits = true }
                             .padding(.top, 8)
                     }
@@ -89,7 +81,7 @@ struct EntryView: View {
         }
     }
 
-    // MARK: Band
+    // MARK: Header
 
     private func header(_ stored: StoredEntry) -> some View {
         let entry = stored.entry
@@ -100,7 +92,7 @@ struct EntryView: View {
                     .font(.footnote.weight(.semibold))
                     .textCase(.uppercase)
                     .kerning(0.6)
-                    .foregroundStyle(Self.accent)
+                    .foregroundStyle(Color.alpine)
                 Text(title(stored))
                     .font(.system(size: 32, weight: .heavy))
                     .kerning(-0.8)
@@ -116,10 +108,10 @@ struct EntryView: View {
                         ForEach(entry.tags, id: \.self) { tag in
                             Text(EntryTags.display(tag))
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Self.accent)
+                                .foregroundStyle(Color.alpine)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(Self.accent.opacity(0.12), in: Capsule())
+                                .background(Color.alpine.opacity(0.12), in: Capsule())
                         }
                     }
                     .padding(.top, 4)
@@ -147,27 +139,23 @@ struct EntryView: View {
     private func title(_ stored: StoredEntry) -> String {
         let names = stored.entry.peaks.map(\.displayName)
         if !names.isEmpty { return names.joined(separator: " · ") }
-        return stored.entry.title ?? String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))
+        return stored.entry.title ?? stored.stem
     }
 
     /// "Climbed · 14 Aug 2026".
     private func eyebrow(_ entry: PeakEntry) -> String {
-        let status = switch entry.status {
-        case .summited: "Climbed"
-        case .attempted: "Attempted"
-        case .planned: "Wishlist"
-        }
-        guard let date = entry.date?.noon else { return status }
-        return "\(status) · \(date.formatted(.dateTime.day().month(.abbreviated).year()))"
+        guard let date = entry.date?.noon else { return entry.status.title }
+        return "\(entry.status.title) · \(date.formatted(.dateTime.day().month(.abbreviated).year()))"
     }
 
     // MARK: Toolbar
 
     @ToolbarContentBuilder
     private func toolbar(_ stored: StoredEntry) -> some ToolbarContent {
-        if let item = mapPeak(stored) {
+        let onMap = stored.mapPeaks(stored.entry.peaks)
+        if !onMap.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Show on Map", systemImage: "map") { model.circleOnMap(item.peak, resolvedID: item.resolvedID) }
+                ShowOnMapButton(peaks: onMap) { model.circleOnMap($0.peak, resolvedID: $0.resolvedID) }
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -176,18 +164,12 @@ struct EntryView: View {
                 .accessibilityIdentifier("entry.edit")
         }
     }
-
-    private func mapPeak(_ stored: StoredEntry) -> (peak: PeakEntry.Peak, resolvedID: String?)? {
-        for (i, peak) in stored.entry.peaks.enumerated() where peak.coordinate != nil {
-            return (peak, i < stored.resolvedIDs.count ? stored.resolvedIDs[i] : peak.id)
-        }
-        return nil
-    }
 }
 
 // MARK: - Summary card
 
-/// The tour numbers side by side; weather and companions in a smaller line below.
+/// The track's profile on top, the tour numbers side by side, weather and companions in a smaller line, then the
+/// difficulty and huts as rows.
 private struct SummaryCard: View {
     @Environment(AppModel.self) private var model
     let entry: PeakEntry
@@ -207,7 +189,7 @@ private struct SummaryCard: View {
         VStack(spacing: 0) {
             // As in the editor: the track on top, the numbers, weather and companions, then difficulty and huts.
             if let path = entry.tour.track {
-                TrackProfile(path: path)
+                TrackRow(path: path, showsName: false)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
                 if !stats.isEmpty || hasLine { Divider().padding(.horizontal, 12) }
@@ -219,7 +201,7 @@ private struct SummaryCard: View {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Image(systemName: stat.icon)
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(EntryView.accent)
+                                .foregroundStyle(Color.alpine)
                             Text(stat.value)
                                 .font(.headline.monospacedDigit())
                             Text(stat.unit)
@@ -345,20 +327,20 @@ private struct RouteRows: View {
     let tour: PeakEntry.Tour
 
     var body: some View {
-            VStack(spacing: 0) {
-                if !tour.difficulty.isEmpty {
-                    row(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
-                        title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
-                        subtitle: "Difficulty")
-                    if !tour.huts.isEmpty { Divider().padding(.leading, 44) }
-                }
-                ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
-                    if index > 0 { Divider().padding(.leading, 44) }
-                    row(systemImage: "house", tint: EntryView.accent, title: hut.displayName,
-                        subtitle: hut.elevation.map { "Hut · \(model.settings.elevation($0))" } ?? "Hut")
-                }
+        VStack(spacing: 0) {
+            if !tour.difficulty.isEmpty {
+                row(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
+                    title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
+                    subtitle: "Difficulty")
+                if !tour.huts.isEmpty { Divider().padding(.leading, 44) }
             }
-            .padding(.horizontal, 16)
+            ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
+                if index > 0 { Divider().padding(.leading, 44) }
+                row(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
+                    subtitle: hut.elevation.map { "Hut · \(model.settings.elevation($0))" } ?? "Hut")
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     private func row(systemImage: String, tint: Color, title: String, subtitle: String) -> some View {
@@ -376,37 +358,5 @@ private struct RouteRows: View {
         }
         .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The elevation profile of the entry's track file (loaded off the main thread).
-private struct TrackProfile: View {
-    @Environment(AppModel.self) private var model
-    let path: String
-    @State private var stats: TrackStats?
-    @State private var failed = false
-
-    var body: some View {
-        Group {
-            if let stats, !stats.profile.isEmpty {
-                ElevationProfile(profile: stats.profile).frame(height: 110)
-            } else if failed {
-                Label("The track file is missing or can't be read.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 110)
-            }
-        }
-        .task(id: path) {
-            let url = model.peakBook.trackURL(path)
-            let loaded = await Task.detached(priority: .utility) { () -> TrackStats? in
-                guard let data = try? Data(contentsOf: url), let track = try? TrackParser.parse(data) else { return nil }
-                return TrackStats(track)
-            }.value
-            stats = loaded
-            failed = loaded == nil
-        }
     }
 }

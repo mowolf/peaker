@@ -380,10 +380,7 @@ private struct StatsCard: View {
     @Environment(AppModel.self) private var model
     let stats: PeakBookStats
 
-    /// Alpine green; lighter in dark mode so it reads on the dark card.
-    private static let accent = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.45, green: 0.74, blue: 0.58, alpha: 1)
-        : UIColor(red: 0.18, green: 0.42, blue: 0.31, alpha: 1) })
+    private static let accent = Color.alpine
 
     var body: some View {
         let year = Calendar.current.component(.year, from: Date())
@@ -503,7 +500,7 @@ private struct TagFilterRow: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
                 .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(selected ? EntryView.accent : Color(.secondarySystemGroupedBackground), in: Capsule())
+                .background(selected ? Color.alpine : Color(.secondarySystemGroupedBackground), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -141,7 +141,7 @@ struct AddBubble: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(EntryView.accent)
+        .foregroundStyle(Color.alpine)
     }
 }
 

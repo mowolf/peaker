@@ -18,6 +18,11 @@ final class EntryEditorUITests: XCTestCase {
         XCTAssertTrue(newEntry.waitForExistence(timeout: 30), "peak book didn't open")
         newEntry.tap()
 
+        // Under the title, so first (the helper only scrolls down).
+        open(app, "entry.addTag", expecting: "Add tag")
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "tags")
+
         open(app, "tour.weather", expecting: "Weather")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "weather")

@@ -30,16 +30,11 @@ struct EntryEditorView: View {
     @State private var pickedPhotos: [PhotosPickerItem] = []
     @State private var showsCamera = false
     @State private var addsPhotos = false
-    @State private var viewedPhoto: ViewedPhoto?
+    @State private var viewedPhoto: PhotoIndex?
     /// Presented from `EntryView`: called with the entry as saved (maybe renamed) when the editor closes, and when
     /// it was deleted. A Done button closes the sheet.
     private let onClose: ((StoredEntry) -> Void)?
     private let onDelete: (() -> Void)?
-
-    struct ViewedPhoto: Identifiable {
-        let index: Int
-        var id: Int { index }
-    }
 
     init(stored: StoredEntry, onClose: ((StoredEntry) -> Void)? = nil, onDelete: (() -> Void)? = nil) {
         self.onClose = onClose
@@ -70,8 +65,7 @@ struct EntryEditorView: View {
         }
         .background(Color(.systemGroupedBackground))
         .scrollDismissesKeyboard(.interactively)
-        .modifier(TourSheets(entry: $entry, ui: $tourUI,
-                             stem: String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))))
+        .modifier(TourSheets(entry: $entry, ui: $tourUI, stem: stored.stem))
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -85,7 +79,7 @@ struct EntryEditorView: View {
                            allowsFuture: entry.status == .planned) { entry.date = $0 }
         }
         .fullScreenCover(isPresented: $editsNotes) {
-            // The form isn't on screen meanwhile (its save task is paused): the editor saves as you type.
+            // The page isn't on screen meanwhile (its save task is paused): the notes editor saves as you type.
             NotesEditorView(text: $entry.body, title: navigationTitle) { _ = save(rename: false) }
         }
         .sheet(isPresented: $showsCompanionPicker) {
@@ -94,7 +88,7 @@ struct EntryEditorView: View {
         .sheet(isPresented: $showsTagPicker) {
             TagPickerView(tags: $entry.tags)
         }
-        // Presented from the form, not from the section's rows (see `TourUI`).
+        // Presented from the root, not from inside a row (see `TourUI`).
         .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
                       matching: .images, preferredItemEncoding: .current)
         .onChange(of: pickedPhotos) { _, items in
@@ -153,12 +147,12 @@ struct EntryEditorView: View {
                 HStack(spacing: 6) {
                     ForEach(PeakEntry.Status.allCases, id: \.self) { status in
                         let selected = entry.status == status
-                        Button(statusTitle(status)) { statusBinding.wrappedValue = status }
+                        Button(status.title) { statusBinding.wrappedValue = status }
                             .font(.footnote.weight(selected ? .bold : .semibold))
                             .padding(.horizontal, 12)
                             .frame(minHeight: 32)
                             .foregroundStyle(selected ? Color.white : Color.primary)
-                            .background(selected ? EntryView.accent : Color(.tertiarySystemFill), in: Capsule())
+                            .background(selected ? Color.alpine : Color(.tertiarySystemFill), in: Capsule())
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
@@ -172,7 +166,7 @@ struct EntryEditorView: View {
                           systemImage: "calendar")
                         .font(.subheadline.weight(.semibold))
                 }
-                .foregroundStyle(EntryView.accent)
+                .foregroundStyle(Color.alpine)
                 .accessibilityIdentifier("entry.date")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,14 +182,6 @@ struct EntryEditorView: View {
         .padding(.horizontal, 20)
         .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
             if let subject { model.portraits.request(subject) }
-        }
-    }
-
-    private func statusTitle(_ status: PeakEntry.Status) -> String {
-        switch status {
-        case .summited: "Climbed"
-        case .attempted: "Attempted"
-        case .planned: "Wishlist"
         }
     }
 
@@ -229,7 +215,7 @@ struct EntryEditorView: View {
     private var tagsRow: some View {
         FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
-                TagBubble(text: EntryTags.display(tag), tint: EntryView.accent) { entry.tags.removeAll { $0 == tag } }
+                TagBubble(text: EntryTags.display(tag), tint: Color.alpine) { entry.tags.removeAll { $0 == tag } }
             }
             AddBubble(title: entry.tags.isEmpty ? "Tag" : "") { showsTagPicker = true }
                 .accessibilityLabel("Add tag")
@@ -335,7 +321,7 @@ struct EntryEditorView: View {
             } label: {
                 Text(entry.tour.movingTime.map { "\(TourValues.formatMinutes($0)) moving" } ?? "+ moving time")
                     .font(.caption)
-                    .foregroundStyle(entry.tour.movingTime == nil ? EntryView.accent : .secondary)
+                    .foregroundStyle(entry.tour.movingTime == nil ? Color.alpine : .secondary)
             }
             .buttonStyle(.plain)
         }
@@ -355,7 +341,7 @@ struct EntryEditorView: View {
                 }
                 ForEach(Array(photoURLs.enumerated()), id: \.offset) { index, url in
                     Button {
-                        viewedPhoto = ViewedPhoto(index: index)
+                        viewedPhoto = PhotoIndex(index: index)
                     } label: {
                         PhotoThumbnail(url: url, maxPixels: 600)
                             .frame(width: 180, height: 140)
@@ -385,7 +371,7 @@ struct EntryEditorView: View {
                 }
                 Text(title).font(.footnote.weight(.semibold))
             }
-            .foregroundStyle(EntryView.accent)
+            .foregroundStyle(Color.alpine)
             .frame(width: 110, height: 140)
             .editorCard(cornerRadius: 16)
             .overlay {
@@ -427,7 +413,7 @@ struct EntryEditorView: View {
                 .contentShape(Rectangle())
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(EntryView.accent)
+            .foregroundStyle(Color.alpine)
         }
     }
 
@@ -487,7 +473,7 @@ struct EntryEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "square.and.pencil")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(EntryView.accent)
+                        .foregroundStyle(Color.alpine)
                 }
                 .padding(18)
                 .frame(minHeight: 60)
@@ -518,20 +504,10 @@ struct EntryEditorView: View {
             }
         }
         // Jump to the peak on the map, with the camera circling it (closes the peak book).
-        let onMap = mapPeaks
+        let onMap = stored.mapPeaks(entry.peaks)
         if !onMap.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
-                if onMap.count == 1 {
-                    Button("Show on Map", systemImage: "map") { showOnMap(onMap[0]) }
-                } else {
-                    Menu {
-                        ForEach(Array(onMap.enumerated()), id: \.offset) { _, item in
-                            Button(item.peak.displayName, systemImage: "mountain.2") { showOnMap(item) }
-                        }
-                    } label: {
-                        Label("Show on Map", systemImage: "map")
-                    }
-                }
+                ShowOnMapButton(peaks: onMap, show: showOnMap)
             }
         }
         ToolbarItemGroup(placement: .keyboard) {
@@ -544,16 +520,7 @@ struct EntryEditorView: View {
 
     // MARK: Map
 
-    /// The entry's peaks that have a position, with the installed peak they were matched to.
-    private var mapPeaks: [(peak: PeakEntry.Peak, resolvedID: String?)] {
-        // Matched IDs belong to the peaks as opened; for peaks added since, their own ID.
-        let resolved = entry.peaks == stored.entry.peaks ? stored.resolvedIDs : entry.peaks.map(\.id)
-        return zip(entry.peaks, resolved + Array(repeating: nil, count: max(0, entry.peaks.count - resolved.count)))
-            .filter { $0.0.coordinate != nil }
-            .map { (peak: $0.0, resolvedID: $0.1) }
-    }
-
-    private func showOnMap(_ item: (peak: PeakEntry.Peak, resolvedID: String?)) {
+    private func showOnMap(_ item: MapPeak) {
         save(rename: false)
         model.circleOnMap(item.peak, resolvedID: item.resolvedID)
     }
@@ -573,10 +540,6 @@ struct EntryEditorView: View {
     private var photoPaths: [String] { EntryPhotos.paths(in: entry.body) }
     private var photoURLs: [URL] { photoPaths.map(model.peakBook.photoURL) }
 
-    private var fileStem: String {
-        String(stored.fileName.dropLast(stored.fileName.hasSuffix(".md") ? 3 : 0))
-    }
-
     private func addPhotos(_ items: [PhotosPickerItem]) {
         addsPhotos = true
         Task {
@@ -593,7 +556,7 @@ struct EntryEditorView: View {
     /// Store the photos (off the main thread) and link them at the end of the notes.
     private func storePhotos(_ photos: [Data], failed: Int = 0) {
         addsPhotos = true
-        let book = model.peakBook, stem = fileStem
+        let book = model.peakBook, stem = stored.stem
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> (paths: [String], error: String?) in
                 var paths: [String] = []

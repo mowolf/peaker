@@ -293,9 +293,19 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
       `EntryPhotos`)* Store them next to the entries in `images/` (HEIC, max size setting) and insert a relative Markdown link.
 - [ ] **I-3** Privacy: remove EXIF location by default, with a setting to keep it. *(location always removed; the
       setting is open)*
-- [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak.
+- [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak. *(thumbnails are kept in memory while the
+      app runs; no disk cache or gallery yet)*
 - [ ] **I-5** Delete photos with their entry; find unused photos. *(deleted with the entry and when removed in the
       editor, unless another entry links them; finding unused photos is open)*
+
+## Peak book entries: reading and tags (done, 29–30 Nov 2026)
+
+- [x] Entries open as a page to read (`EntryView`): status and date, the peaks, tags and the 3D picture; one card
+      with the track profile, the numbers, weather and companions, difficulty and huts; photos; notes.
+- [x] The editor (`EntryEditorView`) has the same layout with every value editable in place (bubbles, number
+      tiles, pickers as sheets); Edit opens it from the entry page, new entries open in it directly.
+- [x] Tags (`tags: [skitour, sunset]` in the front matter, `EntryTags`): shown under the title, picked from the
+      tags used before or typed; the peak book filters by tag (chips at the top, and the filter menu).
 
 ---
 
