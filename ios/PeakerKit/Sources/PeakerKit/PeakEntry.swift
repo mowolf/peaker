@@ -96,7 +96,7 @@ public struct PeakEntry: Sendable, Equatable {
     public var status: Status
     public var peaks: [Peak]
     public var companions: [String]
-    /// Labels of the user's own ("skitour", "sunset"): written without "#", shown with it; also the peak book's
+    /// Labels of the user's own ("skitour", "sunset"), without "#"; also the peak book's
     /// groups to filter by (see `EntryTags`).
     public var tags: [String]
     /// Weather, ascent, distance, times, huts, difficulty, track (see `Tour`).

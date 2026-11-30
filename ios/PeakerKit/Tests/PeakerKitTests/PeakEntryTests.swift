@@ -241,7 +241,7 @@ struct EntryTagsTests {
         #expect(EntryTags.clean("  ##ski  tour ") == "ski tour")
         #expect(EntryTags.clean("#") == nil)
         #expect(EntryTags.contains(["Skitour"], "skitour"))
-        #expect(EntryTags.display("skitour") == "#skitour")
+        #expect(EntryTags.display("skitour") == "skitour")
         #expect(EntryTags.known(in: [["skitour"], ["sunset", "Skitour"]]) == ["skitour", "sunset"])
         #expect(EntryTags.suggestions(["skitour", "sunset"], matching: "#sun", excluding: []) == ["sunset"])
     }

@@ -1,7 +1,7 @@
 import PeakerKit
 import SwiftUI
 
-/// One peak book entry to read: the peak, its 3D picture and the day on top; a card with the tour
+/// One peak book entry to read: the peak, its 3D picture, the day and the tags on top; a card with the track, the tour
 /// numbers, weather and companions; then photos, the route and the notes. Edit opens `EntryEditorView`.
 struct EntryView: View {
     @Environment(AppModel.self) private var model
@@ -66,8 +66,6 @@ struct EntryView: View {
                     if !photos.isEmpty {
                         PhotoStrip(urls: photos) { viewedPhoto = ViewedPhoto(index: $0) }
                     }
-                    RouteCard(tour: entry.tour)
-                        .padding(.horizontal, 16)
                     if !notes.isEmpty {
                         MarkdownPreview(text: notes)
                             .padding(18)
@@ -198,13 +196,22 @@ private struct SummaryCard: View {
         let t = entry.tour
         return t.ascent != nil || t.descent != nil || t.distance != nil || t.time != nil || t.movingTime != nil
             || !t.weather.isEmpty || t.temperature != nil || !entry.companions.isEmpty
+            || t.track != nil || !t.difficulty.isEmpty || !t.huts.isEmpty
     }
 
     var body: some View {
         let settings = model.settings
         let stats = numbers(settings)
         let weather = TourSummary.weather(entry.tour, settings: settings)
+        let hasLine = weather != nil || !entry.companions.isEmpty || movingTime != nil
         VStack(spacing: 0) {
+            // As in the editor: the track on top, the numbers, weather and companions, then difficulty and huts.
+            if let path = entry.tour.track {
+                TrackProfile(path: path)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                if !stats.isEmpty || hasLine { Divider().padding(.horizontal, 12) }
+            }
             if !stats.isEmpty {
                 HStack(spacing: 0) {
                     ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
@@ -229,7 +236,7 @@ private struct SummaryCard: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 14)
             }
-            if weather != nil || !entry.companions.isEmpty || movingTime != nil {
+            if hasLine {
                 if !stats.isEmpty { Divider().padding(.horizontal, 12) }
                 HStack(spacing: 14) {
                     if let weather {
@@ -252,6 +259,10 @@ private struct SummaryCard: View {
                 .font(.footnote)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
+            }
+            if !entry.tour.difficulty.isEmpty || !entry.tour.huts.isEmpty {
+                if !stats.isEmpty || hasLine || entry.tour.track != nil { Divider().padding(.horizontal, 12) }
+                RouteRows(tour: entry.tour)
             }
         }
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
@@ -328,20 +339,13 @@ private struct PhotoStrip: View {
 
 // MARK: - Route
 
-/// The track's elevation profile, the difficulty and the huts; nothing when none is recorded.
-private struct RouteCard: View {
+/// Difficulty and huts as rows, at the end of the stats card.
+private struct RouteRows: View {
     @Environment(AppModel.self) private var model
     let tour: PeakEntry.Tour
 
     var body: some View {
-        let rows = rowCount
-        if tour.track != nil || rows > 0 {
             VStack(spacing: 0) {
-                if let path = tour.track {
-                    TrackProfile(path: path)
-                        .padding(.vertical, 14)
-                    if rows > 0 { Divider() }
-                }
                 if !tour.difficulty.isEmpty {
                     row(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
                         title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
@@ -355,11 +359,7 @@ private struct RouteCard: View {
                 }
             }
             .padding(.horizontal, 16)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-        }
     }
-
-    private var rowCount: Int { (tour.difficulty.isEmpty ? 0 : 1) + tour.huts.count }
 
     private func row(systemImage: String, tint: Color, title: String, subtitle: String) -> some View {
         HStack(spacing: 14) {

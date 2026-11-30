@@ -59,6 +59,8 @@ struct TagBubble: View {
     var systemImage: String? = nil
     /// Companions: a circle with the initials in this colour, the bubble tinted with it.
     var person: Color? = nil
+    /// Tags: text and bubble in this colour (as on the entry page).
+    var tint: Color? = nil
     let onRemove: () -> Void
 
     var body: some View {
@@ -76,6 +78,7 @@ struct TagBubble: View {
             }
             Text(text)
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tint ?? .primary)
                 .lineLimit(1)
             Button(action: onRemove) {
                 Image(systemName: "xmark")
@@ -94,7 +97,7 @@ struct TagBubble: View {
         .padding(.leading, person == nil ? 12 : 4)
         .padding(.trailing, 6)
         .frame(minHeight: 32)
-        .background(person.map { $0.opacity(0.14) } ?? Color(.tertiarySystemFill), in: Capsule())
+        .background((person ?? tint).map { $0.opacity(0.14) } ?? Color(.tertiarySystemFill), in: Capsule())
     }
 
     /// "LB" for "Laura Brunner", "M" for "Mama".

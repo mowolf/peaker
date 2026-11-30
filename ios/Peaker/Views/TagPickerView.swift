@@ -33,7 +33,7 @@ struct TagPickerView: View {
                 } else if known.isEmpty && typed == nil {
                     Section {
                     } footer: {
-                        Text("Tags are your own labels, like #skitour or #sunset. The peak book can show just the entries with one.")
+                        Text("Tags are your own labels, like skitour or sunset. The peak book can show just the entries with one.")
                     }
                 }
                 let others = tags.filter { !EntryTags.contains(known, $0) }

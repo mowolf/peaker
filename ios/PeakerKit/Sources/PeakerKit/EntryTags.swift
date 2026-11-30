@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tags of peak book entries: the user's own labels ("skitour", "sonnenuntergangstour"), also used as groups to
-/// filter the peak book by. Stored in the front matter without "#" (`tags: [skitour, sunset]`), shown with it.
+/// filter the peak book by. Stored and shown without "#" (`tags: [skitour, sunset]`); a typed "#" is dropped.
 /// Tags that differ only in case or accents are the same tag.
 public enum EntryTags {
     /// A typed tag as stored: without leading "#", trimmed, runs of white space as one space; nil when empty.
@@ -21,8 +21,8 @@ public enum EntryTags {
         return out
     }
 
-    /// "#skitour".
-    public static func display(_ tag: String) -> String { "#" + tag }
+    /// The tag as shown: as stored ("skitour"), in a capsule of its own.
+    public static func display(_ tag: String) -> String { tag }
 
     /// Whether `list` has `tag` (ignoring case and accents).
     public static func contains(_ list: [String], _ tag: String) -> Bool {

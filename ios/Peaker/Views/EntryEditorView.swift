@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// Edit one peak book entry, laid out like the entry page (`EntryView`) with every value editable in place:
-/// status and date, the peaks, one card with the track, the tour numbers, weather, companions, tags, difficulty
-/// and huts, then photos and the notes. Saves as you type.
+/// status and date, the peaks and their tags, one card with the track, the tour numbers, weather, companions,
+/// difficulty and huts, then photos and the notes. Saves as you type.
 ///
 /// While open, saves keep the file name (the list and navigation refer to the entry by it); the file is renamed
 /// to match the entry, if the app named it, when the editor closes.
@@ -54,6 +54,7 @@ struct EntryEditorView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 peaksRow
+                tagsRow
                 summaryCard
                 photosRow
                 notesCard
@@ -224,6 +225,20 @@ struct EntryEditorView: View {
         .padding(.horizontal, 20)
     }
 
+    /// The tags under the title, as on the entry page.
+    private var tagsRow: some View {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
+                TagBubble(text: EntryTags.display(tag), tint: EntryView.accent) { entry.tags.removeAll { $0 == tag } }
+            }
+            AddBubble(title: entry.tags.isEmpty ? "Tag" : "") { showsTagPicker = true }
+                .accessibilityLabel("Add tag")
+                .accessibilityIdentifier("entry.addTag")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, -8)
+    }
+
     /// The tour in one card (not for wishlist entries): the track, the numbers in tiles; then weather and
     /// companions as bubbles, the difficulty and the huts.
     private var summaryCard: some View {
@@ -283,16 +298,6 @@ struct EntryEditorView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Divider()
-            labelledBubbles("Tags") {
-                ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
-                    TagBubble(text: EntryTags.display(tag)) { entry.tags.removeAll { $0 == tag } }
-                }
-                AddBubble(title: entry.tags.isEmpty ? "Tag" : "") { showsTagPicker = true }
-                    .accessibilityLabel("Add tag")
-                    .accessibilityIdentifier("entry.addTag")
-            }
-            .padding(.horizontal, 14)
             if entry.status != .planned {
                 Divider()
                 difficultyAndHuts
