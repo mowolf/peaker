@@ -72,6 +72,8 @@ targets:
         NSCameraUsageDescription: Peaker shows the names of the mountains on top of the camera image, and takes photos for your peak book.
         NSLocationWhenInUseUsageDescription: Peaker uses your location to work out which mountains you can see.
         NSHealthShareUsageDescription: Peaker reads your workouts and their routes from Apple Health to add your past tours to your peak book. Nothing leaves your iPhone.
+        # Required by App Store validation with the HealthKit entitlement, although Peaker writes nothing to Health.
+        NSHealthUpdateUsageDescription: Peaker doesn't write to Apple Health; it only reads your workouts and their routes for your peak book.
         NSMotionUsageDescription: Peaker uses the compass and motion sensors to know where you are pointing the iPhone.
         PeakerDataURL: $(PEAKER_DATA_URL)
         # GPX/KML tracks for the peak book (file importer); declared here as iOS doesn't know them.
