@@ -10,7 +10,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from .merge import importance
+from .merge import assign_unique_ids, importance
 from .model import Peak
 from .names import choose_display_name
 
@@ -68,7 +68,10 @@ CREATE VIRTUAL TABLE huts_fts USING fts5(name, names, content='', tokenize='unic
 
 def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
                   texts: dict[str, list[tuple[str, str, str]]] | None = None, huts: list | None = None) -> None:
+    """Write the DB. Every peak gets an ID of its own (`assign_unique_ids`): none is dropped as a duplicate."""
     path = Path(path)
+    assign_unique_ids(peaks)
+    primary = {p.id for p in peaks}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.unlink(missing_ok=True)
@@ -95,7 +98,8 @@ def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
                          ",".join(p.qa) or None))
             rtree.append((i, p.lat, p.lat, p.lon, p.lon))
             fts.append((i, name, " ".join(names.values()), " ".join(p.alt_names)))
-            aliases += [(a, p.id) for a in p.all_ids if a != p.id]
+            # An ID that is another peak's own ID is no alias (the lookup would find either peak).
+            aliases += [(a, p.id) for a in p.all_ids if a != p.id and a not in primary]
         con.executemany(f"INSERT INTO peaks VALUES ({','.join('?' * 19)})", rows)
         con.executemany("INSERT INTO peaks_rtree VALUES (?, ?, ?, ?, ?)", rtree)
         con.executemany("INSERT INTO peaks_fts(rowid, name, names, alt_names) VALUES (?, ?, ?, ?)", fts)

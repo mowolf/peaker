@@ -2,15 +2,23 @@ import Foundation
 import PeakerKit
 import SQLite3
 
-/// Read-only access to the peak databases of installed packs (docs/pack-format.md).
+/// Read-only access to the peak databases of installed packs (docs/pack-format.md), and, where a function takes
+/// `includeWorld`, the worldwide peaks shipped with the app (`world`).
 enum PeakDatabase {
+    /// Every named peak of the world (name, position, height), shipped with the app so search and matching tracks
+    /// to summits work without downloaded countries. Nil in builds without the file (ios/scripts/fetch-world-peaks.sh).
+    /// Not for the view and the map: their peaks come with the terrain of the installed packs.
+    static let world: WorldPeaks? = Bundle.main.url(forResource: "WorldPeaks", withExtension: "bin")
+        .flatMap { WorldPeaks(url: $0) }
+
     private static let columns = "p.id, p.name, p.names, p.lat, p.lon, p.ele, p.importance, p.kind, p.wikipedia, p.prominence"
 
     /// Peaks inside any of the boxes from all databases, de-duplicated by stable ID and by name and place
     /// (`PeakInfo.deduplicated`). One connection per
     /// database for all boxes (`GeoBox.covering` splits areas that cross ±180° into two boxes).
     /// - Parameter limit: only the most important peaks, at most this many per database and box (zoomed-out map).
-    static func peaks(in databases: [URL], boxes: [GeoBox], limit: Int? = nil) -> [PeakInfo] {
+    /// - Parameter includeWorld: also the worldwide peaks (after the packs', so a pack's copy of a summit wins).
+    static func peaks(in databases: [URL], boxes: [GeoBox], limit: Int? = nil, includeWorld: Bool = false) -> [PeakInfo] {
         guard !boxes.isEmpty else { return [] }
         let sql = """
             SELECT \(columns) FROM peaks_rtree r JOIN peaks p ON p.rowid = r.rowid
@@ -31,6 +39,9 @@ enum PeakDatabase {
                     }
                 }
             }
+        }
+        if includeWorld, let world {
+            out += world.peaks(in: boxes).filter { seen.insert($0.id).inserted }
         }
         // The same summit under different IDs (overlapping packs, sources listing it twice): once.
         return PeakInfo.deduplicated(out)
@@ -61,17 +72,18 @@ enum PeakDatabase {
     }
 
     /// Peaks within `radius` metres of a point (boxes are cheap to query; the distance filter is exact).
-    static func peaks(near center: GeoCoordinate, radius: Double, in databases: [URL]) -> [PeakInfo] {
+    static func peaks(near center: GeoCoordinate, radius: Double, in databases: [URL], includeWorld: Bool = false) -> [PeakInfo] {
         let dLat = radius / 111_320
         let dLon = radius / (111_320 * max(0.01, cos(center.latitude * .pi / 180)))
         let box = GeoBox(south: center.latitude - dLat, north: center.latitude + dLat,
                          west: center.longitude - dLon, east: center.longitude + dLon)
-        return peaks(in: databases, boxes: [box]).filter { Geo.distance(center, $0.coordinate) <= radius }
+        return peaks(in: databases, boxes: [box], includeWorld: includeWorld)
+            .filter { Geo.distance(center, $0.coordinate) <= radius }
     }
 
     /// Peaks by stable ID, also found by an older ID (`peak_aliases`, e.g. the OSM ID of a peak that has a
     /// Wikidata item now). Keyed by the ID asked for. One connection per database for all IDs.
-    static func peaks(ids: Set<String>, in databases: [URL]) -> [String: PeakInfo] {
+    static func peaks(ids: Set<String>, in databases: [URL], includeWorld: Bool = false) -> [String: PeakInfo] {
         let sql = """
             SELECT \(columns) FROM peaks p
             WHERE p.id = ?1 OR p.id = (SELECT peak_id FROM peak_aliases WHERE alias = ?1) LIMIT 1
@@ -88,12 +100,17 @@ enum PeakDatabase {
                 }
             }
         }
+        if includeWorld, let world {
+            for id in ids where found[id] == nil {
+                if let p = world.peak(id: id) { found[id] = p }
+            }
+        }
         return found
     }
 
     /// Peaks whose name (any language, alternate names) matches `query` word by word as prefixes, accents
     /// ignored; most important first, de-duplicated across databases.
-    static func search(_ query: String, in databases: [URL], limit: Int = 40) -> [PeakInfo] {
+    static func search(_ query: String, in databases: [URL], limit: Int = 40, includeWorld: Bool = false) -> [PeakInfo] {
         guard let match = PeakSearch.ftsQuery(query) else { return [] }
         let sql = """
             SELECT \(columns) FROM peaks_fts f JOIN peaks p ON p.rowid = f.rowid
@@ -109,6 +126,10 @@ enum PeakDatabase {
                     if let p = peak(stmt), seen.insert(p.id).inserted { out.append(p) }
                 }
             }
+        }
+        if includeWorld, let world {
+            out += world.search(query, limit: limit).filter { seen.insert($0.id).inserted }
+            out = PeakInfo.deduplicated(out)  // a summit in a pack and in the world file under different IDs
         }
         return Array(out.sorted { $0.importance > $1.importance }.prefix(limit))
     }

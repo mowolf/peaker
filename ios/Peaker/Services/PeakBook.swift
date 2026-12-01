@@ -87,16 +87,22 @@ final class PeakBook {
     /// position fallback for the rest.
     nonisolated private static func resolve(_ files: [(String, PeakEntry, Date)], databases: [URL]) -> [StoredEntry] {
         let ids = Set(files.flatMap { $0.1.peaks.compactMap(\.id) })
-        let byID = databases.isEmpty ? [:] : PeakDatabase.peaks(ids: ids, in: databases)
+        // The worldwide peaks resolve entries outside the downloaded countries; a pack's copy wins.
+        let byID = PeakDatabase.peaks(ids: ids, in: databases, includeWorld: true)
         return files.map { name, entry, modified in
             let resolved = entry.peaks.map { peak -> String? in
-                guard let found = peak.resolve(byID: { byID[$0] },
-                                               near: { databases.isEmpty ? [] : PeakDatabase.peaks(near: $0, radius: $1, in: databases) })
+                guard let found = peak.resolve(byID: { byID[$0] }, near: { center, radius in
+                    let inPacks = PeakDatabase.peaks(near: center, radius: radius, in: databases)
+                    return inPacks.isEmpty ? PeakDatabase.world?.peaks(near: center, radius: radius) ?? [] : inPacks
+                })
                 else { return nil }
                 // The copy the map and the viewer show: another pack may have the same summit under another ID
                 // (see `PeakInfo.deduplicated`), and the marks must be on that one.
                 let nearby = PeakDatabase.peaks(near: found.coordinate, radius: PeakInfo.duplicateRadius, in: databases)
-                return PeakInfo.deduplicated([found] + nearby).first?.id ?? found.id
+                // Found in the world file while a pack has the same summit under another ID: the pack's copy.
+                let copy = nearby.contains { $0.id == found.id } ? found
+                    : nearby.first { PeakInfo.deduplicated([$0, found]).count == 1 } ?? found
+                return PeakInfo.deduplicated([copy] + nearby).first?.id ?? copy.id
             }
             return StoredEntry(fileName: name, entry: entry, modified: modified, resolvedIDs: resolved)
         }

@@ -129,6 +129,29 @@ def merge_peaks(osm: list[Peak], wikidata: list[Peak], geonames: list[Peak],
     return [p for p in merged if p.display_name()]
 
 
+def assign_unique_ids(peaks: list[Peak]) -> None:
+    """Give every peak an ID no other peak has (decision F-5), in place.
+
+    The preferred ID (Wikidata, then OSM, then GeoNames) can be shared: OSM mappers tag several summits of a
+    massif with the massif's Wikidata item, and GeoNames-only records can sit on the same rounded coordinate.
+    The highest peak keeps the shared ID; the others fall back to their next own ID (OSM node, GeoNames), and
+    only then to the coordinate. Deterministic for the same input, so IDs stay stable between builds.
+    """
+    taken: set[str] = set()
+    for p in sorted(peaks, key=lambda p: (-(_height(p) if _height(p) is not None else -1e9), p.lat, p.lon)):
+        p.uid = None
+        candidates = p.all_ids + [p.coordinate_id]
+        chosen = next((c for c in candidates if c not in taken), None)
+        n = 2
+        while chosen is None:  # two records on the very same coordinate without IDs of their own
+            if (c := f"{p.coordinate_id}#{n}") not in taken:
+                chosen = c
+            n += 1
+        if chosen != p.id:
+            p.uid = chosen
+        taken.add(chosen)
+
+
 def compute_isolation(peaks: list[Peak], max_km: float = 500.0) -> None:
     """Isolation = distance to the nearest higher peak (km). The highest peak gets ``max_km``.
 

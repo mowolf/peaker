@@ -27,16 +27,24 @@ class Peak:
     geonames_id: int | None = None
     wikipedia: str | None = None  # "en:Matterhorn"
     sources: list[str] = field(default_factory=list)
+    uid: str | None = None  # the ID given by assign_unique_ids when another peak took the preferred one
 
     @property
     def id(self) -> str:
-        """Stable ID (decision F-5): Wikidata first, then OSM, then GeoNames."""
+        """Stable ID (decision F-5): Wikidata first, then OSM, then GeoNames (unless `uid` says otherwise)."""
+        if self.uid:
+            return self.uid
         if self.wikidata:
             return f"wd:{self.wikidata}"
         if self.osm_id is not None:
             return f"osm:n{self.osm_id}"
         if self.geonames_id is not None:
             return f"gn:{self.geonames_id}"
+        return self.coordinate_id
+
+    @property
+    def coordinate_id(self) -> str:
+        """Last-resort ID from the position (~1 m)."""
         return f"ll:{self.lat:.5f},{self.lon:.5f}"
 
     @property

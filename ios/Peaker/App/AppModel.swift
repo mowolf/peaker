@@ -130,7 +130,7 @@ final class AppModel {
         guard let coordinate = peak.coordinate else { return }
         let databases = packs.snapshot().peakDatabases
         let id = resolvedID ?? peak.id
-        let info = id.flatMap { PeakDatabase.peaks(ids: [$0], in: databases)[$0] }
+        let info = id.flatMap { PeakDatabase.peaks(ids: [$0], in: databases, includeWorld: true)[$0] }
             ?? PeakInfo(id: id ?? "\(coordinate.latitude),\(coordinate.longitude)", name: peak.displayName,
                         coordinate: coordinate, elevation: peak.elevation, importance: 1)
         selectedPeak = nil

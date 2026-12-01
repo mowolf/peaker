@@ -44,9 +44,10 @@ struct HistoryCandidate: Identifiable, Sendable {
         }
         stats.profile = []  // not shown in the list; thousands of tours add up
         var peaks: [PeakInfo] = []
-        if let b = track.bounds, !packs.peakDatabases.isEmpty {
+        // Also outside the downloaded countries: the worldwide peaks shipped with the app.
+        if let b = track.bounds {
             let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
-            peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
+            peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box], includeWorld: true))
         }
         let ext = original?.fileExtension ?? "gpx"
         // The ID is the temporary file's name: sources' own names may repeat (two picked folders with the same

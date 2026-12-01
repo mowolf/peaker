@@ -57,6 +57,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--hd-min-relief", type=float, default=1000, help="30 m only for tiles with this much relief…")
     p.add_argument("--hd-min-peak", type=float, default=1500, help="…or summits at least this high")
 
+    p = sub.add_parser("world", help="the worldwide peak DB the app ships (named peaks: position, name, height)")
+    p.add_argument("--osm-pbf", type=Path, nargs="+", required=True,
+                   help="OSM files with the peaks, e.g. the planet filtered with osmium tags-filter")
+    p.add_argument("--geonames-zip", type=Path, help="allCountries.zip (default: downloaded into the cache)")
+    p.add_argument("--no-geonames", action="store_true")
+    p.add_argument("--out", type=Path, default=Path("out"))
+
     p = sub.add_parser("outlines", help="write the country outlines file the app ships (Natural Earth)")
     p.add_argument("--dest", type=Path, default=Path("../ios/Peaker/Resources/CountryOutlines.bin"))
     p.add_argument("--tolerance", type=float, default=0.02, help="simplification in degrees (~2 km)")
@@ -131,6 +138,12 @@ def main(argv: list[str] | None = None) -> None:
 
         print(json.dumps(write_outlines(load_countries(args.cache), args.dest, args.tolerance,
                                         lakes=load_lakes(args.cache))))
+
+    elif args.cmd == "world":
+        from .world import build_world
+
+        print(json.dumps(build_world(args.osm_pbf, args.out, args.cache, use_geonames=not args.no_geonames,
+                                     geonames_zip=args.geonames_zip), indent=2))
 
     elif args.cmd == "publish":
         from .publish import publish

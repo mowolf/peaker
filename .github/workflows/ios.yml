@@ -50,6 +50,7 @@ jobs:
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
+          ios/scripts/fetch-world-peaks.sh
           cd ios && xcodegen generate
 
       - name: Build app (simulator)
@@ -87,6 +88,7 @@ jobs:
           sudo xcode-select -s "$xcode"
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
+          ios/scripts/fetch-world-peaks.sh
           cd ios && xcodegen generate
 
       - name: UI tests (simulator)
@@ -152,6 +154,7 @@ jobs:
           xcodebuild -version
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
+          ios/scripts/fetch-world-peaks.sh
           cd ios && xcodegen generate
 
       - name: Install App Store Connect API key

@@ -6,3 +6,4 @@ DerivedData/
 .swiftpm/
 *.xcuserstate
 xcuserdata/
+Peaker/Resources/WorldPeaks.bin

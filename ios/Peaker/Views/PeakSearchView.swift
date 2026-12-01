@@ -1,8 +1,9 @@
 import PeakerKit
 import SwiftUI
 
-/// Search peaks by name: those visible from here first, then the others in the downloaded data ("too far away" /
-/// "not visible from here"). Picking one makes it the target: highlighted, or its direction shown at the edge.
+/// Search peaks by name: those visible from here first, then the others in the downloaded data and the worldwide
+/// list ("too far away" / "not visible from here"). Picking one makes it the target: highlighted, or its
+/// direction shown at the edge.
 struct PeakSearchView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -69,7 +70,9 @@ struct PeakSearchView: View {
         guard !Task.isCancelled else { return }
         let databases = model.packs.snapshot().peakDatabases
         let inView = Set(model.horizonStore.visiblePeaks.map(\.id)).union(visible)
-        let found = await Task.detached(priority: .userInitiated) { PeakDatabase.search(text, in: databases, limit: 30) }.value
+        let found = await Task.detached(priority: .userInitiated) {
+            PeakDatabase.search(text, in: databases, limit: 30, includeWorld: true)
+        }.value
         guard !Task.isCancelled else { return }
         others = Array(found.filter { !inView.contains($0.id) }.prefix(15))
     }

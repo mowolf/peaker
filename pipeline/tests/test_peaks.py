@@ -1,5 +1,7 @@
+import base64
 import sqlite3
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -258,3 +260,66 @@ def test_geofabrik_lookup_falls_back_to_extract_id(tmp_path):
     assert osm.geofabrik_pbf_urls("FR", tmp_path) == ["https://download.geofabrik.de/europe/france-latest.osm.pbf"]
     assert osm.geofabrik_pbf_urls("XK", tmp_path) == []  # id not in this index
     assert osm.geofabrik_pbf_urls("SM", tmp_path) == []
+
+
+def test_every_peak_gets_its_own_id(tmp_path):
+    # Two summits of a massif tagged with the massif's Wikidata item; two GeoNames records on one coordinate.
+    a = Peak(lat=46.0, lon=7.0, name="Grand Combin de Grafeneire", ele=4314, osm_id=1, wikidata="Q1")
+    b = Peak(lat=46.01, lon=7.01, name="Combin de Valsorey", ele=4184, osm_id=2, wikidata="Q1")
+    c = Peak(lat=46.5, lon=7.5, name="Twin", ele=2000, geonames_id=5)
+    d = Peak(lat=46.5, lon=7.5, name="Twin", ele=1990)
+    e = Peak(lat=46.5, lon=7.5, name="Twin", ele=1980)
+    db = tmp_path / "p.sqlite"
+    write_peak_db(db, [b, a, c, d, e], {"country": "XX"})
+    con = sqlite3.connect(db)
+    ids = dict(con.execute("SELECT name || ele, id FROM peaks"))
+    assert ids["Grand Combin de Grafeneire4314.0"] == "wd:Q1"  # the highest keeps the shared item
+    assert ids["Combin de Valsorey4184.0"] == "osm:n2"
+    assert ids["Twin2000.0"] == "gn:5"
+    assert {ids["Twin1990.0"], ids["Twin1980.0"]} == {"ll:46.50000,7.50000", "ll:46.50000,7.50000#2"}
+    # wd:Q1 is a's own ID, so it's no alias of b.
+    assert con.execute("SELECT * FROM peak_aliases WHERE alias = 'wd:Q1'").fetchall() == []
+    assert con.execute("SELECT peak_id FROM peak_aliases WHERE alias = 'osm:n1'").fetchone() == ("wd:Q1",)
+
+
+WORLD_OSM = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+  <node id="1" lat="45.9763" lon="7.6586" version="1">
+    <tag k="natural" v="peak"/><tag k="name" v="Matterhorn"/><tag k="name:it" v="Cervino"/>
+    <tag k="name:xx" v="Dropped"/><tag k="ele" v="4478"/><tag k="wikidata" v="Q1374"/>
+    <tag k="alt_name" v="Hörnli Gipfel"/>
+  </node>
+  <node id="2" lat="-0.0736" lon="-78.437" version="1">
+    <tag k="natural" v="volcano"/><tag k="name" v="Guagua Pichincha"/><tag k="ele" v="4784"/>
+  </node>
+  <node id="4" lat="46.5775" lon="7.9878" version="1">
+    <tag k="natural" v="peak"/><tag k="name" v="Mönch"/><tag k="ele" v="4110"/>
+  </node>
+  <node id="3" lat="10" lon="10" version="1"><tag k="natural" v="peak"/></node>
+</osm>
+"""
+
+
+def test_world_file(tmp_path):
+    from peaker_pipeline.world import build_world, read_world_file
+
+    osm_xml = tmp_path / "peaks.osm"
+    osm_xml.write_text(WORLD_OSM)
+    manifest = build_world([osm_xml], tmp_path / "out", tmp_path / "cache", use_geonames=False)
+    assert manifest["peaks"] == 3  # the unnamed one is left out
+    import gzip
+    raw = gzip.decompress((tmp_path / "out" / "v1" / "world" / "WorldPeaks.bin.gz").read_bytes())
+    world = tmp_path / "w.bin"
+    world.write_bytes(raw)
+    peaks = {p["id"]: p for p in read_world_file(world)}
+    assert set(peaks) == {"wd:Q1374", "osm:n2", "osm:n4"}
+    m = peaks["wd:Q1374"]
+    assert (m["name"], m["names"], m["ele"], m["kind"]) == ("Matterhorn", {"it": "Cervino"}, 4478, "peak")
+    assert (m["lat"], m["lon"]) == (45.9763, 7.6586)
+    assert m["search"] == " matterhorn cervino hornli gipfel\n"
+    assert peaks["osm:n2"]["kind"] == "volcano" and peaks["osm:n2"]["lon"] == -78.437
+    assert peaks["osm:n4"]["search"] == " monch\n"
+    # The fixture the Swift tests read (ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksTests.swift) is this file.
+    fixture = Path(__file__).parents[2] / "ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksFixture.swift"
+    assert base64.b64encode(raw).decode() in fixture.read_text(), "regenerate the Swift fixture (see its header)"

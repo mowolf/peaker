@@ -1,0 +1,111 @@
+name: build-world-peaks
+
+# Builds the worldwide peak file the app ships (every named peak: position, name, height; see
+# pipeline/peaker_pipeline/world.py) from the OpenStreetMap planet and GeoNames, and publishes it to the data
+# repo mowolf/height-data as v1/world/WorldPeaks.bin.gz. The iOS builds download it into the app
+# (ios/scripts/fetch-world-peaks.sh). The planet file (~80 GB) is never stored: it is streamed through
+# `osmium tags-filter`, which keeps only the peak and volcano nodes (~100 MB).
+# Setup: secret HEIGHT_DATA_TOKEN, as for build-packs.yml. Without it the file is attached to the run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Push to mowolf/height-data"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "41 4 3 * *" # monthly, on the 3rd at 04:41 UTC
+
+concurrency:
+  group: build-packs # never two builds pushing to the data repo at once
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PEAKER_CACHE: ${{ github.workspace }}/.peaker-cache
+  DATA_REPO: mowolf/height-data
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pipeline and run unit tests
+        working-directory: pipeline
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -e '.[dev]'
+          .venv/bin/python -m pytest -q -m "not network"
+
+      - name: Install osmium-tool
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      # Streamed, so a broken connection can't be resumed: try the next mirror instead.
+      - name: Peaks of the planet (OpenStreetMap)
+        run: |
+          set -uo pipefail
+          ok=""
+          for url in https://ftp.fau.de/osm-planet/pbf/planet-latest.osm.pbf \
+                     https://ftpmirror.your.org/pub/openstreetmap/pbf/planet-latest.osm.pbf \
+                     https://planet.openstreetmap.org/pbf/planet-latest.osm.pbf; do
+            echo "Streaming $url"
+            if curl -fsSL "$url" | osmium tags-filter -F pbf -R --overwrite -o peaks.osm.pbf - n/natural=peak,volcano
+            then ok=1; break; fi
+            echo "::warning::$url failed"
+          done
+          [ -n "$ok" ] || { echo "::error::No planet mirror worked"; exit 1; }
+          ls -l peaks.osm.pbf
+          osmium fileinfo -e peaks.osm.pbf | grep -i "number of nodes"
+
+      - name: Build the world file
+        run: pipeline/.venv/bin/peaker-pipeline -v --cache "$PEAKER_CACHE" world --osm-pbf peaks.osm.pbf --out out
+
+      - name: Summary
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("out/v1/world/peaks.json"))
+          print(f"**{m['peaks']:,} peaks** ({m['sources']}), {m['bytes'] / 1e6:.1f} MB compressed, "
+                f"{m['uncompressed_bytes'] / 1e6:.1f} MB in the app, {m['seconds']} s")
+          PY
+          # GitHub refuses files over 100 MB.
+          size=$(stat -c %s out/v1/world/WorldPeaks.bin.gz)
+          if [ "$size" -gt 95000000 ]; then echo "::error::WorldPeaks.bin.gz is $size bytes (limit 100 MB)"; exit 1; fi
+
+      - name: Upload as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-peaks-${{ github.run_id }}
+          path: out/v1/world
+          retention-days: 14
+
+      - name: Publish to mowolf/height-data
+        if: github.event_name == 'schedule' || github.event.inputs.publish == 'true'
+        env:
+          TOKEN: ${{ secrets.HEIGHT_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::HEIGHT_DATA_TOKEN not set: built but not published (see docs/ci-setup.md)"
+            exit 0
+          fi
+          git clone --depth 1 --filter=blob:none --no-checkout "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}" data
+          cd data
+          git sparse-checkout set --no-cone '/README.md' '/v1/world/'
+          git checkout main
+          mkdir -p v1/world
+          cp ../out/v1/world/WorldPeaks.bin.gz ../out/v1/world/peaks.json v1/world/
+          git add --sparse -A v1/world
+          if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
+          git -c user.name="peaker-bot" -c user.email="peaker-bot@users.noreply.github.com" \
+            commit -qm "World peaks ($(date -u +%Y-%m-%d))"
+          git push origin main

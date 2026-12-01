@@ -135,8 +135,8 @@ struct MapStatusRow: View {
     }
 }
 
-/// Search on the map, pushed in the book sheet: entries of your peak book and peaks in the downloaded data in
-/// one list. An entry opens in the sheet; a peak opens its card while the map circles it.
+/// Search on the map, pushed in the book sheet: entries of your peak book and peaks (downloaded countries and
+/// the worldwide list) in one list. An entry opens in the sheet; a peak opens its card while the map circles it.
 struct BookSearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
@@ -165,7 +165,7 @@ struct BookSearchView: View {
         .overlay {
             if text.isEmpty {
                 ContentUnavailableView("Search the map", systemImage: "magnifyingglass",
-                                       description: Text("Peaks in the downloaded countries, and the entries of your peak book."))
+                                       description: Text("Peaks all over the world, and the entries of your peak book."))
             } else if entries.isEmpty && peaks.isEmpty {
                 ContentUnavailableView.search(text: text)
             }
@@ -186,7 +186,9 @@ struct BookSearchView: View {
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
         let databases = model.packs.snapshot().peakDatabases
-        let found = await Task.detached(priority: .userInitiated) { PeakDatabase.search(text, in: databases, limit: 30) }.value
+        let found = await Task.detached(priority: .userInitiated) {
+            PeakDatabase.search(text, in: databases, limit: 30, includeWorld: true)
+        }.value
         guard !Task.isCancelled else { return }
         peaks = found
     }

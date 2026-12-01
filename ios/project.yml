@@ -70,6 +70,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSCameraUsageDescription: Peaker shows the names of the mountains on top of the camera image, and takes photos for your peak book.
+        NSPhotoLibraryUsageDescription: Peaker shows the photos you took on the day of a climb, so you can add them to its peak book entry. They stay on your iPhone.
         NSLocationWhenInUseUsageDescription: Peaker uses your location to work out which mountains you can see.
         NSHealthShareUsageDescription: Peaker reads your workouts and their routes from Apple Health to add your past tours to your peak book. Nothing leaves your iPhone.
         # Required by App Store validation with the HealthKit entitlement, although Peaker writes nothing to Health.

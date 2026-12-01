@@ -27,6 +27,9 @@ struct EntryEditorView: View {
     @State private var isDeleted = false
     @State private var error: String?
     @State private var showsPhotoPicker = false
+    /// The photos of the entry's day (`DayPhotosPicker`); `wantsAllPhotos`: its "All Photos…" was tapped.
+    @State private var showsDayPhotos = false
+    @State private var wantsAllPhotos = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
     @State private var showsCamera = false
     @State private var addsPhotos = false
@@ -91,6 +94,17 @@ struct EntryEditorView: View {
         // Presented from the root, not from inside a row (see `TourUI`).
         .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
                       matching: .images, preferredItemEncoding: .current)
+        // With a date: that day's photos first. The system picker opens only once this sheet is gone.
+        .sheet(isPresented: $showsDayPhotos, onDismiss: {
+            if wantsAllPhotos {
+                wantsAllPhotos = false
+                showsPhotoPicker = true
+            }
+        }) {
+            if let day = entry.date {
+                DayPhotosPicker(day: day, onPick: { storePhotos($0) }, onAllPhotos: { wantsAllPhotos = true })
+            }
+        }
         .onChange(of: pickedPhotos) { _, items in
             guard !items.isEmpty else { return }
             pickedPhotos = []
@@ -334,7 +348,9 @@ struct EntryEditorView: View {
     private var photosRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                photoButton("Add photos", systemImage: "photo.badge.plus") { showsPhotoPicker = true }
+                photoButton("Add photos", systemImage: "photo.badge.plus") {
+                    if entry.date != nil { showsDayPhotos = true } else { showsPhotoPicker = true }
+                }
                     .accessibilityIdentifier("entry.addPhotos")
                 if CameraPicker.isAvailable {
                     photoButton("Camera", systemImage: "camera") { showsCamera = true }
@@ -741,7 +757,7 @@ struct PeakPickerView: View {
         guard !Task.isCancelled else { return }
         let databases = model.packs.snapshot().peakDatabases
         let found = await Task.detached(priority: .userInitiated) {
-            PeakDatabase.search(text, in: databases)
+            PeakDatabase.search(text, in: databases, includeWorld: true)
         }.value
         guard !Task.isCancelled else { return }
         results = found

@@ -5,5 +5,6 @@
 set -euo pipefail
 
 cd "$CI_PRIMARY_REPOSITORY_PATH/ios"
+scripts/fetch-world-peaks.sh  # the worldwide peak file the app ships (optional)
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen generate

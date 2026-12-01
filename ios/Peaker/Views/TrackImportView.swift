@@ -58,9 +58,10 @@ struct TrackImport: Sendable {
             if !track.hasElevations { recorded = withMap }
         }
         var peaks: [PeakInfo] = []
-        if let b = track.bounds, !packs.peakDatabases.isEmpty {
+        // Also outside the downloaded countries: the worldwide peaks shipped with the app.
+        if let b = track.bounds {
             let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
-            peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
+            peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box], includeWorld: true))
         }
         let huts = HutsAlongTrack.find(track, in: packs.peakDatabases)
         return TrackImport(data: data, fileExtension: fileExtension, fileName: fileName, track: track,

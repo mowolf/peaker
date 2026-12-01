@@ -39,6 +39,11 @@ peaker-pipeline pack CH --res 90 30 --tile-index out/v1 --osm-mirror osmfr --no-
 # publish into a checkout of mowolf/height-data (push tiles in < 2 GB batches)
 peaker-pipeline publish --out out --repo ../../height-data
 
+# The worldwide peak file the app ships (every named peak: position, name, height), from the planet's peaks
+# (CI: .github/workflows/build-world-peaks.yml streams the planet through osmium) and GeoNames allCountries
+osmium tags-filter -R planet-latest.osm.pbf n/natural=peak,volcano -o peaks.osm.pbf
+peaker-pipeline world --osm-pbf peaks.osm.pbf --out out      # → out/v1/world/WorldPeaks.bin.gz
+
 # Compare tile encodings (decision F-3)
 peaker-pipeline bench-encoding --res 90
 ```
@@ -62,10 +67,11 @@ out/build/CH.sqlite      uncompressed peak DB, handy for inspecting with sqlite3
 | `peaks/osm.py` | `natural=peak/volcano` from `.osm.pbf` (Geofabrik) |
 | `peaks/wikidata.py` | SPARQL: names in ~25 languages, elevation, prominence, Wikipedia |
 | `peaks/geonames.py` | GeoNames country dumps (`PK`, `MT`, `VLC`, optionally `HLL`) |
-| `peaks/merge.py` | de-duplication, stable IDs, isolation, label importance |
+| `peaks/merge.py` | de-duplication, stable IDs (unique per peak: `assign_unique_ids`), isolation, label importance |
 | `peaks/enrich.py` | DEM summit heights + QA report |
 | `peaks/db.py` | SQLite writer (R-tree + FTS5) |
 | `packs.py` | puts it all together, writes manifests and the catalog |
+| `world.py` | the worldwide peak file the app ships (compact `PKW1` format, read by `WorldPeaks.swift`) |
 
 ## Licences of the output
 
