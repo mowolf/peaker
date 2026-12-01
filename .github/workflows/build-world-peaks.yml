@@ -46,8 +46,14 @@ jobs:
           uv pip install --python .venv/bin/python -e '.[dev]'
           .venv/bin/python -m pytest -q -m "not network"
 
+      # Ubuntu's mirrors fail now and then: a few tries.
       - name: Install osmium-tool
-        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+        run: |
+          for try in 1 2 3 4; do
+            sudo apt-get update -q && sudo apt-get install -y -q --fix-missing osmium-tool && exit 0
+            echo "::warning::apt failed (try $try), retrying in 30 s"; sleep 30
+          done
+          exit 1
 
       # Streamed, so a broken connection can't be resumed: try the next mirror instead.
       - name: Peaks of the planet (OpenStreetMap)
