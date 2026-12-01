@@ -38,6 +38,7 @@ struct PeakBookView: View {
         case editor(String)
     }
     @State private var pendingDelete: StoredEntry?
+    @State private var importsHistory = false
     @State private var error: String?
 
     var body: some View {
@@ -56,6 +57,7 @@ struct PeakBookView: View {
                 }
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
                 .task { await model.peakBook.reload() }  // pick up edits made in the Files app
+                .sheet(isPresented: $importsHistory) { HistoryImportView() }
         }
     }
 
@@ -130,6 +132,11 @@ struct PeakBookView: View {
             .accessibilityValue(filter.title)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
+            Menu("More", systemImage: "ellipsis") {
+                Button("Import History…", systemImage: "square.and.arrow.down") { importsHistory = true }
+            }
+        }
         ToolbarItem(placement: .primaryAction) {
             Button("New Entry", systemImage: "square.and.pencil", action: newEntry)
         }
@@ -214,7 +221,7 @@ struct PeakBookView: View {
                                                                         : "Try “All entries” in the filter."))
             } else if filter == .all {
                 ContentUnavailableView("Your peak book is empty", systemImage: "book",
-                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry."))
+                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: … › Import History."))
             } else if filter == .climbed {
                 ContentUnavailableView("No climbs yet", systemImage: "mountain.2",
                                        description: Text("Tap a peak in the view and choose “Mark as climbed”, or write a new entry."))

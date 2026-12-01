@@ -183,6 +183,13 @@ jobs:
             DEVELOPMENT_TEAM="$TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" PEAKER_DATA_URL="$DATA_URL" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | xcbeautify --renderer github-actions
+          # An unsigned app carries no entitlements, and the export signs with the ones it finds in the app:
+          # sign it ad hoc with ours (HealthKit, for the history import) so they reach the TestFlight build.
+          app="$RUNNER_TEMP/Peaker.xcarchive/Products/Applications/Peaker.app"
+          find "$app" \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' \) -prune -print0 \
+            | xargs -0 -r -n1 codesign --force --sign -
+          codesign --force --sign - --entitlements ios/Peaker/Peaker.entitlements "$app"
+          codesign -d --entitlements - "$app"
 
       - name: Sign and upload to TestFlight
         if: steps.secrets.outputs.ready == 'true'

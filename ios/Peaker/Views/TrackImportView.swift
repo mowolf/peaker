@@ -40,7 +40,13 @@ struct TrackImport: Sendable {
     /// Parse and measure (off the main thread).
     nonisolated static func compute(_ data: Data, fileExtension: String, fileName: String,
                                     packs: PackSnapshot) async throws -> TrackImport {
-        let track = try TrackParser.parse(data)
+        var data = data, fileExtension = fileExtension
+        let track = try ActivityFile.parse(data)
+        // The peak book keeps GPX or KML (any app opens them): FIT, TCX and gzipped files are stored as GPX.
+        if Gzip.isGzip(data) || !["gpx", "kml"].contains(fileExtension.lowercased()) {
+            data = GPXWriter.gpx(track)
+            fileExtension = "gpx"
+        }
         let dem = await elevation(for: track, packs: packs)
         var recorded = TrackStats(track)
         var mapHeights: TrackStats?
@@ -285,7 +291,7 @@ struct TrackRow: View {
         .task(id: path) {
             let url = model.peakBook.trackURL(path)
             let loaded = await Task.detached(priority: .utility) { () -> TrackStats? in
-                guard let data = try? Data(contentsOf: url), let track = try? TrackParser.parse(data) else { return nil }
+                guard let data = try? Data(contentsOf: url), let track = try? ActivityFile.parse(data) else { return nil }
                 return TrackStats(track)
             }.value
             stats = loaded

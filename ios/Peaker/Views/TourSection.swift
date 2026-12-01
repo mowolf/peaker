@@ -39,7 +39,7 @@ struct TourSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(isPresented: $ui.importsTrack, allowedContentTypes: [.gpx, .kml, .xml]) { result in
+            .fileImporter(isPresented: $ui.importsTrack, allowedContentTypes: [.gpx, .kml, .tcx, .fit, .gzip, .xml]) { result in
                 switch result {
                 case .success(let url): read(url)
                 case .failure(let error): ui.importError = error.localizedDescription

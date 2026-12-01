@@ -44,6 +44,12 @@ targets:
       configs:
         Release:
           SWIFT_OPTIMIZATION_LEVEL: "-O"
+    # HealthKit: reading workouts and their routes for the history import (docs/history-import-plan.md).
+    entitlements:
+      path: Peaker/Peaker.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     info:
       path: Peaker/Info.plist
       properties:
@@ -65,6 +71,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         NSCameraUsageDescription: Peaker shows the names of the mountains on top of the camera image, and takes photos for your peak book.
         NSLocationWhenInUseUsageDescription: Peaker uses your location to work out which mountains you can see.
+        NSHealthShareUsageDescription: Peaker reads your workouts and their routes from Apple Health to add your past tours to your peak book. Nothing leaves your iPhone.
         NSMotionUsageDescription: Peaker uses the compass and motion sensors to know where you are pointing the iPhone.
         PeakerDataURL: $(PEAKER_DATA_URL)
         # GPX/KML tracks for the peak book (file importer); declared here as iOS doesn't know them.
@@ -81,6 +88,19 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [kml]
               public.mime-type: [application/vnd.google-earth.kml+xml]
+          # History import: Garmin's formats (also inside Strava and Garmin exports).
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeDescription: Training Center XML (TCX)
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [tcx]
+              public.mime-type: [application/vnd.garmin.tcx+xml]
+          - UTTypeIdentifier: com.garmin.fit
+            UTTypeDescription: Garmin FIT activity
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [fit]
+              public.mime-type: [application/vnd.ant.fit]
 
   # UI tests: open the peak book and every picker of the entry editor (CI runs them on a simulator).
   PeakerUITests:

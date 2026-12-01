@@ -18,10 +18,14 @@ public struct Track: Sendable, Equatable {
     }
 
     public var name: String?
+    /// The activity as the file names it: GPX `trk/type` ("hiking"), TCX `Activity Sport`, FIT sport
+    /// (see `ActivityKind`).
+    public var type: String?
     public var segments: [[Point]]
 
-    public init(name: String? = nil, segments: [[Point]]) {
+    public init(name: String? = nil, type: String? = nil, segments: [[Point]]) {
         self.name = name
+        self.type = type
         self.segments = segments.filter { !$0.isEmpty }
     }
 
@@ -68,7 +72,7 @@ public enum TrackParser {
         }
     }
 
-    /// Read a GPX (tracks, else routes) or KML (`LineString`, `gx:Track`) file.
+    /// Read a GPX (tracks, else routes), KML (`LineString`, `gx:Track`) or TCX (`Trackpoint`) file.
     public static func parse(_ data: Data) throws -> Track {
         let delegate = Delegate()
         let parser = XMLParser(data: data)
@@ -77,8 +81,8 @@ public enum TrackParser {
         guard parser.parse() else {
             throw Failure.unreadable(parser.parserError?.localizedDescription ?? "invalid XML")
         }
-        let segments = delegate.trackSegments.isEmpty ? delegate.routeSegments : delegate.trackSegments
-        let track = Track(name: delegate.name, segments: segments)
+        let segments = delegate.trackSegments.allSatisfy(\.isEmpty) ? delegate.routeSegments : delegate.trackSegments
+        let track = Track(name: delegate.name, type: delegate.type, segments: segments)
         guard !track.isEmpty else { throw Failure.noTrack }
         return track
     }
@@ -101,6 +105,7 @@ public enum TrackParser {
         var trackSegments: [[Track.Point]] = []
         var routeSegments: [[Track.Point]] = []
         var name: String?
+        var type: String?
 
         private var stack: [String] = []
         private var text = ""
@@ -111,6 +116,9 @@ public enum TrackParser {
         // KML gx:Track
         private var whens: [Date?] = []
         private var coords: [Track.Point] = []
+        // TCX: Trackpoint (Time, Position/LatitudeDegrees + LongitudeDegrees, AltitudeMeters) within Track
+        private var tcxPoint: (lat: Double?, lon: Double?, ele: Double?, time: Date?)?
+        private var tcxSegment: [Track.Point] = []
 
         private static func local(_ name: String) -> String {
             name.split(separator: ":").last.map(String.init) ?? name
@@ -135,6 +143,9 @@ public enum TrackParser {
             case "Track" where qualified.hasPrefix("gx:") || qualified == "Track":
                 whens = []
                 coords = []
+                tcxSegment = []
+            case "Trackpoint": tcxPoint = (nil, nil, nil, nil)
+            case "Activity" where type == nil: type = attributes["Sport"]
             default: break
             }
         }
@@ -156,6 +167,19 @@ public enum TrackParser {
                 point?.elevation = Double(value)
             case "time" where point != nil:
                 point?.time = TrackParser.date(value)
+            case "type" where parent == "trk" && type == nil:
+                if !value.isEmpty { type = value }
+            case "LatitudeDegrees" where tcxPoint != nil: tcxPoint?.lat = Double(value)
+            case "LongitudeDegrees" where tcxPoint != nil: tcxPoint?.lon = Double(value)
+            case "AltitudeMeters" where tcxPoint != nil: tcxPoint?.ele = Double(value)
+            case "Time" where tcxPoint != nil: tcxPoint?.time = TrackParser.date(value)
+            case "Trackpoint":
+                // Points without a position (heart rate only, e.g. a pause indoors) are left out.
+                if let p = tcxPoint, let lat = p.lat, let lon = p.lon, (-90...90).contains(lat), (-180...180).contains(lon) {
+                    tcxSegment.append(Track.Point(coordinate: GeoCoordinate(latitude: lat, longitude: lon),
+                                                  elevation: p.ele, time: p.time))
+                }
+                tcxPoint = nil
             case "trkpt":
                 if let point { segment.append(point) }
                 point = nil
@@ -186,6 +210,8 @@ public enum TrackParser {
                     for i in points.indices { points[i].time = whens[i] }
                 }
                 trackSegments.append(points)
+                trackSegments.append(tcxSegment)
+                tcxSegment = []
             default: break
             }
             text = ""
