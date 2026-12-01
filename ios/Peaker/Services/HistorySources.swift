@@ -52,13 +52,7 @@ enum HistoryFiles {
     }
 
     private static func scanFolder(_ folder: URL, found: FoundActivity) async -> Int {
-        let fm = FileManager.default
-        var files: [URL] = []
-        if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
-            for case let url as URL in e where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
-                files.append(url)
-            }
-        }
+        let files = filesIn(folder)
         // An unzipped Strava archive: the list next to the activities folder.
         var info: [String: StravaArchive.Info] = [:]
         for csv in files where csv.lastPathComponent == "activities.csv" {
@@ -88,6 +82,17 @@ enum HistoryFiles {
             }
         }
         return failed
+    }
+
+    /// Every file in the folder and its subfolders (synchronous: the enumerator can't be used in async code).
+    private static func filesIn(_ folder: URL) -> [URL] {
+        var files: [URL] = []
+        let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                               options: [.skipsHiddenFiles])
+        while let url = e?.nextObject() as? URL {
+            if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { files.append(url) }
+        }
+        return files
     }
 
     private static func scanZip(_ url: URL, found: FoundActivity) async -> Int {
