@@ -262,6 +262,20 @@ def test_geofabrik_lookup_falls_back_to_extract_id(tmp_path):
     assert osm.geofabrik_pbf_urls("SM", tmp_path) == []
 
 
+def test_world_file_ids_and_coordinates(tmp_path):
+    from peaker_pipeline.world import read_world_file, write_world_file
+
+    # Two GeoNames-free records on one spot: coordinate IDs, written as the file stores the position.
+    peaks = [Peak(lat=46.123456, lon=-7.5, name="A", ele=10), Peak(lat=46.123456, lon=-7.5, name="B", ele=5),
+             Peak(lat=46.99999999, lon=8.0, name="Edge", ele=1, osm_id=13_000_000_123)]  # an ID over 32 bits
+    path = tmp_path / "w.bin"
+    assert write_world_file(path, peaks) == 3
+    read = {p["name"]: p for p in read_world_file(path)}
+    assert read["A"]["id"] == f"ll:{read['A']['lat']:.5f},{read['A']['lon']:.5f}"
+    assert read["B"]["id"] == read["A"]["id"] + "#2"
+    assert read["Edge"]["id"] == "osm:n13000000123" and read["Edge"]["lat"] < 47  # stays in its cell
+
+
 def test_every_peak_gets_its_own_id(tmp_path):
     # Two summits of a massif tagged with the massif's Wikidata item; two GeoNames records on one coordinate.
     a = Peak(lat=46.0, lon=7.0, name="Grand Combin de Grafeneire", ele=4314, osm_id=1, wikidata="Q1")
@@ -316,10 +330,12 @@ def test_world_file(tmp_path):
     assert set(peaks) == {"wd:Q1374", "osm:n2", "osm:n4"}
     m = peaks["wd:Q1374"]
     assert (m["name"], m["names"], m["ele"], m["kind"]) == ("Matterhorn", {"it": "Cervino"}, 4478, "peak")
-    assert (m["lat"], m["lon"]) == (45.9763, 7.6586)
-    assert m["search"] == " matterhorn cervino hornli gipfel\n"
-    assert peaks["osm:n2"]["kind"] == "volcano" and peaks["osm:n2"]["lon"] == -78.437
-    assert peaks["osm:n4"]["search"] == " monch\n"
+    # Offsets in the 1° cell: within 1/65536° (~1.7 m).
+    assert abs(m["lat"] - 45.9763) < 1e-5 and abs(m["lon"] - 7.6586) < 1e-5
+    assert m["search"] == " matterhorn cervino hornli gipfel"
+    v = peaks["osm:n2"]
+    assert v["kind"] == "volcano" and abs(v["lat"] + 0.0736) < 1e-5 and abs(v["lon"] + 78.437) < 1e-5
+    assert peaks["osm:n4"]["search"] == " monch"
     # The fixture the Swift tests read (ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksTests.swift) is this file.
     fixture = Path(__file__).parents[2] / "ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksFixture.swift"
     assert base64.b64encode(raw).decode() in fixture.read_text(), "regenerate the Swift fixture (see its header)"

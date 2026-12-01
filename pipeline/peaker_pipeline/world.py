@@ -6,22 +6,23 @@ streams the planet file through ``osmium tags-filter``, see .github/workflows/bu
 GeoNames ``allCountries`` dump, merged like the country packs, every peak with an ID of its own.
 
 The country packs' SQLite schema would take ~250 bytes a peak (~300 MB for the world), so this is a compact
-columnar file instead (~55 bytes a peak), memory-mapped by the app (`WorldPeaks.swift`). Format ``PKW1``, all
-integers little-endian:
+columnar file instead (~48 bytes a peak), memory-mapped by the app (`WorldPeaks.swift`). Positions are offsets
+inside their 1° cell (2 bytes each, ~1.7 m), IDs 5 bytes, names and search words share one text per peak.
+Format ``PKW2``, all integers little-endian:
 
-    header   "PKW1", u32 count, u32 cells, u32 names_bytes, u32 search_bytes
+    header   "PKW2", u32 count, u32 cells, u32 text_bytes
     cells    cells × (i16 lat, i16 lon, u32 first): 1°×1° cells (floor of the coordinates), sorted; a cell's
              peaks are first ..< the next cell's first (peaks are sorted by cell, then importance)
-    lat, lon count × i32 (microdegrees)
+    dlat     count × u16: (lat - cell lat) × 65536, likewise dlon
     ele      count × i16 (metres; -32768: unknown)
     kind     count × u8 (0 peak, 1 volcano, 2 mountain, 3 hill)
     rank     count × u8 (importance × 255)
     id_type  count × u8 (0 wd:Q<n>, 1 osm:n<n>, 2 gn:<n>, 3 ll:<lat>,<lon> with "#<n>" when n > 0)
-    id_num   count × u64
-    name_off (count + 1) × u32 into names; search_off (count + 1) × u32 into search
-    names    per peak, UTF-8: the display name, then "\\x1f" + language + "\\x1e" + name per translation
-    search   per peak, UTF-8: " " + the folded words of all its names (lowercase, no accents, separated by
-             single spaces) + "\\n"; a query word matches where " " + word occurs (word prefix)
+    id_num   count × u40
+    text_off (count + 1) × u32 into text
+    text     per peak, UTF-8: the display name, then "\x1f" + language + "\x1e" + name per translation, then
+             "\x1d" and the folded words of all its names, each after a space (lowercase, no accents); a
+             query word matches where " " + word occurs (a word prefix)
 """
 
 from __future__ import annotations
@@ -54,7 +55,8 @@ NAME_LANGUAGES = ("en", "de", "fr", "it", "es", "pt", "nl", "pl", "cs", "sk", "s
 # Alternative names (old, local, GeoNames' alternates) only for search; GeoNames has dozens for famous peaks.
 MAX_ALT_NAMES = 4
 
-MAGIC = b"PKW1"
+MAGIC = b"PKW2"
+SCALE = 65536  # cell offsets: 1/65536°
 FILE_NAME = "WorldPeaks.bin"
 KINDS = {"peak": 0, "volcano": 1, "mountain": 2, "hill": 3}
 KIND_NAMES = {v: k for k, v in KINDS.items()}
@@ -82,11 +84,17 @@ def _split_id(pid: str) -> tuple[int, int]:
     raise ValueError(f"unexpected peak id {pid}")
 
 
+def _quantise(v: float) -> float:
+    """The value as the file stores it (cell + offset in 1/65536°)."""
+    cell = math.floor(v)
+    return cell + min(SCALE - 1, round((v - cell) * SCALE)) / SCALE
+
+
 def write_world_file(path: Path | str, peaks: list[Peak]) -> int:
-    """Write the ``PKW1`` file; returns the number of peaks. Assigns unique IDs (coordinates rounded first, so
-    a coordinate ID reads the same from the file's microdegrees)."""
+    """Write the ``PKW2`` file; returns the number of peaks. Assigns unique IDs (positions quantised first, so
+    a coordinate ID reads the same from the file)."""
     for p in peaks:
-        p.lat, p.lon = round(p.lat, 6), round(p.lon, 6)
+        p.lat, p.lon = _quantise(p.lat), _quantise(p.lon)
     assign_unique_ids(peaks)
     rows = []
     for p in peaks:
@@ -102,41 +110,38 @@ def write_world_file(path: Path | str, peaks: list[Peak]) -> int:
     rows.sort(key=lambda r: (r[0], r[1], -r[2], r[3].id))
 
     cells: list[tuple[int, int, int]] = []
-    names_blob, search_blob = bytearray(), bytearray()
-    name_off, search_off = [], []
-    lat, lon, ele, kind, rank, id_type, id_num = [], [], [], [], [], [], []
+    text = bytearray()
+    text_off = []
+    dlat, dlon, ele, kind, rank, id_type, id_num = [], [], [], [], [], [], []
     for i, (cl, co, imp, p, name, names, height) in enumerate(rows):
         if not cells or cells[-1][:2] != (cl, co):
             cells.append((cl, co, i))
-        lat.append(round(p.lat * 1e6))
-        lon.append(round(p.lon * 1e6))
+        dlat.append(round((p.lat - cl) * SCALE))
+        dlon.append(round((p.lon - co) * SCALE))
         ele.append(UNKNOWN_ELE if height is None else max(-32767, min(32767, round(height))))
         kind.append(KINDS.get(p.kind, 0))
         rank.append(max(0, min(255, round(imp * 255))))
         t, n = _split_id(p.id)
         id_type.append(t)
-        id_num.append(n)
-        name_off.append(len(names_blob))
-        names_blob += "\x1f".join([name] + [f"{k}\x1e{v}" for k, v in sorted(names.items())]).encode()
-        search_off.append(len(search_blob))
+        id_num.append(n.to_bytes(5, "little"))
         words: list[str] = []
         for n_ in [name, *names.values(), *p.alt_names[:MAX_ALT_NAMES]]:
             for w in fold(n_).split():
                 if w not in words:
                     words.append(w)
-        search_blob += (" " + " ".join(words) + "\n").encode()
-    name_off.append(len(names_blob))
-    search_off.append(len(search_blob))
+        text_off.append(len(text))
+        text += "\x1f".join([name] + [f"{k}\x1e{v}" for k, v in sorted(names.items())]).encode()
+        text += ("\x1d" + "".join(" " + w for w in words)).encode()
+    text_off.append(len(text))
 
     count = len(rows)
     out = bytearray(MAGIC)
-    out += struct.pack("<4I", count, len(cells), len(names_blob), len(search_blob))
+    out += struct.pack("<3I", count, len(cells), len(text))
     for cl, co, first in cells:
         out += struct.pack("<hhI", cl, co, first)
-    out += struct.pack(f"<{count}i", *lat) + struct.pack(f"<{count}i", *lon) + struct.pack(f"<{count}h", *ele)
-    out += bytes(kind) + bytes(rank) + bytes(id_type) + struct.pack(f"<{count}Q", *id_num)
-    out += struct.pack(f"<{count + 1}I", *name_off) + struct.pack(f"<{count + 1}I", *search_off)
-    out += names_blob + search_blob
+    out += struct.pack(f"<{count}H", *dlat) + struct.pack(f"<{count}H", *dlon) + struct.pack(f"<{count}h", *ele)
+    out += bytes(kind) + bytes(rank) + bytes(id_type) + b"".join(id_num)
+    out += struct.pack(f"<{count + 1}I", *text_off) + text
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bytes(out))
@@ -144,13 +149,14 @@ def write_world_file(path: Path | str, peaks: list[Peak]) -> int:
 
 
 def read_world_file(path: Path | str) -> list[dict]:
-    """The peaks of a ``PKW1`` file as dicts (id, name, names, lat, lon, ele, kind, importance, search); for
+    """The peaks of a ``PKW2`` file as dicts (id, name, names, lat, lon, ele, kind, importance, search); for
     tests and inspection."""
     data = Path(path).read_bytes()
     if data[:4] != MAGIC:
-        raise ValueError("not a PKW1 file")
-    count, ncells, names_len, search_len = struct.unpack_from("<4I", data, 4)
-    o = 20 + 8 * ncells
+        raise ValueError("not a PKW2 file")
+    count, ncells, text_len = struct.unpack_from("<3I", data, 4)
+    cells = [struct.unpack_from("<hhI", data, 16 + 8 * c) for c in range(ncells)]
+    o = 16 + 8 * ncells
 
     def take(fmt: str, n: int) -> tuple:
         nonlocal o
@@ -158,23 +164,26 @@ def read_world_file(path: Path | str) -> list[dict]:
         o += struct.calcsize(f"<{n}{fmt}")
         return vals
 
-    lat, lon, ele = take("i", count), take("i", count), take("h", count)
+    dlat, dlon, ele = take("H", count), take("H", count), take("h", count)
     kind, rank, id_type = take("B", count), take("B", count), take("B", count)
-    id_num = take("Q", count)
-    name_off, search_off = take("I", count + 1), take("I", count + 1)
-    names_blob = data[o:o + names_len]
-    search_blob = data[o + names_len:o + names_len + search_len]
+    id_num = [int.from_bytes(data[o + 5 * i:o + 5 * i + 5], "little") for i in range(count)]
+    o += 5 * count
+    text_off = take("I", count + 1)
+    text = data[o:o + text_len]
     out = []
-    for i in range(count):
-        fields = names_blob[name_off[i]:name_off[i + 1]].decode().split("\x1f")
-        t, n = id_type[i], id_num[i]
-        la, lo = lat[i] / 1e6, lon[i] / 1e6
-        pid = {0: f"wd:Q{n}", 1: f"osm:n{n}", 2: f"gn:{n}"}.get(t) or \
-            f"ll:{la:.5f},{lo:.5f}" + (f"#{n}" if n else "")
-        out.append({"id": pid, "name": fields[0], "names": dict(f.split("\x1e", 1) for f in fields[1:]),
-                    "lat": la, "lon": lo, "ele": None if ele[i] == UNKNOWN_ELE else ele[i],
-                    "kind": KIND_NAMES[kind[i]], "importance": rank[i] / 255,
-                    "search": search_blob[search_off[i]:search_off[i + 1]].decode()})
+    for c, (cl, co, first) in enumerate(cells):
+        end = cells[c + 1][2] if c + 1 < ncells else count
+        for i in range(first, end):
+            entry = text[text_off[i]:text_off[i + 1]].decode()
+            shown, search = entry.split("\x1d", 1)
+            fields = shown.split("\x1f")
+            t, n = id_type[i], id_num[i]
+            la, lo = cl + dlat[i] / SCALE, co + dlon[i] / SCALE
+            pid = {0: f"wd:Q{n}", 1: f"osm:n{n}", 2: f"gn:{n}"}.get(t) or \
+                f"ll:{la:.5f},{lo:.5f}" + (f"#{n}" if n else "")
+            out.append({"id": pid, "name": fields[0], "names": dict(f.split("\x1e", 1) for f in fields[1:]),
+                        "lat": la, "lon": lo, "ele": None if ele[i] == UNKNOWN_ELE else ele[i],
+                        "kind": KIND_NAMES[kind[i]], "importance": rank[i] / 255, "search": search})
     return out
 
 

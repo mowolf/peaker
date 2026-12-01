@@ -11,10 +11,13 @@ struct WorldPeaksTests {
         #expect(matterhorn.name == "Matterhorn")
         #expect(matterhorn.names == ["it": "Cervino"])
         #expect(matterhorn.elevation == 4478)
-        #expect(abs(matterhorn.coordinate.latitude - 45.9763) < 1e-9)
-        #expect(abs(matterhorn.coordinate.longitude - 7.6586) < 1e-9)
-        #expect(world.peak(id: "osm:n2")?.kind == "volcano")
-        #expect(world.peak(id: "osm:n2")?.coordinate.longitude == -78.437)
+        // Offsets in the 1° cell: within 1/65536° (~1.7 m).
+        #expect(abs(matterhorn.coordinate.latitude - 45.9763) < 1e-5)
+        #expect(abs(matterhorn.coordinate.longitude - 7.6586) < 1e-5)
+        let volcano = try #require(world.peak(id: "osm:n2"))
+        #expect(volcano.kind == "volcano")
+        #expect(abs(volcano.coordinate.latitude + 0.0736) < 1e-5)  // south and west of 0°: negative cells
+        #expect(abs(volcano.coordinate.longitude + 78.437) < 1e-5)
         #expect(world.peak(id: "osm:n999") == nil)
     }
 
