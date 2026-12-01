@@ -327,7 +327,9 @@ struct HistoryImportView: View {
             } description: {
                 Text(importer.failed > 0 ? "\(importer.failed) couldn't be saved." : "They're in your peak book, with their tracks.")
             } actions: {
-                Button("Done") { dismiss() }.buttonStyle(.glassProminent)
+                Button("Done") { dismiss() }
+                    .buttonStyle(.glassProminent)
+                    .tint(.green)
             }
         }
     }
@@ -467,6 +469,9 @@ private struct HistoryReview: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
+            // The accent colour is white in dark mode: a prominent button needs its own colour, or its white label
+            // disappears on a white button.
+            .tint(.green)
             .controlSize(.large)
             .disabled(count == 0)
             .padding(.horizontal, 16)
@@ -509,7 +514,7 @@ private struct CandidateRow: View {
             HStack(spacing: 12) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(c.title(language: settings.peakLanguage))
                         .lineLimit(1)

@@ -85,6 +85,7 @@ struct DownloadsView: View {
                 } actions: {
                     Button("Try again") { Task { await packs.refreshCatalog() } }
                         .buttonStyle(.glassProminent)
+                        .tint(.blue)  // the accent colour is white in dark mode: white on white
                 }
             }
         } else if packs.catalog == nil {
