@@ -1,11 +1,11 @@
 import PeakerKit
 import SwiftUI
 
-/// The peak book: statistics, the wishlist and climbed peaks by year; a filter narrows it to climbed peaks or the
-/// wishlist. Entries open to read (`EntryView`); new ones in the editor.
+/// The peak book, as the content of the sheet on the map: a header with search and actions, the statistics,
+/// the filter chips, the wishlist and climbed peaks by year. Entries, the editor, peak cards and search are
+/// pushed in the same stack (`AppModel.bookPath`), so the map behind the sheet can show what is open.
 struct PeakBookView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, climbed, wishlist
@@ -17,47 +17,41 @@ struct PeakBookView: View {
             case .wishlist: "Wishlist"
             }
         }
-        var icon: String {
-            switch self {
-            case .all: "book"
-            case .climbed: "checkmark.circle"
-            case .wishlist: "heart"
-            }
-        }
     }
 
     @State private var filter = Filter.all
     /// Only entries with this tag (a group of the user's own), or all.
     @State private var tag: String?
-    @State private var query = ""
-    @State private var path: [Route] = []
-
-    /// An entry to read, or (for a new one) the editor.
-    enum Route: Hashable {
-        case entry(String)
-        case editor(String)
-    }
     @State private var pendingDelete: StoredEntry?
     @State private var importsHistory = false
     @State private var error: String?
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var model = model
+        NavigationStack(path: $model.bookPath) {
             list
                 .overlay { emptyState(isEmpty: shownEntries.isEmpty) }
-                .navigationTitle("Peak book")
-                .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $query, prompt: "Peaks, notes, companions")
-                .toolbar { toolbar }
-                .navigationDestination(for: Route.self) { route in
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    BookHeader(onNewEntry: newEntry, onImport: { importsHistory = true })
+                }
+                .navigationDestination(for: AppModel.BookRoute.self) { route in
                     switch route {
                     case .entry(let fileName): EntryView(fileName: fileName)
                     case .editor(let fileName): editor(for: fileName)
+                    case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
+                    case .search: BookSearchView()
                     }
                 }
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
                 .task { await model.peakBook.reload() }  // pick up edits made in the Files app
                 .sheet(isPresented: $importsHistory) { HistoryImportView() }
+        }
+        // An entry opened (from the list or search): the map behind the sheet goes to its peak.
+        .onChange(of: model.bookPath) { old, new in
+            guard new.count > old.count, case .entry(let fileName)? = new.last,
+                  let stored = model.peakBook.entries.first(where: { $0.fileName == fileName }) else { return }
+            model.previewOnMap(stored)
         }
     }
 
@@ -67,18 +61,18 @@ struct PeakBookView: View {
 
     private var list: some View {
         let book = model.peakBook
-        let tags = book.knownTags
         return List {
-            if !tags.isEmpty {
+            MapStatusRow()
+            if filter != .wishlist && tag == nil && !book.entries.isEmpty {
                 Section {
-                    TagFilterRow(tags: tags, selection: $tag.animation())
+                    StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            if filter != .wishlist && tag == nil && query.isEmpty && !book.entries.isEmpty {
+            if !book.entries.isEmpty {
                 Section {
-                    StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))
+                    FilterRow(tags: book.knownTags, filter: $filter.animation(), tag: $tag.animation())
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -86,59 +80,16 @@ struct PeakBookView: View {
             ForEach(sections(shownEntries), id: \.title) { section in
                 Section(section.title) {
                     ForEach(section.entries) { stored in
-                        NavigationLink(value: Route.entry(stored.fileName)) { BookRow(stored: stored) }
+                        NavigationLink(value: AppModel.BookRoute.entry(stored.fileName)) { BookRow(stored: stored) }
                             .swipeActions {
                                 // Not role .destructive: that removes the row at once, while the entry is only
                                 // deleted after the confirmation; the list then no longer matched its data (crash).
                                 Button("Delete", systemImage: "trash") { pendingDelete = stored }
                                     .tint(.red)
                             }
-                            .swipeActions(edge: .leading) {
-                                if let peak = stored.entry.peaks.first, peak.coordinate != nil {
-                                    Button("Map", systemImage: "map") {
-                                        model.circleOnMap(peak, resolvedID: stored.resolvedIDs.first.flatMap { $0 })
-                                    }
-                                    .tint(.blue)
-                                }
-                            }
                     }
                 }
             }
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark") { dismiss() }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            // Like Mail's filter: the symbol is filled while a filter is on.
-            Menu {
-                Picker("Show", selection: $filter.animation()) {
-                    ForEach(Filter.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
-                }
-                let tags = model.peakBook.knownTags
-                if !tags.isEmpty {
-                    Picker("Tag", selection: $tag.animation()) {
-                        Label("All tags", systemImage: "tag").tag(String?.none)
-                        ForEach(tags, id: \.self) { Text(EntryTags.display($0)).tag(String?.some($0)) }
-                    }
-                }
-            } label: {
-                Label("Filter", systemImage: filter == .all && tag == nil ? "line.3.horizontal.decrease"
-                                                                          : "line.3.horizontal.decrease.circle.fill")
-            }
-            .accessibilityValue(filter.title)
-        }
-        ToolbarSpacer(.fixed, placement: .primaryAction)
-        ToolbarItem(placement: .primaryAction) {
-            Menu("More", systemImage: "ellipsis") {
-                Button("Import History…", systemImage: "square.and.arrow.down") { importsHistory = true }
-            }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button("New Entry", systemImage: "square.and.pencil", action: newEntry)
         }
     }
 
@@ -172,7 +123,7 @@ struct PeakBookView: View {
             case .wishlist: if !Self.isWish(stored) { return false }
             }
             if let tag, !EntryTags.contains(stored.entry.tags, tag) { return false }
-            return query.isEmpty || matches(stored, query)
+            return true
         }
     }
 
@@ -200,7 +151,8 @@ struct PeakBookView: View {
         return out
     }
 
-    private func matches(_ stored: StoredEntry, _ query: String) -> Bool {
+    /// Whether an entry mentions the text: peaks, notes, companions, tags, huts, difficulty, weather.
+    static func matches(_ stored: StoredEntry, _ query: String) -> Bool {
         let e = stored.entry
         let weather = e.tour.weather.map { WeatherCondition(word: $0)?.localizedName ?? $0 }
         let difficulty = e.tour.difficulty.flatMap { [$0, Difficulty($0).localizedText] }
@@ -213,15 +165,13 @@ struct PeakBookView: View {
     @ViewBuilder
     private func emptyState(isEmpty: Bool) -> some View {
         if isEmpty {
-            if !query.isEmpty {
-                ContentUnavailableView.search(text: query)
-            } else if let tag {
+            if let tag {
                 ContentUnavailableView("No entries with \(EntryTags.display(tag))", systemImage: "tag",
                                        description: Text(filter == .all ? "Add the tag to an entry in its editor."
-                                                                        : "Try “All entries” in the filter."))
+                                                                        : "Tap “All” to see all entries."))
             } else if filter == .all {
                 ContentUnavailableView("Your peak book is empty", systemImage: "book",
-                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: … › Import History."))
+                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: swipe up, then … › Import History."))
             } else if filter == .climbed {
                 ContentUnavailableView("No climbs yet", systemImage: "mountain.2",
                                        description: Text("Tap a peak in the view and choose “Mark as climbed”, or write a new entry."))
@@ -238,7 +188,8 @@ struct PeakBookView: View {
             : PeakEntry(date: nil, status: .summited, peaks: [])  // the date is picked in the editor
         do {
             let stored = try model.peakBook.create(entry, resolvedIDs: [])
-            path.append(.editor(stored.fileName))
+            model.bookDetent = .full
+            model.bookPath.append(.editor(stored.fileName))
         } catch {
             self.error = error.localizedDescription
         }
@@ -284,7 +235,7 @@ private struct DeleteConfirmation: ViewModifier {
 }
 
 /// One entry in the list: status, peaks, date or title, companions.
-private struct BookRow: View {
+struct BookRow: View {
     @Environment(AppModel.self) private var model
     let stored: StoredEntry
 
@@ -481,18 +432,26 @@ private struct StatsCard: View {
     }
 }
 
-/// The user's tags as chips that scroll sideways: tap one to show only its entries, again (or "All") for all.
-private struct TagFilterRow: View {
+/// What the list shows, as chips that scroll sideways: all, climbed or the wishlist, then the user's tags.
+/// Tap a chip again (or "All") to show everything.
+private struct FilterRow: View {
     let tags: [String]
-    @Binding var selection: String?
+    @Binding var filter: PeakBookView.Filter
+    @Binding var tag: String?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("All", selected: selection == nil) { selection = nil }
-                ForEach(tags, id: \.self) { tag in
-                    let selected = selection.map { EntryTags.contains([$0], tag) } ?? false
-                    chip(EntryTags.display(tag), selected: selected) { selection = selected ? nil : tag }
+                chip("All", selected: filter == .all && tag == nil) {
+                    filter = .all
+                    tag = nil
+                }
+                ForEach([PeakBookView.Filter.climbed, .wishlist]) { f in
+                    chip(f.title, selected: filter == f) { filter = filter == f ? .all : f }
+                }
+                ForEach(tags, id: \.self) { t in
+                    let selected = tag.map { EntryTags.contains([$0], t) } ?? false
+                    chip(EntryTags.display(t), selected: selected) { tag = selected ? nil : t }
                 }
             }
             .padding(.horizontal, 20)

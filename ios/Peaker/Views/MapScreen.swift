@@ -18,7 +18,6 @@ struct MapScreen: View {
     @State private var tiltStart: Float?
     /// Drag translation when panning resumed after a tilt, so the map doesn't jump.
     @State private var dragOrigin: CGSize = .zero
-    @State private var showsSearch = false
     @State private var labelMemory = MapLabelMemory()
 
     var body: some View {
@@ -52,12 +51,9 @@ struct MapScreen: View {
         }
         .ignoresSafeArea()
         .overlay(alignment: .top) { MapTopControls() }
-        .overlay(alignment: .bottom) { MapBottomControls(showsSearch: $showsSearch) }
-        .sheet(isPresented: $showsSearch) {
-            PeakPickerView(title: "Find on map", allowsTypedName: false) { peak in
-                model.circleOnMap(peak)
-            }
-        }
+        .overlay { FinderButton() }
+        // The book sheet always lies on the map (collapsed, card or whole book); it goes when the finder opens.
+        .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
             await model.showStartView()
@@ -87,9 +83,7 @@ struct MapScreen: View {
     }
 
     private func select(_ peak: PeakInfo) {
-        let from = model.currentViewpoint ?? peak.coordinate
-        model.selectedPeak = VisiblePeak(peak: peak, azimuth: Geo.bearing(from: from, to: peak.coordinate), altitude: 0,
-                               distance: Geo.distance(from, peak.coordinate))
+        model.showPeakCard(peak, circle: false)
     }
 
     // MARK: - Gestures
@@ -470,63 +464,25 @@ struct MapSceneView: UIViewRepresentable {
 
 // MARK: - Controls
 
-/// Settings on the left; 2D/3D and "my position" on the right (north only while turned); a note while an area
-/// is being built.
+/// Right: 2D/3D, "my position" and the map style in one pill; north below it only while the map is turned.
+/// Left: a spinner while an area is being built. Everything else (search, settings, status) is in the book sheet.
 private struct MapTopControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let map = model.map
-        VStack(spacing: 10) {
-        // The same bar as in the peak finder; its compass follows the map's direction.
-        HeadingBar(heading: Double(map.mode == .globe ? map.globe.heading : map.camera.heading))
         HStack(alignment: .top) {
-            GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
-                Image(systemName: "gearshape").font(.title3)
-            }
-            Spacer()
-            if map.isBuilding {
+            if model.map.isBuilding {
                 ProgressView()
                     .padding(12)
                     .glassEffect(.regular, in: .circle)
-            } else if map.mode == .flat && map.regional == nil {
-                Text("Waiting for your position…")
-                    .font(.footnote.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
-            } else if map.mode == .flat && map.regional?.hasData == false {
-                Text("No offline data here")
-                    .font(.footnote.weight(.medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .transition(.blurReplace)
             }
             Spacer()
             viewControls
         }
-        }
+        .animation(.smooth, value: model.map.isBuilding)
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .overlay(alignment: .bottom) {
-            if let missing = model.missingCountry, map.mode == .flat {
-                Button { model.showDownloads = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.down.circle.fill").font(.title3).foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("\(missing.name) isn't downloaded yet").font(.footnote.weight(.semibold))
-                            Text("Download it to see its mountains in 3D.").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .contentShape(.rect(cornerRadius: 20))
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
-                }
-                .buttonStyle(PressScaleStyle())
-                .alignmentGuide(.bottom) { $0[.top] - 12 }
-            }
-        }
     }
 
     private var heading: Float { model.map.mode == .globe ? model.map.globe.heading : model.map.camera.heading }
@@ -534,8 +490,6 @@ private struct MapTopControls: View {
     /// Turned away from north by more than a degree: only then is the north button shown.
     private var isRotated: Bool { min(heading, 360 - heading) > 1 }
 
-    /// One glass pill: 2D/3D (flat map only) above "my position"; a north button appears below only while the
-    /// map is turned (like a compass that hides itself when north is up).
     private var viewControls: some View {
         let map = model.map
         return GlassEffectContainer(spacing: 10) {
@@ -550,6 +504,8 @@ private struct MapTopControls: View {
                     pillButton("My position", action: locate) {
                         Image(systemName: "location.fill").font(.title3)
                     }
+                    Divider().frame(width: 28)
+                    MapStyleMenu()
                 }
                 .glassEffect(.regular, in: .capsule)
                 if isRotated {
@@ -596,19 +552,62 @@ private struct MapTopControls: View {
     }
 }
 
-/// Bottom bar, laid out like the peak finder's: peak book, switch to the peak finder, search.
-private struct MapBottomControls: View {
+/// The map's look, right on the map: style, which peaks are labelled, height exaggeration.
+private struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
-    @Binding var showsSearch: Bool
+    private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
 
     var body: some View {
-        ModeBar(onPeakBook: { model.showPeakBook = true }, onSearch: { showsSearch = true }) {
-            GlassCircleButton(title: "Peak finder", action: { model.screen = .finder }) {
-                Image(systemName: "binoculars.fill").font(.title3)
+        @Bindable var settings = model.settings
+        Menu {
+            Picker("Style", selection: $settings.mapStyle) {
+                ForEach(MapStyleChoice.allCases) { Text($0.title).tag($0) }
             }
+            Picker("Peaks", selection: $settings.mapPeakFilter) {
+                ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Height exaggeration", selection: exaggeration) {
+                ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Image(systemName: "square.3.layers.3d")
+                .font(.title3)
+                .frame(width: 52, height: 48)
+                .contentShape(Rectangle())
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .accessibilityLabel("Map style")
+    }
+
+    /// The nearest of the offered steps (the setting used to be a slider in 0.1 steps).
+    private var exaggeration: Binding<Double> {
+        Binding(get: {
+            let value = model.settings.mapExaggeration
+            return Self.exaggerations.min { abs($0 - value) < abs($1 - value) } ?? value
+        }, set: { model.settings.mapExaggeration = $0 })
+    }
+}
+
+/// Switch to the peak finder: rides on the book sheet's top edge, out of the way while the sheet is large.
+private struct FinderButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let top = model.bookSheetTop ?? frame.maxY
+            // Hidden once the sheet covers most of the screen (the whole book).
+            let shown = top > frame.minY + frame.height * 0.4
+            GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
+                              action: { model.screen = .finder }) {
+                Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
+            }
+            .position(x: frame.width - 16 - 26, y: min(top, frame.maxY) - frame.minY - 12 - 26)
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .animation(.smooth(duration: 0.2), value: shown)
+        }
+        .ignoresSafeArea()
     }
 }
 

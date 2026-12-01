@@ -10,10 +10,9 @@ struct RootView: View {
         Group {
             switch model.screen {
             case .map: MapScreen()
-            case .finder: ViewerView()
+            case .finder: ViewerView().modifier(ViewerSheets())
             }
         }
-        .modifier(ViewerSheets())
         .modifier(ViewerLifecycle())
     }
 }
@@ -63,8 +62,8 @@ struct ViewerView: View {
     }
 }
 
-/// Peak details, offline maps and settings sheets. (Separate from `ViewerView.body`, which otherwise took
-/// Xcode > 300 ms to type-check.)
+/// The peak finder's sheets: peak details and search, plus settings and offline maps. (Separate from
+/// `ViewerView.body`, which otherwise took Xcode > 300 ms to type-check.)
 private struct ViewerSheets: ViewModifier {
     @Environment(AppModel.self) private var model
 
@@ -75,18 +74,27 @@ private struct ViewerSheets: ViewModifier {
                 PeakDetailView(visible: peak)
                     .presentationDetents([.height(420), .large])
             }
+            .sheet(isPresented: $model.showSearch) {
+                PeakSearchView()
+                    .presentationDetents([.medium, .large])
+            }
+            .modifier(AppSheets())
+    }
+}
+
+/// Settings and offline maps. On the map they are presented from the book sheet (only one sheet can be
+/// presented from a view, and the book sheet always is); in the finder from the finder itself.
+struct AppSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        content
             .sheet(isPresented: $model.showDownloads) {
                 DownloadsView()
             }
             .sheet(isPresented: $model.showSettings) {
                 SettingsView()
-            }
-            .sheet(isPresented: $model.showPeakBook) {
-                PeakBookView()
-            }
-            .sheet(isPresented: $model.showSearch) {
-                PeakSearchView()
-                    .presentationDetents([.medium, .large])
             }
     }
 }
@@ -154,11 +162,18 @@ private struct TopBar: View {
     var body: some View {
         VStack(spacing: 10) {
             HeadingBar()
-            // Settings below the bar, on the left, as on the map.
+            // Back to the map on the left, settings on the right.
             HStack(spacing: 8) {
-                GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
-                    Image(systemName: "gearshape").font(.title3)
+                Button { model.openMap() } label: {
+                    Label("Map", systemImage: "chevron.down")
+                        .font(.headline)
+                        .padding(.horizontal, 18)
+                        .frame(height: 52)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular, in: .capsule)
                 }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Back to the map")
                 Spacer()
                 if model.horizonStore.isComputing {
                     ProgressView()
@@ -166,6 +181,9 @@ private struct TopBar: View {
                         .padding(10)
                         .glassEffect(.regular, in: .circle)
                         .transition(.blurReplace)
+                }
+                GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
+                    Image(systemName: "gearshape").font(.title3)
                 }
             }
             .animation(.smooth, value: model.horizonStore.isComputing)
@@ -442,53 +460,31 @@ private struct EyeHeightSlider: View {
 
 // MARK: - Bottom controls
 
-/// The peak finder's bottom bar, laid out like the map's (`ModeBar`): peak book on the left, search on the right,
-/// and in the middle the phone-following (immersive) toggle, the switch back to the map, and the camera.
+/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles, and search.
 private struct ControlBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ModeBar(onPeakBook: { model.showPeakBook = true }, onSearch: { model.showSearch = true }) {
-            ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
-                         icon: "gyroscope", isOn: model.isFollowingDevice) {
-                model.setFollowing(!model.isFollowingDevice)
-            }
-            .disabled(!model.motion.isAvailable)
-
-            GlassCircleButton(title: "Map", action: { model.openMap() }) {
-                Image(systemName: "map.fill").font(.title3)
-            }
-
-            ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
-                         icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
-                model.setCamera(!model.showsCamera)
-            }
-        }
-        .animation(.smooth, value: model.isFollowingDevice)
-        .animation(.smooth, value: model.showsCamera)
-    }
-}
-
-/// The bottom bar of both modes: peak book left, `center` in the middle, search right.
-struct ModeBar<Center: View>: View {
-    let onPeakBook: () -> Void
-    let onSearch: () -> Void
-    @ViewBuilder let center: () -> Center
-
-    var body: some View {
         GlassEffectContainer(spacing: 16) {
             HStack(spacing: 12) {
-                GlassCircleButton(title: "Peak book", action: onPeakBook) {
-                    Image(systemName: "book").font(.title3)
+                ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
+                             icon: "gyroscope", isOn: model.isFollowingDevice) {
+                    model.setFollowing(!model.isFollowingDevice)
+                }
+                .disabled(!model.motion.isAvailable)
+
+                ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
+                             icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
+                    model.setCamera(!model.showsCamera)
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 12) { center() }
-                Spacer(minLength: 0)
-                GlassCircleButton(title: "Find a peak", action: onSearch) {
+                GlassCircleButton(title: "Find a peak", action: { model.showSearch = true }) {
                     Image(systemName: "magnifyingglass").font(.title3)
                 }
             }
         }
+        .animation(.smooth, value: model.isFollowingDevice)
+        .animation(.smooth, value: model.showsCamera)
     }
 }
 

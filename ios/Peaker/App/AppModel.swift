@@ -75,24 +75,47 @@ final class AppModel {
     var pitchOffset: Double = 0
     var isAlignedByHand: Bool { headingOffset != 0 || pitchOffset != 0 }
 
+    /// A peak tapped in the peak finder: its details as a sheet there. (On the map, peaks open in the book sheet.)
     var selectedPeak: VisiblePeak?
     var showDownloads = false
     var showSettings = false
+    /// The peak finder's search.
     var showSearch = false
-    var showPeakBook = false
     /// The app's two modes: the 3D map (start screen) and the peak finder (camera / panorama).
     enum Screen { case map, finder }
     var screen = Screen.map
+
+    /// The sheet that always lies on the map: the peak book, peak cards and search. Collapsed to a search bar,
+    /// a card with the stats, or the whole book.
+    enum BookDetent { case bar, peek, full }
+    var bookDetent = BookDetent.peek
+    /// What the book sheet shows on top of the book.
+    enum BookRoute: Hashable {
+        case entry(String)
+        case editor(String)
+        case peak(VisiblePeak)
+        case search
+
+        /// Peak cards and search are replaced by the next peak card instead of piling up.
+        var isTransient: Bool {
+            switch self {
+            case .peak, .search: true
+            case .entry, .editor: false
+            }
+        }
+    }
+    var bookPath: [BookRoute] = []
+    /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
+    var bookSheetTop: CGFloat?
 
     /// Country of the start view whose data isn't downloaded yet (the map offers the download).
     private(set) var missingCountry: Catalog.CountryEntry?
     @ObservationIgnored private var startViewShown = false
 
-    /// Show a place on the map (a peak: highlighted). Closes sheets, switches to the map.
+    /// Show a place on the map (a peak: highlighted). Closes the finder's sheets, switches to the map.
     func showOnMap(coordinate: GeoCoordinate, peakID: String?) {
         if let peakID { map.highlightedPeakID = peakID }
         selectedPeak = nil
-        showPeakBook = false
         showSearch = false
         showSettings = false
         showDownloads = false
@@ -101,7 +124,8 @@ final class AppModel {
                   packVersion: packs.version)
     }
 
-    /// Map search and the peak book's "Map": switch to the map and circle the peak (cinematic view).
+    /// An entry's "Show on map": switch to the map, lower the book sheet so the map shows, and circle the peak
+    /// (cinematic view). The entry stays open in the sheet.
     func circleOnMap(_ peak: PeakEntry.Peak, resolvedID: String? = nil) {
         guard let coordinate = peak.coordinate else { return }
         let databases = packs.snapshot().peakDatabases
@@ -110,10 +134,35 @@ final class AppModel {
             ?? PeakInfo(id: id ?? "\(coordinate.latitude),\(coordinate.longitude)", name: peak.displayName,
                         coordinate: coordinate, elevation: peak.elevation, importance: 1)
         selectedPeak = nil
-        showPeakBook = false
         showSearch = false
         screen = .map
+        if bookDetent == .full { bookDetent = .peek }
         map.startCinematic(around: info, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
+    }
+
+    /// A peak tapped on the map or found in its search: its card in the book sheet. Found peaks are also circled
+    /// on the map (`circle`); a tapped one is already in view.
+    func showPeakCard(_ peak: PeakInfo, circle: Bool) {
+        let from = currentViewpoint ?? peak.coordinate
+        let visible = VisiblePeak(peak: peak, azimuth: Geo.bearing(from: from, to: peak.coordinate), altitude: 0,
+                                  distance: Geo.distance(from, peak.coordinate))
+        while let last = bookPath.last, last.isTransient { bookPath.removeLast() }
+        bookPath.append(.peak(visible))
+        screen = .map
+        bookDetent = .peek
+        if circle {
+            map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
+        } else {
+            map.highlightedPeakID = peak.id
+        }
+    }
+
+    /// An entry opened in the book: the map behind the sheet moves to its first peak.
+    func previewOnMap(_ stored: StoredEntry) {
+        guard let peak = stored.entry.peaks.first, let coordinate = peak.coordinate else { return }
+        map.stopCinematic()
+        map.highlightedPeakID = stored.resolvedIDs.first.flatMap { $0 } ?? peak.id
+        map.focus(on: coordinate, distance: 9, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
     }
 
     /// The map around your position (or the start view, the first time).
@@ -341,7 +390,7 @@ final class AppModel {
 
     func start() async {
         // UI tests (PeakerUITests) start in the peak book.
-        if ProcessInfo.processInfo.arguments.contains("-UITestOpenPeakBook") { showPeakBook = true }
+        if ProcessInfo.processInfo.arguments.contains("-UITestOpenPeakBook") { bookDetent = .full }
         location.onUpdate = { [weak self] _ in
             Task { await self?.recompute() }
         }

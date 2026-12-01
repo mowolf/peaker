@@ -5,66 +5,77 @@ struct PeakDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let visible: VisiblePeak
+    /// Pushed in the book sheet on the map (back button there) instead of being its own sheet in the finder.
+    var inSheet = false
     @State private var about: (lang: String, title: String, text: String)?
 
     var body: some View {
+        if inSheet {
+            content
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var content: some View {
         let peak = visible.peak
         let settings = model.settings
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(peak.displayName(language: model.settings.peakLanguage))
-                            .font(.largeTitle.bold())
-                        if !otherNames.isEmpty {
-                            Text(otherNames.joined(separator: " · "))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(String(format: "%.5f°, %.5f°", peak.coordinate.latitude, peak.coordinate.longitude))
-                            .font(.footnote.monospacedDigit())
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(peak.displayName(language: model.settings.peakLanguage))
+                        .font(.largeTitle.bold())
+                    if !otherNames.isEmpty {
+                        Text(otherNames.joined(separator: " · "))
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
                     }
+                    Text(String(format: "%.5f°, %.5f°", peak.coordinate.latitude, peak.coordinate.longitude))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
 
-                    PeakBookSection(peak: peak)
+                PeakBookSection(peak: peak)
 
-                    if peak.elevation != nil || (peak.prominence ?? 0) > 0 {
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                            if let e = peak.elevation {
-                                Stat(title: "Elevation", value: settings.elevation(e), icon: "mountain.2")
-                            }
-                            if let p = peak.prominence, p > 0 {
-                                Stat(title: "Prominence", value: settings.elevation(p), icon: "chart.line.uptrend.xyaxis")
-                            }
+                if peak.elevation != nil || (peak.prominence ?? 0) > 0 {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        if let e = peak.elevation {
+                            Stat(title: "Elevation", value: settings.elevation(e), icon: "mountain.2")
+                        }
+                        if let p = peak.prominence, p > 0 {
+                            Stat(title: "Prominence", value: settings.elevation(p), icon: "chart.line.uptrend.xyaxis")
                         }
                     }
-
-                    FinderRow(visible: visible) {
-                        model.findInPeakFinder(visible)
-                        dismiss()
-                    }
-
-                    if let about {
-                        AboutSection(about: about)
-                    } else if let url = wikipediaURL {
-                        Link(destination: url) {
-                            Label("Wikipedia", systemImage: "book")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.glass)
-                        .controlSize(.large)
-                    }
                 }
-                .padding(20)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+
+                FinderRow(visible: visible) {
+                    model.findInPeakFinder(visible)
+                    if !inSheet { dismiss() }  // in the book sheet, the card stays for when you come back
+                }
+
+                if let about {
+                    AboutSection(about: about)
+                } else if let url = wikipediaURL {
+                    Link(destination: url) {
+                        Label("Wikipedia", systemImage: "book")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
                 }
             }
-            .task(id: peak.id) { loadAbout() }
+            .padding(20)
         }
+        .task(id: peak.id) { loadAbout() }
     }
 
     /// The Wikipedia intro stored with the peak data: in your language, else English, else the local one.
