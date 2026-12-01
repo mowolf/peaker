@@ -41,6 +41,9 @@ struct ViewerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            EyeHeightSlider()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 12)
         }
     }
 
@@ -104,7 +107,7 @@ private struct ViewerLifecycle: ViewModifier {
                     model.horizonStore.refreshSun()
                 }
             }
-            // The view-distance slider and eye-height stepper change in steps: wait until they rest before the
+            // The view-distance and eye-height sliders change in steps: wait until they rest before the
             // (expensive) recompute. Cancelled and restarted on every change.
             .task(id: [model.settings.maxDistanceKm, model.settings.eyeHeight]) {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -345,6 +348,95 @@ private struct SearchTargetChip: View {
         if abs(turn) <= Self.aheadTolerance { return "Ahead" }
         let degrees = Int(abs(turn).rounded())
         return turn > 0 ? "Turn \(degrees)° right" : "Turn \(degrees)° left"
+    }
+}
+
+// MARK: - Eye height
+
+/// Eye height above the ground, on the right edge: a vertical slider from the ground up to 10 km (from there the
+/// horizon is already beyond the longest view distance, so higher shows nothing more). Logarithmic, so the first
+/// metres are as easy to set as kilometres. Dragging moves the knob relative to where it was (no jump on touch).
+private struct EyeHeightSlider: View {
+    @Environment(AppModel.self) private var model
+    @State private var dragStart: Double?
+
+    static let maxHeight = 10_000.0
+    private static let scale = log(maxHeight + 1)
+    private static let knob: CGFloat = 22
+
+    /// Height (m) ⇄ slider position 0…1.
+    static func position(_ metres: Double) -> Double { log(max(0, metres) + 1) / scale }
+    static func height(_ position: Double) -> Double {
+        let h = exp(min(max(position, 0), 1) * scale) - 1
+        let step: Double = h < 10 ? 0.1 : h < 100 ? 1 : h < 1000 ? 10 : 100
+        return min(maxHeight, (h / step).rounded() * step)
+    }
+
+    var body: some View {
+        let position = Self.position(model.settings.eyeHeight)
+        VStack(spacing: 8) {
+            Image(systemName: "arrow.up.and.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            GeometryReader { geo in
+                let travel = Swift.max(1, geo.size.height - Self.knob)
+                let lift = Self.knob / 2 + travel * position
+                ZStack(alignment: .bottom) {
+                    Capsule().fill(.white.opacity(0.22)).frame(width: 4)
+                    Capsule().fill(.white).frame(width: 4, height: lift)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: Self.knob, height: Self.knob)
+                        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                        .offset(y: -(lift - Self.knob / 2))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let start = dragStart ?? position
+                            if dragStart == nil { dragStart = start }
+                            set(Self.height(start - value.translation.height / travel))
+                        }
+                        .onEnded { _ in dragStart = nil }
+                )
+            }
+            Text(label)
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 4)
+        .frame(width: 50, height: 240)
+        .glassEffect(.regular, in: .capsule)
+        .sensoryFeedback(.selection, trigger: model.settings.eyeHeight == 0 || model.settings.eyeHeight == Self.maxHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Eye height")
+        .accessibilityValue(label)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: set(Self.height(position + 0.05))
+            case .decrement: set(Self.height(position - 0.05))
+            @unknown default: break
+            }
+        }
+    }
+
+    private func set(_ metres: Double) {
+        if metres != model.settings.eyeHeight { model.settings.eyeHeight = metres }
+    }
+
+    private var label: String {
+        let h = model.settings.eyeHeight
+        if model.settings.units == .metric {
+            if h < 10 { return String(format: "%.1f m", h) }
+            if h < 1000 { return "\(Int(h.rounded())) m" }
+            return String(format: "%.1f km", h / 1000)
+        }
+        let feet = h / 0.3048
+        return feet < 10_000 ? "\(Int(feet.rounded())) ft" : String(format: "%.1f mi", feet / 5280)
     }
 }
 

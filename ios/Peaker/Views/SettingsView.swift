@@ -25,9 +25,6 @@ struct SettingsView: View {
                     Picker("Labels", selection: $settings.labelDensity) {
                         ForEach(LabelDensity.allCases) { Text($0.title).tag($0) }
                     }
-                    Stepper(value: $settings.eyeHeight, in: 0...50, step: 0.5) {
-                        LabeledContent("Eye height", value: model.settings.elevation(settings.eyeHeight))
-                    }
                 } header: {
                     Text("View")
                 } footer: {
