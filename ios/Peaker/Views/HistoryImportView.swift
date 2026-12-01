@@ -33,11 +33,12 @@ struct HistoryCandidate: Identifiable, Sendable {
     }
 
     /// Measure and match off the main thread; the track goes to `folder`.
-    nonisolated static func make(_ activity: Activity, original: OriginalFile?, packs: PackSnapshot,
+    /// - Parameter tiles: one loader for the whole import, so tours in the same area load the map heights once.
+    nonisolated static func make(_ activity: Activity, original: OriginalFile?, packs: PackSnapshot, tiles: TileLoader,
                                  folder: URL) async throws -> HistoryCandidate {
         let track = activity.track
         var stats = TrackStats(track)
-        if !track.hasElevations, let dem = await TrackImport.elevation(for: track, packs: packs) {
+        if !track.hasElevations, let dem = await TrackImport.elevation(for: track, packs: packs, loader: tiles) {
             let heights: (GeoCoordinate) -> Double? = { dem($0) }
             stats = TrackStats(track, elevation: heights)
         }
@@ -48,9 +49,12 @@ struct HistoryCandidate: Identifiable, Sendable {
             peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box]))
         }
         let ext = original?.fileExtension ?? "gpx"
-        let file = folder.appendingPathComponent(UUID().uuidString + "." + ext)
+        // The ID is the temporary file's name: sources' own names may repeat (two picked folders with the same
+        // layout, the same file picked twice).
+        let id = UUID().uuidString
+        let file = folder.appendingPathComponent(id + "." + ext)
         try (original?.data ?? GPXWriter.gpx(track, name: activity.name)).write(to: file)
-        return HistoryCandidate(id: activity.source, name: activity.name, kind: activity.kind, origin: activity.origin,
+        return HistoryCandidate(id: id, name: activity.name, kind: activity.kind, origin: activity.origin,
                                 day: TrackStats.day(of: track), start: activity.start, stats: stats, peaks: peaks,
                                 fingerprint: HistoryImport.Fingerprint(track), file: file, fileExtension: ext)
     }
@@ -60,13 +64,17 @@ struct HistoryCandidate: Identifiable, Sendable {
 @Observable
 final class HistoryImporter {
     enum Phase { case start, scanning, review, importing, done }
+    enum Source { case files, health }
 
     private(set) var phase = Phase.start
     /// Newest first.
     private(set) var candidates: [HistoryCandidate] = []
     var selected: Set<String> = []
-    /// Files or workouts that couldn't be read.
+    private(set) var source = Source.files
+    /// Files or workouts that couldn't be read (or entries that couldn't be written).
     private(set) var failed = 0
+    /// Files without a track (indoor activities).
+    private(set) var empty = 0
     private(set) var processed = 0
     private(set) var imported = 0
     private(set) var importTotal = 0
@@ -77,10 +85,12 @@ final class HistoryImporter {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("HistoryImport", isDirectory: true)
 
     func scanFiles(_ urls: [URL], app: AppModel) {
+        source = .files
         scan(app: app) { found in await HistoryFiles.scan(urls, found: found) }
     }
 
     func scanHealth(app: AppModel) {
+        source = .health
         scan(app: app) { found in try await HealthHistory.scan(found: found) }
     }
 
@@ -96,11 +106,12 @@ final class HistoryImporter {
 
     func dismissError() { error = nil }
 
-    private func scan(app: AppModel, source: @escaping @Sendable (@escaping FoundActivity) async throws -> Int) {
+    private func scan(app: AppModel, source: @escaping @Sendable (@escaping FoundActivity) async throws -> ScanCounts) {
         task?.cancel()
         candidates = []
         selected = []
         failed = 0
+        empty = 0
         error = nil
         known = app.peakBook.entries.map { stored in
             HistoryImport.Known(date: stored.entry.date, peakIDs: Set(stored.peakIDs), distance: stored.entry.tour.distance)
@@ -108,21 +119,26 @@ final class HistoryImporter {
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         phase = .scanning
-        let packs = app.packs.snapshot(), folder = folder
+        let packs = app.packs.snapshot(), folder = folder, tiles = TileLoader()
         task = Task.detached(priority: .userInitiated) { [self] in
             do {
-                let failures = try await source { activity, original in
+                let counts = try await source { activity, original in
                     do {
                         let candidate = try await HistoryCandidate.make(activity, original: original, packs: packs,
-                                                                        folder: folder)
+                                                                        tiles: tiles, folder: folder)
                         await self.add(candidate)
                     } catch {
                         await self.countFailure()
                     }
                 }
-                await self.finishScan(failures: failures)
+                await self.finishScan(counts)
             } catch {
-                await self.fail(error.localizedDescription)
+                // "Stop and Review" can surface as an error (a cancelled Health query): show what was found.
+                if Task.isCancelled {
+                    await self.finishScan(ScanCounts())
+                } else {
+                    await self.fail(error.localizedDescription)
+                }
             }
         }
     }
@@ -132,7 +148,10 @@ final class HistoryImporter {
         c.isKnown = HistoryImport.isKnown(day: c.day, peakIDs: Set(c.peaks.map(\.id)), distance: c.stats.distance, in: known)
         // The same tour from two sources: keep the copy with more points.
         if let i = candidates.firstIndex(where: { $0.fingerprint.isSameTour(as: c.fingerprint) }) {
-            guard c.fingerprint.points > candidates[i].fingerprint.points else { return }
+            guard c.fingerprint.points > candidates[i].fingerprint.points else {
+                try? FileManager.default.removeItem(at: c.file)
+                return
+            }
             let old = candidates[i]
             selected.remove(old.id)
             try? FileManager.default.removeItem(at: old.file)
@@ -146,12 +165,15 @@ final class HistoryImporter {
 
     private func countFailure() { failed += 1 }
 
-    private func finishScan(failures: Int) {
-        failed += failures
+    private func finishScan(_ counts: ScanCounts) {
+        guard phase == .scanning else { return }  // cancelled and closed meanwhile
+        failed += counts.failed
+        empty += counts.empty
         phase = .review
     }
 
     private func fail(_ message: String) {
+        guard phase == .scanning else { return }
         error = message
         phase = candidates.isEmpty ? .start : .review
     }
@@ -165,22 +187,30 @@ final class HistoryImporter {
         processed = 0
         imported = 0
         phase = .importing
+        failed = 0
         task = Task { [self] in
-            for c in chosen {
-                if Task.isCancelled { break }
-                // Again here: two picked tours may be the same one (and the book may have changed).
-                let ids = Set(c.peaks.map(\.id))
-                if !HistoryImport.isKnown(day: c.day, peakIDs: ids, distance: c.stats.distance, in: known) {
-                    do {
-                        try save(c, in: book, language: language)
-                        known.append(HistoryImport.Known(date: c.day, peakIDs: ids, distance: c.stats.distance))
-                        imported += 1
-                    } catch {
-                        failed += 1
+            // In batches: the peak book is redrawn once per batch, and the progress shows in between.
+            var rest = chosen[...]
+            while !rest.isEmpty, !Task.isCancelled {
+                let chunk = rest.prefix(20)
+                rest = rest.dropFirst(chunk.count)
+                book.batch {
+                    for c in chunk {
+                        // Again here: two picked tours may be the same one (and the book may have changed).
+                        let ids = Set(c.peaks.map(\.id))
+                        guard !HistoryImport.isKnown(day: c.day, peakIDs: ids, distance: c.stats.distance, in: known)
+                        else { continue }
+                        do {
+                            try save(c, in: book, language: language)
+                            known.append(HistoryImport.Known(date: c.day, peakIDs: ids, distance: c.stats.distance))
+                            imported += 1
+                        } catch {
+                            failed += 1
+                        }
                     }
                 }
-                processed += 1
-                await Task.yield()  // let the progress show
+                processed += chunk.count
+                await Task.yield()
             }
             await book.reload()  // match the new entries' peaks properly
             try? FileManager.default.removeItem(at: folder)
@@ -203,7 +233,7 @@ final class HistoryImporter {
         let data = try Data(contentsOf: c.file)
 
         // A wishlist entry for one of the peaks becomes this climb (as when marking a peak climbed).
-        if let planned = book.entries.first(where: { $0.entry.status == .planned && !ids.isDisjoint(with: $0.peakIDs) }) {
+        if let planned = book.latestEntries.first(where: { $0.entry.status == .planned && !ids.isDisjoint(with: $0.peakIDs) }) {
             var entry = planned.entry
             entry.status = .summited
             entry.date = c.day
@@ -248,9 +278,14 @@ struct HistoryImportView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(importer.phase == .done ? "Done" : "Cancel", systemImage: "xmark") {
-                            importer.cancel()
-                            dismiss()
+                        if importer.phase == .importing {
+                            // Closing now would leave the entries written so far without saying how many.
+                            Button("Stop", systemImage: "stop.fill") { importer.stop() }
+                        } else {
+                            Button(importer.phase == .done ? "Done" : "Cancel", systemImage: "xmark") {
+                                importer.cancel()
+                                dismiss()
+                            }
                         }
                     }
                 }
@@ -290,7 +325,7 @@ struct HistoryImportView: View {
             ContentUnavailableView {
                 Label("^[\(importer.imported) tour](inflect: true) imported", systemImage: "checkmark.circle")
             } description: {
-                Text(importer.failed > 0 ? "\(importer.failed) couldn't be read or saved." : "They're in your peak book, with their tracks.")
+                Text(importer.failed > 0 ? "\(importer.failed) couldn't be saved." : "They're in your peak book, with their tracks.")
             } actions: {
                 Button("Done") { dismiss() }.buttonStyle(.glassProminent)
             }
@@ -412,9 +447,7 @@ private struct HistoryReview: View {
         .overlay {
             if shown.isEmpty {
                 ContentUnavailableView("No tours found", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
-                                       description: Text(onlySummits && !importer.candidates.isEmpty
-                                                         ? "None of the tours passes a peak of the countries you downloaded."
-                                                         : "There were no tracks in what you picked."))
+                                       description: Text(emptyMessage))
             }
         }
         .toolbar {
@@ -441,12 +474,23 @@ private struct HistoryReview: View {
         }
     }
 
+    private var emptyMessage: String {
+        if onlySummits && !importer.candidates.isEmpty {
+            return "None of the tours passes a peak of the countries you downloaded."
+        }
+        if importer.source == .health {
+            return "Apple Health has no workouts with a route, or Peaker may not read them: Settings › Health › Data Access & Devices › Peaker."
+        }
+        return "There were no tracks in what you picked."
+    }
+
     private var summary: String {
         let all = importer.candidates
         var parts = ["\(all.count) tours found, \(all.count(where: { !$0.peaks.isEmpty })) with a summit."]
         let known = all.count(where: { $0.isKnown })
         if known > 0 { parts.append("\(known) are already in your peak book.") }
         if importer.failed > 0 { parts.append("\(importer.failed) couldn't be read.") }
+        if importer.empty > 0 { parts.append("\(importer.empty) had no track (indoor activities).") }
         if model.packs.installed.isEmpty { parts.append("Download countries to find the peaks on your tours.") }
         return parts.joined(separator: " ")
     }

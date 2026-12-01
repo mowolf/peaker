@@ -46,9 +46,10 @@ public enum FITParser {
             let dataSize = Int(bytes[offset + 4]) | Int(bytes[offset + 5]) << 8 | Int(bytes[offset + 6]) << 16
                 | Int(bytes[offset + 7]) << 24
             let start = offset + headerSize
-            let end = min(bytes.count, start + dataSize)
+            // A size of 0: written while recording and never filled in; the records run to the end (CRC).
+            let end = dataSize == 0 ? max(start, bytes.count - 2) : min(bytes.count, start + dataSize)
             try parseRecords(bytes, from: start, to: end, points: &points, sport: &sport, subSport: &subSport)
-            offset = start + dataSize + 2  // CRC
+            offset = dataSize == 0 ? bytes.count : start + dataSize + 2  // CRC
         }
         guard !points.isEmpty else { throw Failure.noTrack }
         return Track(type: sport.map { sportName($0, sub: subSport) }, segments: [points])

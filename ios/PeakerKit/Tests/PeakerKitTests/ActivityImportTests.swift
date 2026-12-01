@@ -99,6 +99,24 @@ struct ActivityFileTests {
         #expect(ActivityKind("Walk") == .walk)
         #expect(ActivityKind("Yoga") == .other)
         #expect(ActivityKind(nil) == .other)
+        #expect(ActivityKind("Wanderung") == .hike)
+        #expect(ActivityKind("Schneeschuhwanderung") == .snowshoe)
+        #expect(ActivityKind("Radfahrt") == .ride)
+    }
+
+    @Test func titlesFromFileNames() {
+        #expect(ActivityFile.title(fromFileName: "Zugspitze 2019.gpx") == "Zugspitze 2019")
+        #expect(ActivityFile.title(fromFileName: "Watzmann_Ueberschreitung.gpx.gz") == "Watzmann Ueberschreitung")
+        #expect(ActivityFile.title(fromFileName: "123456.fit") == nil)
+        #expect(ActivityFile.title(fromFileName: "12345678_ACTIVITY.fit") == nil)
+        #expect(ActivityFile.title(fromFileName: "activity_42.gpx") == nil)
+        #expect(ActivityFile.title(fromFileName: "Track 3.gpx") == nil)
+    }
+
+    @Test func noTrackIsNotAFailure() {
+        #expect(ActivityFile.isEmpty(FITParser.Failure.noTrack))
+        #expect(ActivityFile.isEmpty(TrackParser.Failure.noTrack))
+        #expect(!ActivityFile.isEmpty(FITParser.Failure.truncated))
     }
 }
 
@@ -118,6 +136,15 @@ struct StravaArchiveTests {
         let info = StravaArchive.activities(csv: csv)
         #expect(info.count == 1)
         #expect(info["activities/9.gpx.gz"] == StravaArchive.Info(name: "Großvenediger", type: "Hike"))
+    }
+
+    @Test func localizedColumnNames() {
+        let csv = """
+            Aktivitäts-ID,Datum der Aktivität,Name der Aktivität,Aktivitätstyp,Beschreibung,Dateiname
+            1,"14.08.2026",Großvenediger,Wanderung,,activities/9.fit.gz
+            """
+        let info = StravaArchive.activities(csv: csv)
+        #expect(info["activities/9.fit.gz"] == StravaArchive.Info(name: "Großvenediger", type: "Wanderung"))
     }
 }
 

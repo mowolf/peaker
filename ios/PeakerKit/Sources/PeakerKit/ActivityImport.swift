@@ -12,20 +12,21 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    /// Read a service's word for the activity. Unknown words are `other`.
+    /// Read a service's word for the activity (English, and the German ones of localized exports). Unknown words
+    /// are `other`.
     public init(_ text: String?) {
         let t = (text ?? "").lowercased().replacingOccurrences(of: "_", with: " ")
         func has(_ words: String...) -> Bool { words.contains { t.contains($0) } }
         if t.isEmpty { self = .other }
         else if has("backcountry", "ski tour", "skitour", "ski mountaineering", "skimo", "randonee") { self = .skiTour }
-        else if has("snowshoe") { self = .snowshoe }
-        else if has("mountaineer", "alpinism", "alpine climb") { self = .mountaineering }
-        else if has("climb", "via ferrata", "klettersteig", "bouldering") { self = .climbing }
+        else if has("snowshoe", "schneeschuh") { self = .snowshoe }
+        else if has("mountaineer", "alpinism", "alpine climb", "bergsteig", "hochtour") { self = .mountaineering }
+        else if has("climb", "via ferrata", "klettersteig", "bouldering", "kletter") { self = .climbing }
         else if has("hik", "trek", "wander", "mountain walk") { self = .hike }
         else if has("ski", "snowboard") { self = .ski }
-        else if has("run", "jog") { self = .run }
-        else if has("walk") { self = .walk }
-        else if has("ride", "bik", "cycl", "gravel", "mtb") { self = .ride }
+        else if has("run", "jog", "lauf") { self = .run }
+        else if has("walk", "spazier", "gehen") { self = .walk }
+        else if has("ride", "bik", "cycl", "gravel", "mtb", "radfahrt", "fahrrad") { self = .ride }
         else { self = .other }
     }
 
@@ -136,6 +137,25 @@ public enum ActivityFile {
         return try TrackParser.parse(data)
     }
 
+    /// "No track" errors: indoor activities (a treadmill run, a gym session), routes without points. Not a failure
+    /// to read the file, just nothing to import.
+    public static func isEmpty(_ error: Error) -> Bool {
+        (error as? FITParser.Failure) == .noTrack || (error as? TrackParser.Failure) == .noTrack
+    }
+
+    /// A title from a file name when the file has none: "Zugspitze 2019.gpx" → "Zugspitze 2019", but nothing from
+    /// the numbers and codes devices and services use ("123456.fit", "12345678_ACTIVITY.fit", "activity_42.gpx").
+    public static func title(fromFileName name: String) -> String? {
+        let base = stem(name).replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
+        let letters = base.filter(\.isLetter)
+        guard letters.count >= 3 else { return nil }
+        if letters.allSatisfy(\.isUppercase) { return nil }  // "12345678 ACTIVITY"
+        let generic: Set<String> = ["activity", "track", "route", "export", "workout", "tour"]
+        let words = base.lowercased().split(separator: " ").filter { !$0.allSatisfy(\.isNumber) }
+        if words.allSatisfy({ generic.contains(String($0)) }) { return nil }
+        return base
+    }
+
     /// The file name without ".gz" and the track extension: "123.fit.gz" → "123".
     public static func stem(_ name: String) -> String {
         var s = name
@@ -193,12 +213,20 @@ public enum StravaArchive {
     }
 
     /// File path in the archive ("activities/123.gpx.gz") → name and type.
+    ///
+    /// The column names follow the account's language. Without the English ones: the file column is the one holding
+    /// "activities/…" paths, and name and type are the 3rd and 4th columns, where every export so far has them.
     public static func activities(csv: String) -> [String: Info] {
         let rows = CSV.rows(csv)
         guard let header = rows.first else { return [:] }
         func column(_ name: String) -> Int? { header.firstIndex { $0.trimmingCharacters(in: .whitespaces) == name } }
-        guard let file = column("Filename") else { return [:] }
-        let name = column("Activity Name"), type = column("Activity Type")
+        let fileColumn = column("Filename") ?? (0..<header.count).first { i in
+            rows.dropFirst().contains { i < $0.count && $0[i].hasPrefix("activities/") }
+        }
+        guard let file = fileColumn else { return [:] }
+        let english = column("Filename") != nil
+        let name = english ? column("Activity Name") : (header.count > 2 ? 2 : nil)
+        let type = english ? column("Activity Type") : (header.count > 3 ? 3 : nil)
         var out: [String: Info] = [:]
         for row in rows.dropFirst() where file < row.count {
             let path = row[file].trimmingCharacters(in: .whitespaces)

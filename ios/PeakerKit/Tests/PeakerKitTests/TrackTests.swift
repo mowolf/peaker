@@ -178,6 +178,24 @@ struct TrackStatsTests {
                            elevation: 2000, importance: 1)
         #expect(t.peaksPassed([on, off]).map(\.id) == ["a"])
     }
+
+    @Test func peaksPassedAlongALongTrackAndAcrossCells() {
+        // 100 km north from 60°N, a point every 20 m; peaks 70 m east (passed) and 90 m west (not) of every 10th km.
+        let start = GeoCoordinate(latitude: 60, longitude: 12)
+        let points = (0...5000).map { i in
+            Track.Point(coordinate: Geo.destination(from: start, bearing: 0, distance: Double(i) * 20))
+        }
+        let t = Track(segments: [points])
+        var peaks: [PeakInfo] = []
+        for k in 1...10 {
+            let on = Geo.destination(from: start, bearing: 0, distance: Double(k) * 10_000 - 5)
+            peaks.append(PeakInfo(id: "on\(k)", name: "On", coordinate: Geo.destination(from: on, bearing: 90, distance: 70),
+                                  elevation: Double(k), importance: 1))
+            peaks.append(PeakInfo(id: "off\(k)", name: "Off", coordinate: Geo.destination(from: on, bearing: 270, distance: 90),
+                                  elevation: Double(k), importance: 1))
+        }
+        #expect(t.peaksPassed(peaks).map(\.id) == (1...10).reversed().map { "on\($0)" })
+    }
 }
 
 struct DuplicatePeakTests {

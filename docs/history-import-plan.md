@@ -23,10 +23,13 @@ files, the same as hand-written ones, so the import adds no new storage.
 ## Pipeline
 
 1. **Read** (`HistoryFiles`, `HealthHistory`; app): one activity at a time, so thousands of tours never sit in
-   memory together. Each track's file goes to a temporary folder right away: GPX and KML as they came, FIT/TCX/Health
+   memory together. Files are read through `NSFileCoordinator`, so files in iCloud Drive that aren't on the device
+   yet are downloaded (their hidden `.<name>.icloud` placeholders are listed under the real name). Files without a
+   track (indoor activities) are counted apart from files that couldn't be read. Each track's file goes to a temporary folder right away: GPX and KML as they came, FIT/TCX/Health
    tracks written as GPX (`GPXWriter`), so the peak book only holds formats any app opens.
-2. **Measure and match** (`HistoryCandidate.make`): `TrackStats` (heights from the map where the file has none),
-   peaks within 75 m of the track from the installed peak databases (`Track.peaksPassed`).
+2. **Measure and match** (`HistoryCandidate.make`): `TrackStats` (heights from the map where the file has none,
+   through one `TileLoader` for the whole import so tiles load once), peaks within 75 m of the track from the
+   installed peak databases (`Track.peaksPassed`, with a grid of the track's points so long tracks stay fast).
 3. **Not twice** (`HistoryImport`, PeakerKit):
    - the same tour from two sources (Strava archive *and* Health): starts within 5 min, about the same length →
      keep the copy with more points (`Fingerprint.isSameTour`);
@@ -34,7 +37,7 @@ files, the same as hand-written ones, so the import adds no new storage.
      (`isKnown`). Checked again while writing, so two picked copies don't both land.
 4. **Review** (`HistoryImportView`): grouped by year, "Only tours with a summit" on by default. Picked by default:
    dated tours that pass a peak, aren't known yet, and aren't rides or lift skiing. Select all / none.
-5. **Write**, oldest first: one entry per tour, `status: summited`, the peaks, the tour values, `track:` (copied to
+5. **Write**, oldest first, in batches of 20 (`PeakBook.batch`: the list is published once per batch): one entry per tour, `status: summited`, the peaks, the tour values, `track:` (copied to
    `Tracks/`), a tag for the kind (`skitour`, `snowshoe`, `climbing`, `trailrun`, `bike`, `ski`), and the activity's
    name as the `# heading` unless it's Strava's automatic one ("Morning Hike"). A wishlist entry for one of the
    peaks becomes the climb instead (like *Mark as climbed*). Then the book reloads to match peaks properly.
@@ -49,7 +52,8 @@ files, the same as hand-written ones, so the import adds no new storage.
 - **ZIP** (`ZipArchive`): central directory, stored and deflated entries, ZIP64; memory-mapped, one entry at a
   time. **gzip** (`Gzip`). DEFLATE through Apple's `NSData.decompressed(using: .zlib)`, which is raw DEFLATE, so
   only on Apple platforms (the tests for it are `#if canImport(Darwin)`).
-- **CSV** (RFC 4180 with quoted line breaks, as Strava's descriptions have them).
+- **CSV** (RFC 4180 with quoted line breaks, as Strava's descriptions have them). Column names follow the
+  account's language; without the English ones, the file column is found by its `activities/…` values.
 
 ## Items
 

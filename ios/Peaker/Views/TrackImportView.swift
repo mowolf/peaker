@@ -68,12 +68,14 @@ struct TrackImport: Sendable {
     }
 
     /// Heights from the downloaded tiles (30 m where available), or nil when the track's area isn't downloaded.
-    nonisolated static func elevation(for track: Track, packs: PackSnapshot) async -> (@Sendable (GeoCoordinate) -> Double?)? {
+    /// - Parameter loader: pass one loader for many tracks (the history import) so tiles they share load once.
+    nonisolated static func elevation(for track: Track, packs: PackSnapshot,
+                                      loader: TileLoader = TileLoader()) async -> (@Sendable (GeoCoordinate) -> Double?)? {
         let ids = track.tiles.filter { packs.tileFiles[$0] != nil }
         guard !ids.isEmpty, ids.count <= 16 else { return nil }
-        // A loader of its own: no summit burn-in, nothing left in the map's cache.
-        let tiles = await TileLoader().tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
-                                             peaks: [], version: 0)
+        // Not the map's loader: no summit burn-in, nothing left in the map's cache.
+        let tiles = await loader.tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
+                                       peaks: [], version: 0)
         guard !tiles.isEmpty else { return nil }
         return { c in
             tiles[TileID.containing(latitude: c.latitude, longitude: c.longitude)]

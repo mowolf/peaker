@@ -440,17 +440,35 @@ public struct TrackStats: Sendable, Equatable {
 
 public extension Track {
     /// Peaks from `candidates` the track passes within `radius` metres of, highest first.
+    ///
+    /// The points go into a grid of cells at least `radius` wide, so each peak is compared only with the points of
+    /// its own and the 8 neighbouring cells: a long ride across a mountain range (tens of thousands of points and
+    /// peaks) stays fast.
     func peaksPassed(_ candidates: [PeakInfo], radius: Double = 75) -> [PeakInfo] {
         let pts = points
-        guard !pts.isEmpty else { return [] }
-        let latRadius = radius / 111_320
+        guard !pts.isEmpty, !candidates.isEmpty else { return [] }
+        let cellLat = 1.05 * radius / 111_320  // a little wider than `radius`: rounding and the earth's shape
+        // One longitude scale for the whole track, from its most poleward point: cells are then at least `radius`
+        // wide everywhere on it.
+        let maxLat = pts.map { abs($0.coordinate.latitude) }.max() ?? 0
+        let cellLon = cellLat / max(0.05, cos(min(maxLat, 89) * .pi / 180))
+        struct Cell: Hashable { var lat: Int; var lon: Int }
+        func cell(_ c: GeoCoordinate) -> Cell {
+            Cell(lat: Int((c.latitude / cellLat).rounded(.down)), lon: Int((c.longitude / cellLon).rounded(.down)))
+        }
+        var grid: [Cell: [GeoCoordinate]] = [:]
+        for p in pts { grid[cell(p.coordinate), default: []].append(p.coordinate) }
         return candidates.filter { peak in
-            let c = peak.coordinate
-            let lonRadius = latRadius / max(0.1, cos(c.latitude * .pi / 180))
-            return pts.contains { p in
-                abs(p.coordinate.latitude - c.latitude) <= latRadius && abs(p.coordinate.longitude - c.longitude) <= lonRadius
-                    && Geo.distance(p.coordinate, c) <= radius
+            let c = cell(peak.coordinate)
+            for dLat in -1...1 {
+                for dLon in -1...1 {
+                    if let near = grid[Cell(lat: c.lat + dLat, lon: c.lon + dLon)],
+                       near.contains(where: { Geo.distance($0, peak.coordinate) <= radius }) {
+                        return true
+                    }
+                }
             }
+            return false
         }
         .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
     }

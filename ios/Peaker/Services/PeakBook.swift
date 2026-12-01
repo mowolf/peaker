@@ -41,6 +41,8 @@ final class PeakBook {
     let folder: URL
     @ObservationIgnored private var databases: [URL] = []
     @ObservationIgnored private var generation = 0
+    /// The list while `batch` runs: changes collect here and are published once at the end.
+    @ObservationIgnored private var working: [StoredEntry]?
 
     init(folder: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]) {
         self.folder = folder
@@ -136,6 +138,9 @@ final class PeakBook {
 
     func mark(of peakID: String) -> PeakMark? { marks[peakID] }
 
+    /// `entries` with the changes of a running `batch` (which `entries` shows only once it ends).
+    var latestEntries: [StoredEntry] { working ?? entries }
+
     /// Everyone named as a companion, most frequent first (see `Companions.known`).
     var knownCompanions: [String] { Companions.known(in: entries.map(\.entry.companions)) }
 
@@ -177,7 +182,7 @@ final class PeakBook {
     /// Write a new entry file.
     @discardableResult
     func create(_ entry: PeakEntry, resolvedIDs: [String?]) throws -> StoredEntry {
-        let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: Set(entries.map(\.fileName)))
+        let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: Set(latestEntries.map(\.fileName)))
         try write(entry, to: name)
         let stored = StoredEntry(fileName: name, entry: entry, modified: Date(), resolvedIDs: resolvedIDs)
         changed { $0.append(stored) }
@@ -194,7 +199,7 @@ final class PeakBook {
               namedAfter: PeakEntry? = nil) throws -> StoredEntry {
         var name = stored.fileName
         if rename, (namedAfter ?? stored.entry).hasAutomaticName(stored.fileName), !entry.hasAutomaticName(stored.fileName) {
-            let others = Set(entries.map(\.fileName)).subtracting([stored.fileName])
+            let others = Set(latestEntries.map(\.fileName)).subtracting([stored.fileName])
             name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: others)
         }
         try write(entry, to: name)
@@ -278,9 +283,28 @@ final class PeakBook {
         try Data(entry.markdown().utf8).write(to: folder.appendingPathComponent(name), options: .atomic)
     }
 
+    /// Make many changes, published together at the end: an import of hundreds of entries would otherwise re-sort
+    /// and redraw the peak book for every one. Inside, read `latestEntries`, not `entries`.
+    func batch<T>(_ body: () throws -> T) rethrows -> T {
+        let outermost = working == nil
+        if outermost { working = entries }
+        defer {
+            if outermost, let list = working {
+                working = nil
+                generation += 1
+                apply(list)
+            }
+        }
+        return try body()
+    }
+
     /// Apply an in-memory change; a reload still running would overwrite it with older data, so it is dropped.
     private func changed(_ change: (inout [StoredEntry]) -> Void) {
         generation += 1
+        if working != nil {
+            change(&working!)
+            return
+        }
         var list = entries
         change(&list)
         apply(list)
