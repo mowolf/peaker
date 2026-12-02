@@ -47,19 +47,19 @@ struct BookSheet: View {
     }
 }
 
-/// Top of the book sheet: the search field, settings, and (with the whole book showing) a new entry and more.
+/// Top of the book sheet, at every size: settings on the left, the search field, a new entry on the right.
+/// (Importing history is in Settings.)
 struct BookHeader: View {
     @Environment(AppModel.self) private var model
     let onNewEntry: () -> Void
-    let onImport: () -> Void
 
     var body: some View {
-        let full = model.bookDetent == .full
         // Collapsed to the bar: the same space above and below the field. Otherwise a little less below, where
         // the list follows.
         let barInset = max(8, ((model.bookBarHeight ?? 80) - Self.fieldHeight) / 2)
         let bar = model.bookDetent == .bar
         HStack(spacing: 10) {
+            circleButton("Settings", icon: "gearshape") { model.showSettings = true }
             Button { model.bookPath.append(.search); model.bookDetent = .full } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -75,18 +75,7 @@ struct BookHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Search peaks and entries")
-            if full {
-                circleButton("New Entry", icon: "plus", action: onNewEntry)
-                    .transition(.scale.combined(with: .opacity))
-                Menu {
-                    Button("Import History…", systemImage: "square.and.arrow.down", action: onImport)
-                } label: {
-                    circleIcon("ellipsis")
-                }
-                .accessibilityLabel("More")
-                .transition(.scale.combined(with: .opacity))
-            }
-            circleButton("Settings", icon: "gearshape") { model.showSettings = true }
+            circleButton("New Entry", icon: "plus", action: onNewEntry)
         }
         .padding(.horizontal, 16)
         .padding(.top, bar ? barInset : 12)

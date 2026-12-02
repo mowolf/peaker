@@ -23,7 +23,6 @@ struct PeakBookView: View {
     /// Only entries with this tag (a group of the user's own), or all.
     @State private var tag: String?
     @State private var pendingDelete: StoredEntry?
-    @State private var importsHistory = false
     @State private var error: String?
 
     var body: some View {
@@ -33,7 +32,7 @@ struct PeakBookView: View {
                 .overlay { emptyState(isEmpty: shownEntries.isEmpty) }
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    BookHeader(onNewEntry: newEntry, onImport: { importsHistory = true })
+                    BookHeader(onNewEntry: newEntry)
                 }
                 .navigationDestination(for: AppModel.BookRoute.self) { route in
                     switch route {
@@ -45,7 +44,6 @@ struct PeakBookView: View {
                 }
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
                 .task { await model.peakBook.reload() }  // pick up edits made in the Files app
-                .sheet(isPresented: $importsHistory) { HistoryImportView() }
         }
         // An entry opened (from the list or search): the map behind the sheet goes to its peak.
         .onChange(of: model.bookPath) { old, new in
@@ -173,7 +171,7 @@ struct PeakBookView: View {
                                                                         : "Tap “All” to see all entries."))
             } else if filter == .all {
                 ContentUnavailableView("Your peak book is empty", systemImage: "book",
-                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: swipe up, then … › Import History."))
+                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: Settings › Import History."))
             } else if filter == .climbed {
                 ContentUnavailableView("No climbs yet", systemImage: "mountain.2",
                                        description: Text("Tap a peak in the view and choose “Mark as climbed”, or write a new entry."))

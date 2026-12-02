@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var showsOfflineData = false
+    @State private var importsHistory = false
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -15,6 +16,14 @@ struct SettingsView: View {
                         OfflineDataRow()
                     }
                     .foregroundStyle(.primary)
+                }
+
+                Section {
+                    Button("Import History…", systemImage: "square.and.arrow.down") { importsHistory = true }
+                } header: {
+                    Text("Peak book")
+                } footer: {
+                    Text("Tours from Strava, Garmin, komoot, Apple Health or GPX files, as peak book entries.")
                 }
 
                 Section {
@@ -72,6 +81,7 @@ struct SettingsView: View {
             .sheet(isPresented: $showsOfflineData) {
                 DownloadsView()
             }
+            .sheet(isPresented: $importsHistory) { HistoryImportView() }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
