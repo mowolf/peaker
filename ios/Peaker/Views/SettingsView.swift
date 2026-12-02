@@ -7,6 +7,16 @@ struct SettingsView: View {
     @State private var showsOfflineData = false
     @State private var importsHistory = false
 
+    private var peakBookSection: some View {
+        Section {
+            Button("Import History…", systemImage: "square.and.arrow.down") { importsHistory = true }
+        } header: {
+            Text("Peak book")
+        } footer: {
+            Text("Tours from Strava, Garmin, komoot, Apple Health or GPX files, as peak book entries.")
+        }
+    }
+
     var body: some View {
         @Bindable var settings = model.settings
         NavigationStack {
@@ -18,13 +28,7 @@ struct SettingsView: View {
                     .foregroundStyle(.primary)
                 }
 
-                Section {
-                    Button("Import History…", systemImage: "square.and.arrow.down") { importsHistory = true }
-                } header: {
-                    Text("Peak book")
-                } footer: {
-                    Text("Tours from Strava, Garmin, komoot, Apple Health or GPX files, as peak book entries.")
-                }
+                peakBookSection
 
                 Section {
                     VStack(alignment: .leading) {

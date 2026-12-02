@@ -99,12 +99,16 @@ final class PeakPortraits {
         let terrain = TerrainModel(covering: ids, tiles: tiles) { packs.landTiles?.contains($0) }
         let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
                                            highDetail: true, step: 1)
-        let cover: (@Sendable (Double, Double) -> UInt8)? = covers.isEmpty ? nil : { lat, lon in
-            covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
+        var cover: (@Sendable (Double, Double) -> UInt8)?
+        if !covers.isEmpty {
+            cover = { @Sendable lat, lon in
+                covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
+            }
         }
+        let landCoverAt = cover
         return await Task.detached(priority: .userInitiated) {
             guard let picture = PeakPortrait.render(latitude: center.latitude, longitude: center.longitude,
-                                                    options: options, cover: cover,
+                                                    options: options, cover: landCoverAt,
                                                     height: { terrain.height(latitude: $0, longitude: $1) })
             else { return nil }
             return image(picture)
