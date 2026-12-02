@@ -44,6 +44,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--clip", help="west,south,east,north: only this part of the country")
     p.add_argument("--allow-missing-osm", action="store_true",
                    help="build even without OpenStreetMap peaks inside the country (tiny countries)")
+    p.add_argument("--no-landcover", action="store_true", help="skip the land cover tiles (ESA WorldCover)")
+    p.add_argument("--drop-landcover-sources", action="store_true",
+                   help="delete each 3° WorldCover file (~100 MB) after building its tiles (saves disk in CI)")
 
     p = sub.add_parser("build-tiles", help="build elevation tiles only (no peaks), e.g. for a whole continent")
     p.add_argument("country", nargs="*", help="ISO codes (or use --continent)")
@@ -56,6 +59,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     p.add_argument("--hd-min-relief", type=float, default=1000, help="30 m only for tiles with this much relief…")
     p.add_argument("--hd-min-peak", type=float, default=1500, help="…or summits at least this high")
+    p.add_argument("--no-landcover", action="store_true", help="skip the land cover tiles (ESA WorldCover)")
+    p.add_argument("--drop-landcover-sources", action="store_true",
+                   help="delete each 3° WorldCover file (~100 MB) after building its tiles")
 
     p = sub.add_parser("world", help="the worldwide peak DB the app ships (named peaks: position, name, height)")
     p.add_argument("--osm-pbf", type=Path, nargs="+", required=True,
@@ -114,6 +120,8 @@ def main(argv: list[str] | None = None) -> None:
             osm_mirror=args.osm_mirror,
             allow_missing_osm=args.allow_missing_osm,
             clip=tuple(float(v) for v in args.clip.split(",")) if args.clip else None,
+            landcover=not args.no_landcover,
+            keep_landcover_sources=not args.drop_landcover_sources,
         )
         for code in args.country:
             report = build_pack(code, args.out, args.cache, opts)
@@ -129,7 +137,8 @@ def main(argv: list[str] | None = None) -> None:
         codes = [c for c in dict.fromkeys(codes) if c not in {e.upper() for e in args.exclude}]
         opts = PackOptions(resolutions=[Resolution(r) for r in args.res], buffer_km=args.buffer_km,
                            workers=args.workers, hd_min_relief=args.hd_min_relief, hd_min_peak=args.hd_min_peak,
-                           clip=tuple(float(v) for v in args.clip.split(",")) if args.clip else None)
+                           clip=tuple(float(v) for v in args.clip.split(",")) if args.clip else None,
+                           landcover=not args.no_landcover, keep_landcover_sources=not args.drop_landcover_sources)
         print(json.dumps(build_country_tiles(codes, args.out, args.cache, opts)))
 
     elif args.cmd == "outlines":

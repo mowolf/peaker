@@ -13,6 +13,8 @@ v1/catalog.json                 all countries + land-tile bitsets          (muta
 v1/countries/CH.json            manifest of one pack                       (mutable, short cache)
 v1/tiles/90/N45E007.pkt         elevation tile, shared by all packs        (immutable)
 v1/tiles/30/N45E007.pkt         optional high-detail tile                  (immutable)
+v1/landcover/90/N45E007.pkl     land cover (forest, rock, snow, …), ~93 m  (immutable, docs/landcover-format.md)
+v1/landcover/30/N45E007.pkl     land cover ~37 m, where there are 30 m tiles (immutable)
 v1/peaks/CH.sqlite.deflate      peak database of one pack                  (mutable, replaced on rebuild)
 ```
 
@@ -39,10 +41,14 @@ v1/peaks/CH.sqlite.deflate      peak database of one pack                  (muta
   "countries": [
     {"code": "CH", "name": "Switzerland", "bbox": [5.95, 45.82, 10.47, 47.80],
      "manifest": "countries/CH.json", "built_at": "…",
-     "bytes": {"90": 25000000}, "tiles": {"90": 23}, "peaks": 9000, "neighbours": ["AT", "DE", "FR", "IT", "LI"]}
+     "bytes": {"90": 25000000, "30": 167000000, "landcover": 23400000}, "tiles": {"90": 23}, "peaks": 9000,
+     "neighbours": ["AT", "DE", "FR", "IT", "LI"]}
   ]
 }
 ```
+
+`bytes` per elevation resolution includes the peak DB; `landcover` is both land cover levels (missing for packs
+built before land cover; older apps ignore it and don't download land cover).
 
 `land_tiles` is a bitset of the tiles that have elevation data. Bit
 `i = (lat + 90) * 360 + (lon + 180)` is `bytes[i / 8] >> (i % 8) & 1`. A tile without
@@ -58,11 +64,15 @@ tell "sea" apart from "not downloaded".
   "tiles": {"90": [{"name": "N45E007", "bytes": 1203394, "sha256": "…"}, …]},
   "peaks": {"path": "peaks/CH.sqlite.deflate", "bytes": …, "uncompressed_bytes": …, "sha256": "…",
             "count": 9000, "schema_version": 1},
+  "landcover": {"90": [{"name": "N45E007", "bytes": 190000, "sha256": "…"}, …],   // every "90" tile
+                "30": [{"name": "N45E007", "bytes": 900000, "sha256": "…"}, …]},  // the "30" tiles
   "neighbours": ["AT", "DE", "FR", "IT", "LI"]
 }
 ```
 
-`sha256` is of the file as downloaded. Tile URL: `v1/tiles/<res>/<name>.pkt`.
+`sha256` is of the file as downloaded. Tile URL: `v1/tiles/<res>/<name>.pkt`; land cover:
+`v1/landcover/<level>/<name>.pkl`. The app stores land cover next to the tiles (`tiles/lc90/`, `tiles/lc30/`)
+and shares and deletes it the same way (`TileLedger` keys `lc90`, `lc30`).
 
 ## Peak database
 

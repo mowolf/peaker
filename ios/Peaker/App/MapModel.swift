@@ -59,6 +59,8 @@ final class MapModel {
     @ObservationIgnored private let loader = TileLoader()
     /// Smaller tiles for large regional squares and the globe's world image.
     @ObservationIgnored private let overviewTiles = OverviewTiles()
+    /// Forest, rock, glaciers, … for the texture.
+    @ObservationIgnored private let landCover = LandCoverLoader()
     @ObservationIgnored private var outlines: CountryOutlines?
     /// The latest request per level and its build.
     @ObservationIgnored private var requested: [MapTerrain.Level: MapTerrain.Request] = [:]
@@ -261,11 +263,12 @@ final class MapModel {
         requested[level] = request
         tasks[level]?.cancel()
         isBuilding = true
-        let loader = loader, overviewTiles = overviewTiles
+        let loader = loader, overviewTiles = overviewTiles, landCover = landCover
         tasks[level] = Task {
             let outlines = await self.loadOutlines()
             let work = Task.detached(priority: level == .detail ? .userInitiated : .utility) {
-                await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles, outlines: outlines)
+                await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
+                                       landCover: landCover, outlines: outlines)
             }
             let terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             var entity: ModelEntity?

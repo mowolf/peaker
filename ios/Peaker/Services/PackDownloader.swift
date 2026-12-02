@@ -50,6 +50,16 @@ enum PackDownloader {
         return reason == .expensive || reason == .constrained
     }
 
+    /// File extension in the store: elevation tiles (`.pkt`, keys "90"/"30") or land cover ("lc90"/"lc30", `.pkl`).
+    static func fileExtension(_ resolution: String) -> String { resolution.hasPrefix("lc") ? ".pkl" : ".pkt" }
+
+    static func fileName(_ name: String, _ resolution: String) -> String { name + fileExtension(resolution) }
+
+    /// Path of a tile under `v1/` (docs/pack-format.md): `tiles/90/N46E007.pkt`, `landcover/90/N46E007.pkl`.
+    static func remotePath(_ name: String, _ resolution: String) -> String {
+        resolution.hasPrefix("lc") ? "landcover/\(resolution.dropFirst(2))/\(name).pkl" : "tiles/\(resolution)/\(name).pkt"
+    }
+
     static func fetch(_ url: URL, session: URLSession = .shared) async throws -> Data {
         let (data, response) = try await session.data(from: url)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -61,12 +71,12 @@ enum PackDownloader {
     /// Tiles that must be downloaded: missing on disk, or a different version than the manifest lists.
     /// Files without a recorded checksum (stored by an older app version) are hashed once; their checksums
     /// are returned in `hashed` so the caller can record them.
-    static func outdatedTiles(_ tiles: [PackManifest.TileFile], in dir: URL,
+    static func outdatedTiles(_ tiles: [PackManifest.TileFile], in dir: URL, resolution: String,
                               known: [String: String]) -> (outdated: [PackManifest.TileFile], hashed: [String: String]) {
         var outdated: [PackManifest.TileFile] = []
         var hashed: [String: String] = [:]
         for t in tiles {
-            let url = dir.appendingPathComponent("\(t.name).pkt")
+            let url = dir.appendingPathComponent(fileName(t.name, resolution))
             guard FileManager.default.fileExists(atPath: url.path) else {
                 outdated.append(t)
                 continue
@@ -93,8 +103,8 @@ enum PackDownloader {
         try await withThrowingTaskGroup(of: PackManifest.TileFile.self) { group in
             for t in tiles {
                 group.addTask {
-                    try await downloader.download(v1.appendingPathComponent("tiles/\(resolution)/\(t.name).pkt"),
-                                                  sha256: t.sha256, to: dir.appendingPathComponent("\(t.name).pkt"),
+                    try await downloader.download(v1.appendingPathComponent(remotePath(t.name, resolution)),
+                                                  sha256: t.sha256, to: dir.appendingPathComponent(fileName(t.name, resolution)),
                                                   group: pack, priority: priority)
                     return t
                 }

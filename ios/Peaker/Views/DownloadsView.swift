@@ -325,7 +325,8 @@ private func formattedSize(_ bytes: Int) -> String {
 private extension Catalog.CountryEntry {
     /// 90 m + 30 m tiles. Each catalog size includes the peak database, so this slightly over-counts:
     /// fine for an "up to" estimate.
-    var downloadSize: Int { (bytes["90"] ?? 0) + (bytes["30"] ?? 0) }
+    /// Elevation tiles, peak DB and land cover (`landcover`: both levels; docs/pack-format.md).
+    var downloadSize: Int { (bytes["90"] ?? 0) + (bytes["30"] ?? 0) + (bytes["landcover"] ?? 0) }
 }
 
 /// Regional indicator emoji for an ISO 3166-1 alpha-2 code.

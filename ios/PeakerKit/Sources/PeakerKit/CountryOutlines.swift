@@ -147,8 +147,9 @@ public extension MapStyle {
     /// Like `render`, plus the world around the data: land of countries without downloaded data in
     /// `unknownLand`, sea in `water`, and borders where neighbouring pixels belong to different countries.
     /// `mask` comes from `CountryOutlines.mask` for the same pixels as `grid`.
-    func render(_ grid: HeightGrid, countries mask: [UInt16], exaggeration: Float = 1.5) -> [UInt8] {
-        var out = render(grid, exaggeration: exaggeration)
+    func render(_ grid: HeightGrid, countries mask: [UInt16], cover: [UInt8]? = nil,
+                exaggeration: Float = 1.5) -> [UInt8] {
+        var out = render(grid, cover: cover, exaggeration: exaggeration)
         let w = grid.width, h = grid.height
         let land = unknownLand
         let border = contourColor

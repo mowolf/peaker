@@ -54,6 +54,9 @@ public struct PackManifest: Sendable, Codable, Hashable {
     public var tiles: [String: [TileFile]]
     public var peaks: PeaksFile
     public var neighbours: [String]?
+    /// Land cover tiles per level ("90": ~93 m for every tile, "30": ~37 m where the pack has 30 m tiles);
+    /// nil in manifests built before land cover (docs/landcover-format.md).
+    public var landcover: [String: [TileFile]]?
 
     public struct TileFile: Sendable, Codable, Hashable {
         public var name: String

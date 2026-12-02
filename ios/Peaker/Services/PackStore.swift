@@ -14,12 +14,17 @@ struct InstalledPack: Codable, Hashable, Identifiable {
     var peakCount: Int
     /// High-detail (30 m) tiles of the pack, if it has them. `tiles` are the 90 m ones.
     var tiles30: [String]?
+    /// Land cover tiles (~93 m, and ~37 m where the pack has 30 m tiles); nil for packs built before land cover.
+    var landCover: [String]?
+    var landCover30: [String]?
     var id: String { code }
 
-    /// Tile names per resolution ("90", "30").
+    /// Tile names per store key ("90", "30", and the land cover levels "lc90", "lc30").
     var tilesByResolution: [String: Set<String>] {
         var out: [String: Set<String>] = ["90": Set(tiles)]
         if let tiles30, !tiles30.isEmpty { out["30"] = Set(tiles30) }
+        if let landCover, !landCover.isEmpty { out["lc90"] = Set(landCover) }
+        if let landCover30, !landCover30.isEmpty { out["lc30"] = Set(landCover30) }
         return out
     }
 }
@@ -29,6 +34,9 @@ struct PackSnapshot: Sendable {
     var tileFiles: [TileID: URL]
     /// High-detail 30 m tiles; used for the terrain near the viewer.
     var tileFiles30: [TileID: URL]
+    /// Land cover (~93 m; ~37 m in the mountains) for the map's colours.
+    var landCoverFiles: [TileID: URL] = [:]
+    var landCoverFiles30: [TileID: URL] = [:]
     var peakDatabases: [URL]
     var landTiles: LandTiles?
 }
@@ -44,8 +52,8 @@ struct DownloadState: Equatable {
 
 /// Offline packs: downloaded countries, the catalog, and downloads.
 ///
-/// Downloaded tiles live in one shared store (`tiles/<resolution>/<name>.pkt`), used by every pack that
-/// lists them. `TileLedger` decides what may be deleted: a tile stays while an installed pack or a running
+/// Downloaded tiles live in one shared store (`tiles/<resolution>/<name>.pkt`, land cover in
+/// `tiles/lc<level>/<name>.pkl`), used by every pack that lists them. `TileLedger` decides what may be deleted: a tile stays while an installed pack or a running
 /// download needs it. Files nobody uses (e.g. from a cancelled download) are removed at launch.
 @MainActor
 @Observable
@@ -72,7 +80,8 @@ final class PackStore {
     /// Free space to leave on the device after a download (bytes).
     private static let spaceReserve = 300 * 1024 * 1024
 
-    private static let resolutions = ["90", "30"]
+    /// Store keys: elevation resolutions and land cover levels (see `PackDownloader.fileName`).
+    private static let resolutions = ["90", "30", "lc90", "lc30"]
     private let root: URL
     private func tilesDir(_ resolution: String) -> URL {
         root.appendingPathComponent("tiles/\(resolution)", isDirectory: true)
@@ -146,17 +155,25 @@ final class PackStore {
     func snapshot() -> PackSnapshot {
         var files: [TileID: URL] = [:]
         var files30: [TileID: URL] = [:]
+        var cover: [TileID: URL] = [:]
+        var cover30: [TileID: URL] = [:]
         var dbs: [URL] = []
+        func add(_ names: [String]?, _ resolution: String, to out: inout [TileID: URL]) {
+            for name in names ?? [] {
+                if let id = TileID(name: name) {
+                    out[id] = tilesDir(resolution).appendingPathComponent(PackDownloader.fileName(name, resolution))
+                }
+            }
+        }
         for pack in installed {
-            for name in pack.tiles {
-                if let id = TileID(name: name) { files[id] = tilesDir("90").appendingPathComponent("\(name).pkt") }
-            }
-            for name in pack.tiles30 ?? [] {
-                if let id = TileID(name: name) { files30[id] = tilesDir("30").appendingPathComponent("\(name).pkt") }
-            }
+            add(pack.tiles, "90", to: &files)
+            add(pack.tiles30, "30", to: &files30)
+            add(pack.landCover, "lc90", to: &cover)
+            add(pack.landCover30, "lc30", to: &cover30)
             dbs.append(peaksDir.appendingPathComponent(pack.peaksFile))
         }
-        return PackSnapshot(tileFiles: files, tileFiles30: files30, peakDatabases: dbs, landTiles: catalog?.landTiles())
+        return PackSnapshot(tileFiles: files, tileFiles30: files30, landCoverFiles: cover, landCoverFiles30: cover30,
+                            peakDatabases: dbs, landTiles: catalog?.landTiles())
     }
 
     func isDownloaded(_ code: String) -> Bool { installed.contains { $0.code == code } }
@@ -224,7 +241,8 @@ final class PackStore {
     private func deleteTiles(_ tiles: [String: Set<String>]) {
         for (resolution, names) in tiles {
             for name in names {
-                try? FileManager.default.removeItem(at: tilesDir(resolution).appendingPathComponent("\(name).pkt"))
+                try? FileManager.default.removeItem(
+                    at: tilesDir(resolution).appendingPathComponent(PackDownloader.fileName(name, resolution)))
                 tileChecksums[resolution]?[name] = nil
             }
         }
@@ -236,7 +254,8 @@ final class PackStore {
         var onDisk: [String: Set<String>] = [:]
         for resolution in Self.resolutions {
             let files = (try? FileManager.default.contentsOfDirectory(atPath: tilesDir(resolution).path)) ?? []
-            let names = Set(files.filter { $0.hasSuffix(".pkt") }.map { String($0.dropLast(4)) })
+            let ext = PackDownloader.fileExtension(resolution)
+            let names = Set(files.filter { $0.hasSuffix(ext) }.map { String($0.dropLast(ext.count)) })
             onDisk[resolution] = names
             // Forget checksums of files that are gone.
             tileChecksums[resolution] = tileChecksums[resolution]?.filter { names.contains($0.key) }
@@ -322,14 +341,19 @@ final class PackStore {
         let manifest = try PackManifest.decode(manifestData)
         let tiles = manifest.tiles["90"] ?? []
         let tiles30 = manifest.tiles["30"] ?? []
+        let cover = manifest.landcover?["90"] ?? []
+        let cover30 = manifest.landcover?["30"] ?? []
         // Reserve every tile of the pack, including ones already on disk: removing another pack meanwhile
         // must not delete them.
-        reserved[entry.code] = ["90": Set(tiles.map(\.name)), "30": Set(tiles30.map(\.name))]
+        reserved[entry.code] = ["90": Set(tiles.map(\.name)), "30": Set(tiles30.map(\.name)),
+                                "lc90": Set(cover.map(\.name)), "lc30": Set(cover30.map(\.name))]
 
         let needed90 = await outdatedTiles(tiles, resolution: "90")
         let needed30 = await outdatedTiles(tiles30, resolution: "30")
+        let neededCover = await outdatedTiles(cover, resolution: "lc90")
+        let neededCover30 = await outdatedTiles(cover30, resolution: "lc30")
         var total = manifest.peaks.bytes
-        for t in needed90 + needed30 { total += t.bytes }
+        for t in needed90 + needed30 + neededCover + neededCover30 { total += t.bytes }
         downloads[entry.code]?.bytesTotal = total
         // The peak database is unpacked after the download: count its full size too.
         try checkFreeSpace(needed: total + manifest.peaks.uncompressedBytes)
@@ -343,16 +367,25 @@ final class PackStore {
                                             downloader: downloader, priority: 0.7)
         async let high: Void = downloadTiles(needed30, resolution: "30", pack: entry.code, v1: v1,
                                              downloader: downloader, priority: 0.3)
+        // Land cover only colours the map: after the 90 m tiles, its detailed level last.
+        async let coverLow: Void = downloadTiles(neededCover, resolution: "lc90", pack: entry.code, v1: v1,
+                                                 downloader: downloader, priority: 0.5)
+        async let coverHigh: Void = downloadTiles(neededCover30, resolution: "lc30", pack: entry.code, v1: v1,
+                                                  downloader: downloader, priority: 0.2)
         let sqliteBytes = try await peaks
         try await low
         try await high
+        try await coverLow
+        try await coverHigh
 
         var bytes = sqliteBytes
-        for t in tiles + tiles30 { bytes += t.bytes }
+        for t in tiles + tiles30 + cover + cover30 { bytes += t.bytes }
         return InstalledPack(code: manifest.code, name: manifest.name, builtAt: manifest.builtAt,
                              tiles: tiles.map(\.name), peaksFile: "\(manifest.code).sqlite",
                              bytes: bytes, peakCount: manifest.peaks.count,
-                             tiles30: tiles30.isEmpty ? nil : tiles30.map(\.name))
+                             tiles30: tiles30.isEmpty ? nil : tiles30.map(\.name),
+                             landCover: cover.isEmpty ? nil : cover.map(\.name),
+                             landCover30: cover30.isEmpty ? nil : cover30.map(\.name))
     }
 
     private func downloadTiles(_ list: [PackManifest.TileFile], resolution: String, pack code: String, v1: URL,
@@ -378,7 +411,7 @@ final class PackStore {
         let dir = tilesDir(resolution)
         let known = tileChecksums[resolution] ?? [:]
         let result = await Task.detached(priority: .userInitiated) {
-            PackDownloader.outdatedTiles(tiles, in: dir, known: known)
+            PackDownloader.outdatedTiles(tiles, in: dir, resolution: resolution, known: known)
         }.value
         for (name, sha) in result.hashed { tileChecksums[resolution, default: [:]][name] = sha }
         return result.outdated

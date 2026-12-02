@@ -158,7 +158,7 @@ public final class WorldPeaks: Sendable {
         return n
     }
 
-    private func rankValue(_ i: Int) -> UInt8 { data.withUnsafeBytes { $0[rank + i] } }
+    private func rankValue(_ i: Int) -> UInt8 { data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in raw[rank + i] } }
 
     /// The peak whose text holds byte `at` (binary search in the offsets).
     private func entry(containing at: Int) -> Int {

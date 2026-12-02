@@ -109,6 +109,27 @@ summit cut-off, not an error. Some sharp peaks are much lower in the DEM (Dent d
 hence K-7 (summit burn-in). Wikidata also includes hills (`Q54050`, 3,830 in CH) even without `--hills`;
 they get a lower importance (× 0.7).
 
+## L-1 Land cover for the map: ESA WorldCover, two levels like the elevation tiles
+
+The map coloured the ground by height only, so rock at 3,000 m looked like snow and forest like meadow. Land
+cover now comes from **ESA WorldCover 2021** (global, 10 m, CC BY 4.0, AWS Open Data; alternatives: CORINE is
+Europe-only at 100 m, Copernicus Global Land Cover is 100 m). Format: `docs/landcover-format.md`.
+
+Measured per 1° tile (mode of the 10 m pixels, raw DEFLATE; Alps, Himalaya, Germany, Norway):
+
+| cell | rows | per tile | LZMA / Brotli |
+|---|---|---|---|
+| ~37 m | 3000 | 0.86–1.0 MB | −8 % / −10 % |
+| ~56 m | 2000 | 0.42–0.53 MB | |
+| ~93 m | 1200 | 0.17–0.22 MB | |
+
+One ~37 m layer everywhere would add about as much as the 90 m elevation tiles (+130 % for flat packs like GB),
+so land cover follows the elevation tiles: **~93 m for every tile, ~37 m only where the pack has 30 m tiles**.
+The map's detailed layer (~20 m per texture pixel) uses ~37 m in the mountains; the regional layer (≥ 31 m per
+pixel, mostly far more) the ~93 m cells. Measured for **CH: 4.4 MB (93 m) + 19.0 MB (37 m) = 23.4 MB, +12 %** on
+the 198 MB pack. Europe as published (2,136 tiles, ~700 at 30 m): roughly 1 GB more in the data repo. Building:
+~4 s (93 m) and ~10 s (37 m) per tile and core, plus ~100 MB of WorldCover download per 3° cell.
+
 ## F-6 Licences (summary; full text goes into the app's Licenses screen)
 
 | data | licence | obligation |
@@ -118,6 +139,7 @@ they get a lower importance (× 0.7).
 | Wikidata | CC0 | none (credit anyway) |
 | GeoNames | CC BY 4.0 | attribution |
 | Natural Earth | public domain | none |
+| ESA WorldCover | CC BY 4.0 | attribution (in `catalog.json`) |
 
 ## F-7 Hosting
 

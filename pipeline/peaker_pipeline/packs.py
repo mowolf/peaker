@@ -30,6 +30,9 @@ from shapely.prepared import prep
 from .countries import Country, load_countries, tiles_for_geometry
 from .dem import TileSource
 from .encode import DEFAULT_CODEC, codec_by_name, pack_tile
+from .landcover import ATTRIBUTION as LANDCOVER_ATTRIBUTION
+from .landcover import LEVELS as LANDCOVER_LEVELS
+from .landcover import build_landcover
 from .peaks import geonames, osm, wikidata
 from .peaks import wikitext
 from .peaks.db import write_peak_db
@@ -53,6 +56,7 @@ ATTRIBUTION = [
     {"name": "Natural Earth", "text": "Made with Natural Earth (public domain)", "url": "https://www.naturalearthdata.com"},
     {"name": "Wikipedia", "text": "Peak descriptions from Wikipedia articles, CC BY-SA 4.0",
      "url": "https://creativecommons.org/licenses/by-sa/4.0/"},
+    LANDCOVER_ATTRIBUTION,
 ]
 
 
@@ -80,6 +84,9 @@ class PackOptions:
     # Only the part of the country inside this (west, south, east, north) box, e.g. Europe without overseas parts.
     clip: tuple[float, float, float, float] | None = None
     codec: str = DEFAULT_CODEC
+    # Land cover tiles (forest, rock, snow, …) for the map, from ESA WorldCover (landcover.py).
+    landcover: bool = True
+    keep_landcover_sources: bool = True  # False in CI: delete each 3° WorldCover file (~100 MB) after use
 
 
 def sha256_file(path: Path) -> str:
@@ -169,33 +176,75 @@ def build_tiles(tiles: list[TileId], source: TileSource, out_dir: Path, codec_na
     return [index[t.name] for t in wanted]
 
 
-def update_tile_index(tile_dir: Path, names: list[str]) -> dict[str, dict]:
+def update_tile_index(tile_dir: Path, names: list[str], ext: str = ".pkt") -> dict[str, dict]:
     """``tiles/<res>/index.json``: name → {name, bytes, sha256, min, max}. Lets CI write manifests for
-    published tiles without having the tile files (see ``--tile-index``)."""
+    published tiles without having the tile files (see ``--tile-index``). Land cover tiles (``ext=".pkl"``,
+    ``landcover/<level>/index.json``) have no min/max."""
     path = tile_dir / "index.json"
     index = json.loads(path.read_text()) if path.exists() else {}
     for name in names:
-        f = tile_dir / f"{name}.pkt"
+        f = tile_dir / f"{name}{ext}"
         entry = index.get(name)
         if entry is None or entry["bytes"] != f.stat().st_size:
-            r = _tile_header_range(f) or (0, 0)
-            index[name] = {"name": name, "bytes": f.stat().st_size, "sha256": sha256_file(f), "min": r[0], "max": r[1]}
+            index[name] = {"name": name, "bytes": f.stat().st_size, "sha256": sha256_file(f)}
+            if ext == ".pkt":
+                r = _tile_header_range(f) or (0, 0)
+                index[name].update({"min": r[0], "max": r[1]})
     path.write_text(json.dumps(dict(sorted(index.items())), indent=0))
     return index
 
 
-def load_tile_index(source: str, res: str) -> dict[str, dict]:
-    """Tile index from a local directory/checkout or a URL prefix (…/v1)."""
+def load_tile_index(source: str, res: str, kind: str = "tiles") -> dict[str, dict]:
+    """Tile index from a local directory/checkout or a URL prefix (…/v1). ``kind``: tiles or landcover."""
     if source.startswith("http"):
         import requests
 
-        r = requests.get(f"{source.rstrip('/')}/tiles/{res}/index.json", timeout=120)
+        r = requests.get(f"{source.rstrip('/')}/{kind}/{res}/index.json", timeout=120)
         if r.status_code == 404:
             return {}
         r.raise_for_status()
         return r.json()
-    path = Path(source) / "tiles" / res / "index.json"
+    path = Path(source) / kind / res / "index.json"
     return json.loads(path.read_text()) if path.exists() else {}
+
+
+def landcover_entries(tile_entries: dict[str, list[dict]], cache_dir: Path, out_v: Path,
+                      opts: PackOptions) -> dict[str, list[dict]]:
+    """Land cover for a pack's elevation tiles: level 90 for every 90 m tile, level 30 for the 30 m ones.
+
+    With a published index (``--tile-index``) only the tiles missing there are built (from WorldCover), so the
+    weekly CI build adds land cover for new tiles by itself and otherwise reuses what is published.
+    """
+    wanted = {lvl: [TileId.parse(e["name"]) for e in tile_entries.get(lvl, [])] for lvl in LANDCOVER_LEVELS}
+    wanted = {lvl: tiles for lvl, tiles in wanted.items() if tiles}
+    published = {lvl: load_tile_index(opts.tile_index, lvl, kind="landcover") for lvl in wanted} if opts.tile_index else {}
+    to_build = {lvl: [t for t in tiles if t.name not in published.get(lvl, {})] for lvl, tiles in wanted.items()}
+    built = build_landcover({lvl: t for lvl, t in to_build.items() if t}, cache_dir, out_v, workers=opts.workers,
+                            keep_sources=opts.keep_landcover_sources)
+    out = {}
+    for lvl, tiles in wanted.items():
+        index = {**published.get(lvl, {}), **{e["name"]: e for e in built.get(lvl, [])}}
+        out[lvl] = [{k: index[t.name][k] for k in ("name", "bytes", "sha256")} for t in tiles]
+    return out
+
+
+def catalog_entry(m: dict) -> dict:
+    """A pack's entry in ``catalog.json`` from its manifest. ``bytes``: download size per tile resolution
+    (with the peak DB), plus ``landcover`` (both levels; older apps ignore it, as they don't download it)."""
+    size = {r: sum(t["bytes"] for t in tiles) + m["peaks"]["bytes"] for r, tiles in m["tiles"].items()}
+    if m.get("landcover"):
+        size["landcover"] = sum(t["bytes"] for tiles in m["landcover"].values() for t in tiles)
+    return {
+        "code": m["code"],
+        "name": m["name"],
+        "bbox": m["bbox"],
+        "manifest": f"countries/{m['code']}.json",
+        "built_at": m["built_at"],
+        "bytes": size,
+        "tiles": {r: len(t) for r, t in m["tiles"].items()},
+        "peaks": m["peaks"]["count"],
+        "neighbours": m.get("neighbours", []),
+    }
 
 
 class MissingOSMPeaks(RuntimeError):
@@ -344,6 +393,8 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
                 only = lambda t: is_mountainous(t, out_v, opts.hd_min_relief, opts.hd_min_peak)  # noqa: E731
             entries = build_tiles(tiles, src, out_v, opts.codec, workers=opts.workers, only=only)
             manifest["tiles"][res.value] = [{k: e[k] for k in ("name", "bytes", "sha256")} for e in entries]
+    if opts.landcover:
+        manifest["landcover"] = landcover_entries(manifest["tiles"], cache_dir, out_v, opts)
 
     # Peaks: the area is the land tiles of the base resolution.
     base = sources[opts.resolutions[0]]
@@ -399,6 +450,8 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
         "wikipedia_texts": len(texts),
         "tiles": {r: len(v) for r, v in manifest["tiles"].items()},
         "tile_mb": {r: round(sum(e["bytes"] for e in v) / 1e6, 1) for r, v in manifest["tiles"].items()},
+        "landcover_mb": {r: round(sum(e["bytes"] for e in v) / 1e6, 1)
+                         for r, v in manifest.get("landcover", {}).items()},
         "peaks": len(peaks),
         "huts": {k: sum(h.kind == k for h in huts) for k in ("hut", "bivouac", "restaurant")},
         "peaks_by_source": _count_sources(peaks),
@@ -432,20 +485,7 @@ def land_bitset(source: TileSource) -> str:
 
 def update_catalog(out: Path, sources: dict[Resolution, TileSource]) -> dict:
     out_v = out / f"v{FORMAT_VERSION}"
-    entries = []
-    for mf in sorted((out_v / "countries").glob("*.json")):
-        m = json.loads(mf.read_text())
-        entries.append({
-            "code": m["code"],
-            "name": m["name"],
-            "bbox": m["bbox"],
-            "manifest": f"countries/{m['code']}.json",
-            "built_at": m["built_at"],
-            "bytes": {r: sum(e["bytes"] for e in tiles) + m["peaks"]["bytes"] for r, tiles in m["tiles"].items()},
-            "tiles": {r: len(t) for r, t in m["tiles"].items()},
-            "peaks": m["peaks"]["count"],
-            "neighbours": m.get("neighbours", []),
-        })
+    entries = [catalog_entry(json.loads(mf.read_text())) for mf in sorted((out_v / "countries").glob("*.json"))]
     path = out_v / "catalog.json"
     land = json.loads(path.read_text()).get("land_tiles", {}) if path.exists() else {}
     land.update({r.value: land_bitset(s) for r, s in sources.items()})
@@ -475,14 +515,19 @@ def build_country_tiles(codes: list[str], out: Path, cache_dir: Path, opts: Pack
             continue
         tiles = tiles_for_geometry(geom, opts.buffer_km)
         counts = {}
+        built: dict[str, list[dict]] = {}
         for res, src in sources.items():
             only = None
             if res == Resolution.GLO30:
                 only = lambda t: is_mountainous(t, out_v, opts.hd_min_relief, opts.hd_min_peak)  # noqa: E731
-            counts[res.value] = len(build_tiles(tiles, src, out_v, opts.codec, workers=opts.workers, only=only))
+            built[res.value] = build_tiles(tiles, src, out_v, opts.codec, workers=opts.workers, only=only)
+            counts[res.value] = len(built[res.value])
             if res == Resolution.GLO30 and evict_hd_sources:
                 for f in src.cache_dir.glob("*.tif"):  # 40 MB each; re-downloaded if another country needs one
                     f.unlink()
+        if opts.landcover:
+            lc = landcover_entries(built, cache_dir, out_v, opts)
+            counts.update({f"landcover {lvl}": len(v) for lvl, v in lc.items()})
         summary[code] = counts
         log.info("%s: %s", code, counts)
     return summary

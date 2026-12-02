@@ -3,7 +3,8 @@ name: build-packs
 # Rebuilds the peak databases of the countries in pipeline/packs.txt (OpenStreetMap + GeoNames, optionally
 # Wikidata) and publishes them to the public data repo mowolf/height-data, next to the elevation tiles that
 # are already published there (tiles rarely change; this job reads their index instead of rebuilding gigabytes
-# of tiles). For a new country, run it by hand with its code and "build_tiles" on: its tiles are built too.
+# of tiles). Land cover tiles (ESA WorldCover, docs/landcover-format.md) work the same way: published ones are
+# reused, missing ones (first run, new countries) are built from WorldCover and published. For a new country, run it by hand with its code and "build_tiles" on: its tiles are built too.
 # Setup: secret HEIGHT_DATA_TOKEN = fine-grained token with "Contents: read and write" on mowolf/height-data.
 # Without it the packs are built and attached to the run as an artifact.
 # The countries are built in parallel shards (one job can run at most 6 hours, all of packs.txt takes longer);
@@ -98,6 +99,7 @@ jobs:
           find "$PEAKER_CACHE/osm-peaks" -type f -mtime +6 -delete 2>/dev/null || true
           find "$PEAKER_CACHE/geofabrik" -type f -mtime +1 -delete 2>/dev/null || true
           rm -rf "$PEAKER_CACHE/copernicus-30m"  # not needed here; tiles are prebuilt
+          rm -rf "$PEAKER_CACHE/worldcover"  # ~100 MB per 3° file, too big for the cache (dropped after use anyway)
           du -sh "$PEAKER_CACHE"/* 2>/dev/null || true
 
       - name: Build peak databases
@@ -119,13 +121,14 @@ jobs:
           echo "Shard $SHARD of $SHARDS:" $(echo "$plan" | awk '{print $1}')
           # New countries: build their tiles from Copernicus (90 m everywhere, 30 m where mountainous) instead
           # of reading the published tile index.
-          tiles="--tile-index $TILE_INDEX"
+          tiles="--tile-index $TILE_INDEX --workers 4"
           if [ "${BUILD_TILES:-false}" = "true" ]; then tiles="--workers 4"; fi
           build() {  # one country: code, then its packs.txt arguments
             local code=$1; shift
             local args="$*" extra="--no-wikidata"
             case " $args " in *" --wikidata "*) extra=""; args="${args//--wikidata/}";; esac
-            .venv/bin/peaker-pipeline pack "$code" --res 90 30 $tiles --drop-pbf --out "$OUT" $args $extra
+            .venv/bin/peaker-pipeline pack "$code" --res 90 30 $tiles --drop-pbf --drop-landcover-sources \
+              --out "$OUT" $args $extra
           }
           failed=""
           while read -r code args; do
@@ -202,7 +205,7 @@ jobs:
               print(f"| {r['code']} | {r['tiles']} | {r['peaks']} | {own} | {src} | {r['seconds']} |")
           PY
 
-      # Sparse checkout: only manifests, peak DBs, catalog and tile indexes (the tiles are gigabytes).
+      # Sparse checkout: only manifests, peak DBs, catalog and tile + land cover indexes (the tiles are gigabytes).
       - name: Publish to mowolf/height-data
         if: github.event_name == 'schedule' || github.event.inputs.publish == 'true'
         env:
@@ -215,7 +218,8 @@ jobs:
           fi
           git clone --depth 1 --filter=blob:none --no-checkout "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}" data
           cd data
-          git sparse-checkout set --no-cone '/README.md' '/v1/catalog.json' '/v1/countries/' '/v1/peaks/' '/v1/tiles/*/index.json'
+          git sparse-checkout set --no-cone '/README.md' '/v1/catalog.json' '/v1/countries/' '/v1/peaks/' '/v1/tiles/*/index.json' \
+            '/v1/landcover/*/index.json'
           git checkout main
           cd ..
           count=0
@@ -225,7 +229,7 @@ jobs:
             count=$((count + $(ls "$shard/v1/countries" 2>/dev/null | wc -l)))
           done
           cd data
-          # --sparse: new tile files lie outside the sparse checkout (which holds only the tile indexes).
+          # --sparse: new tile and land cover files lie outside the sparse checkout (which holds only the indexes).
           git add --sparse -A v1
           if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
           git -c user.name="peaker-bot" -c user.email="peaker-bot@users.noreply.github.com" \

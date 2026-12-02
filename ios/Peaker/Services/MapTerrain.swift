@@ -1,8 +1,9 @@
 import Foundation
 import PeakerKit
 
-/// One layer of the map: a square of terrain with its style texture, the heights behind both (for label
-/// visibility) and the peaks on it. Built off the main thread; the RealityKit model is made on the main actor.
+/// One layer of the map: a square of terrain with its style texture (coloured by height and, where downloaded, by
+/// land cover: forest, rock, glaciers, …), the heights behind both (for label visibility) and the peaks on it.
+/// Built off the main thread; the RealityKit model is made on the main actor.
 ///
 /// Two levels share one scene frame:
 /// - `detail`: 60 km around the view from the full-resolution tiles (30 m where downloaded);
@@ -47,7 +48,7 @@ struct MapTerrain: Sendable {
     static let fullResolutionSize = 320_000.0
 
     static func build(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
-                      outlines: CountryOutlines?) async -> MapTerrain? {
+                      landCover: LandCoverLoader, outlines: CountryOutlines?) async -> MapTerrain? {
         let center = request.center
         let ids = TileID.covering(center: center, radius: request.size * 0.75)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
@@ -85,10 +86,20 @@ struct MapTerrain: Sendable {
         let grid = HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt)
         let textureGrid = HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt)
         if Task.isCancelled { return nil }
+        // Land cover cells as large as a texture pixel at most (~93 m cells; merged for large squares).
+        let pixel = request.size / Double(textureSamples)
+        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+                                           highDetail: request.level == .detail, step: max(1, Int(pixel / 93)))
+        if Task.isCancelled { return nil }
+        let cover = covers.isEmpty ? nil : HeightGrid.sampleClasses(center: center, size: request.size,
+                                                                     samples: textureSamples) { lat, lon in
+            covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
+        }
         let mask = outlines.map { countryMask($0, for: textureGrid) }
         let style = request.style.style
-        let texture = mask.map { style.render(textureGrid, countries: $0, exaggeration: request.frame.exaggeration) }
-            ?? style.render(textureGrid, exaggeration: request.frame.exaggeration)
+        let texture = mask.map {
+            style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration)
+        } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration)
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2

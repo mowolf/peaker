@@ -11,23 +11,27 @@ import shutil
 import time
 from pathlib import Path
 
-from .packs import ATTRIBUTION, FORMAT_VERSION, update_tile_index
+from .packs import ATTRIBUTION, FORMAT_VERSION, catalog_entry, update_tile_index
+
+# Directories of per-tile files with an index.json per resolution/level, and their file extension.
+TILE_KINDS = {"tiles": ".pkt", "landcover": ".pkl"}
 
 
 def publish(out: Path, repo: Path) -> dict:
     src, dst = Path(out) / "v1", Path(repo) / "v1"
     # Keep the repo's tile indexes: the copy would overwrite them with the build's (fewer tiles).
-    old_indexes = {d.name: (d / "index.json").read_text() for d in (dst / "tiles").glob("*")
-                   if (d / "index.json").exists()} if (dst / "tiles").exists() else {}
-    for sub in ("tiles", "peaks", "countries"):
+    old_indexes = {(kind, d.name): (d / "index.json").read_text() for kind in TILE_KINDS
+                   for d in ((dst / kind).glob("*") if (dst / kind).exists() else []) if (d / "index.json").exists()}
+    for sub in (*TILE_KINDS, "peaks", "countries"):
         if (src / sub).exists():
             shutil.copytree(src / sub, dst / sub, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.tmp"))
-    for tile_dir in (dst / "tiles").glob("*") if (dst / "tiles").exists() else []:
-        merged = json.loads(old_indexes.get(tile_dir.name, "{}"))
-        new_path = src / "tiles" / tile_dir.name / "index.json"
-        merged.update(json.loads(new_path.read_text()) if new_path.exists() else {})
-        (tile_dir / "index.json").write_text(json.dumps(merged))
-        update_tile_index(tile_dir, sorted(p.stem for p in tile_dir.glob("*.pkt")))
+    for kind, ext in TILE_KINDS.items():
+        for tile_dir in (dst / kind).glob("*") if (dst / kind).exists() else []:
+            merged = json.loads(old_indexes.get((kind, tile_dir.name), "{}"))
+            new_path = src / kind / tile_dir.name / "index.json"
+            merged.update(json.loads(new_path.read_text()) if new_path.exists() else {})
+            (tile_dir / "index.json").write_text(json.dumps(merged))
+            update_tile_index(tile_dir, sorted(p.stem for p in tile_dir.glob(f"*{ext}")), ext=ext)
 
     manifests = [json.loads(p.read_text()) for p in sorted((dst / "countries").glob("*.json"))]
     referenced = {m["peaks"]["path"] for m in manifests}
@@ -45,14 +49,7 @@ def publish(out: Path, repo: Path) -> dict:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "attribution": ATTRIBUTION,
         "land_tiles": land,
-        "countries": [{
-            "code": m["code"], "name": m["name"], "bbox": m["bbox"], "manifest": f"countries/{m['code']}.json",
-            "built_at": m["built_at"],
-            "bytes": {r: sum(t["bytes"] for t in tiles) + m["peaks"]["bytes"] for r, tiles in m["tiles"].items()},
-            "tiles": {r: len(t) for r, t in m["tiles"].items()},
-            "peaks": m["peaks"]["count"],
-            "neighbours": m.get("neighbours", []),
-        } for m in manifests],
+        "countries": [catalog_entry(m) for m in manifests],
     }
     (dst / "catalog.json").write_text(json.dumps(catalog, indent=1, ensure_ascii=False))
     return {"countries": [m["code"] for m in manifests], "removed_peak_dbs": removed}

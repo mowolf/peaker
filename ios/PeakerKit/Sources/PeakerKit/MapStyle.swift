@@ -18,20 +18,29 @@ public struct HeightGrid: Sendable {
     /// Sample `heightAt` on a `samples`×`samples` grid covering a square of `size` metres around `center`.
     public static func sample(center: GeoCoordinate, size: Double, samples: Int,
                               heightAt: (Double, Double) -> Float?) -> HeightGrid {
+        let heights = sampleValues(center: center, size: size, samples: samples) { heightAt($0, $1) ?? .nan }
+        return HeightGrid(width: samples, height: samples, cellSize: size / Double(samples - 1), center: center,
+                          heights: heights)
+    }
+
+    /// `value(lat, lon)` on the `samples`×`samples` grid of a square of `size` metres around `center`, row-major,
+    /// row 0 in the north (the positions of `sample`).
+    static func sampleValues<T>(center: GeoCoordinate, size: Double, samples: Int,
+                                _ value: (Double, Double) -> T) -> [T] {
         let cell = size / Double(samples - 1)
         let metresPerDegreeLat = 111_320.0
         let metresPerDegreeLon = 111_320.0 * cos(center.latitude * .pi / 180)
-        var heights = [Float](repeating: .nan, count: samples * samples)
+        var out: [T] = []
+        out.reserveCapacity(samples * samples)
         for row in 0..<samples {
             let north = size / 2 - Double(row) * cell
             let lat = center.latitude + north / metresPerDegreeLat
             for col in 0..<samples {
                 let east = Double(col) * cell - size / 2
-                let lon = center.longitude + east / metresPerDegreeLon
-                heights[row * samples + col] = heightAt(lat, lon) ?? .nan
+                out.append(value(lat, center.longitude + east / metresPerDegreeLon))
             }
         }
-        return HeightGrid(width: samples, height: samples, cellSize: cell, center: center, heights: heights)
+        return out
     }
 
     public subscript(row: Int, col: Int) -> Float {
@@ -47,13 +56,23 @@ public struct HeightGrid: Sendable {
     }
 }
 
-/// The map's look: colour by height, hill shading and contour lines, drawn into an RGBA image (one pixel per
-/// grid sample) that is laid over the terrain mesh.
+/// The map's look: colour by height and by what the ground is (land cover: forest, rock, glaciers, …), hill
+/// shading and contour lines, drawn into an RGBA image (one pixel per grid sample) that is laid over the terrain
+/// mesh.
 public struct MapStyle: Sendable {
     public struct Stop: Sendable {
         public var height: Float
         public var color: (r: Float, g: Float, b: Float)
         public init(_ height: Float, _ r: Float, _ g: Float, _ b: Float) { self.height = height; color = (r, g, b) }
+    }
+
+    /// How a land cover class is painted: its colour, mixed over the height tint by `amount` (0: height tint
+    /// only, 1: the class colour only). Hill shading and contours are drawn on top.
+    public struct CoverPaint: Sendable {
+        public var color: (r: Float, g: Float, b: Float)
+        public var amount: Float
+        public init(_ r: Float, _ g: Float, _ b: Float, _ amount: Float) { color = (r, g, b); self.amount = amount }
+        public static let none = CoverPaint(0, 0, 0, 0)
     }
 
     /// Colour by height (between stops: interpolated).
@@ -71,6 +90,8 @@ public struct MapStyle: Sendable {
     public var unknownLand: (r: Float, g: Float, b: Float)
     /// Line along coasts (water next to land), so sea and land can't be confused.
     public var coast: (r: Float, g: Float, b: Float)
+    /// Paint per `LandCoverClass` (index = raw value); missing entries paint nothing.
+    public var cover: [CoverPaint]
 
     /// Light and classic: green valleys, ochre and grey rock, white snow.
     public static let alpine = MapStyle(
@@ -79,7 +100,20 @@ public struct MapStyle: Sendable {
                 Stop(4500, 1.00, 1.00, 1.00)],
         water: (0.60, 0.76, 0.88), noData: (0.85, 0.85, 0.85), shading: 0.85,
         contourInterval: 100, indexContourEvery: 5, contourColor: (0.35, 0.25, 0.18), contourOpacity: 0.28,
-        unknownLand: (0.22, 0.23, 0.25), coast: (0.10, 0.35, 0.60))
+        unknownLand: (0.22, 0.23, 0.25), coast: (0.10, 0.35, 0.60),
+        cover: MapStyle.palette([
+            .tree: CoverPaint(0.42, 0.58, 0.36, 0.75),
+            .shrub: CoverPaint(0.62, 0.68, 0.46, 0.55),
+            .grass: CoverPaint(0.72, 0.81, 0.56, 0.5),
+            .crop: CoverPaint(0.86, 0.85, 0.63, 0.5),
+            .built: CoverPaint(0.82, 0.72, 0.70, 0.65),
+            .bare: CoverPaint(0.76, 0.73, 0.69, 0.8),  // rock and scree: grey, also above the white height tints
+            .snow: CoverPaint(0.97, 0.98, 1.00, 0.9),
+            .water: CoverPaint(0.60, 0.76, 0.88, 1),
+            .wetland: CoverPaint(0.63, 0.75, 0.68, 0.55),
+            .mangrove: CoverPaint(0.38, 0.55, 0.40, 0.7),
+            .moss: CoverPaint(0.72, 0.73, 0.60, 0.5),
+        ]))
 
     /// Dark blue like the app icon: the land glows brighter with height, white contours.
     public static let dusk = MapStyle(
@@ -87,18 +121,39 @@ public struct MapStyle: Sendable {
                 Stop(3200, 0.38, 0.60, 0.92), Stop(4500, 0.88, 0.94, 1.00)],
         water: (0.00, 0.30, 0.38), noData: (0.02, 0.03, 0.06), shading: 0.9,
         contourInterval: 100, indexContourEvery: 5, contourColor: (0.85, 0.92, 1.0), contourOpacity: 0.22,
-        unknownLand: (0.0, 0.0, 0.0), coast: (0.45, 0.95, 1.0))
+        unknownLand: (0.0, 0.0, 0.0), coast: (0.45, 0.95, 1.0),
+        // Subtler than the alpine colours: the land still glows with height, forests a deeper teal, rock paler,
+        // glaciers icy white.
+        cover: MapStyle.palette([
+            .tree: CoverPaint(0.06, 0.20, 0.28, 0.45),
+            .shrub: CoverPaint(0.14, 0.26, 0.42, 0.25),
+            .grass: CoverPaint(0.20, 0.32, 0.58, 0.2),
+            .crop: CoverPaint(0.24, 0.30, 0.54, 0.2),
+            .built: CoverPaint(0.55, 0.45, 0.62, 0.45),
+            .bare: CoverPaint(0.50, 0.56, 0.70, 0.4),
+            .snow: CoverPaint(0.86, 0.94, 1.00, 0.75),
+            .water: CoverPaint(0.00, 0.30, 0.38, 1),
+            .wetland: CoverPaint(0.08, 0.30, 0.40, 0.35),
+            .mangrove: CoverPaint(0.06, 0.24, 0.30, 0.45),
+            .moss: CoverPaint(0.30, 0.38, 0.55, 0.25),
+        ]))
+
+    /// Paint table indexed by class raw value.
+    public static func palette(_ paints: [LandCoverClass: CoverPaint]) -> [CoverPaint] {
+        LandCoverClass.allCases.map { paints[$0] ?? .none }
+    }
 
     public init(tints: [Stop], water: (r: Float, g: Float, b: Float), noData: (r: Float, g: Float, b: Float),
                 shading: Float, contourInterval: Float, indexContourEvery: Int,
                 contourColor: (r: Float, g: Float, b: Float), contourOpacity: Float,
                 unknownLand: (r: Float, g: Float, b: Float) = (0, 0, 0),
-                coast: (r: Float, g: Float, b: Float) = (1, 1, 1)) {
+                coast: (r: Float, g: Float, b: Float) = (1, 1, 1), cover: [CoverPaint] = []) {
         self.tints = tints; self.water = water; self.noData = noData; self.shading = shading
         self.contourInterval = contourInterval; self.indexContourEvery = indexContourEvery
         self.contourColor = contourColor; self.contourOpacity = contourOpacity
         self.unknownLand = unknownLand
         self.coast = coast
+        self.cover = cover
     }
 
     public func tint(_ h: Float) -> (r: Float, g: Float, b: Float) {
@@ -125,10 +180,20 @@ public struct MapStyle: Sendable {
     }
 
     /// RGBA, 8 bits per channel, one pixel per grid sample.
-    public func render(_ grid: HeightGrid, exaggeration: Float = 1.5) -> [UInt8] {
+    /// - Parameter cover: `LandCoverClass` raw value per grid sample (see `HeightGrid.sampleClasses`), or nil to
+    ///   colour by height alone. Class edges are softened over the neighbouring pixels.
+    public func render(_ grid: HeightGrid, cover: [UInt8]? = nil, exaggeration: Float = 1.5) -> [UInt8] {
+        precondition(cover == nil || cover?.count == grid.width * grid.height)
         var out = [UInt8](repeating: 255, count: grid.width * grid.height * 4)
         let cell = Float(grid.cellSize)
         let flatShade = Self.shade(dzdx: 0, dzdy: 0)
+        // Premultiplied paint per class value (all 256, so any byte is a valid index).
+        var paintR = [Float](repeating: 0, count: 256), paintG = paintR, paintB = paintR, paintA = paintR
+        for (k, p) in self.cover.enumerated() where k > 0 && k < 256 {
+            paintR[k] = p.color.r * p.amount; paintG[k] = p.color.g * p.amount; paintB[k] = p.color.b * p.amount
+            paintA[k] = p.amount
+        }
+        let w = grid.width, hgt = grid.height
         for row in 0..<grid.height {
             for col in 0..<grid.width {
                 let h = grid[row, col]
@@ -139,6 +204,17 @@ public struct MapStyle: Sendable {
                     c = water
                 } else {
                     c = tint(h)
+                    if let cover {
+                        // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m cells
+                        // don't show as steps on the finer texture.
+                        let i = row * w + col
+                        let k = Int(cover[i])
+                        let kw = Int(cover[col > 0 ? i - 1 : i]), ke = Int(cover[col + 1 < w ? i + 1 : i])
+                        let kn = Int(cover[row > 0 ? i - w : i]), ks = Int(cover[row + 1 < hgt ? i + w : i])
+                        func mix(_ p: [Float]) -> Float { p[k] * 0.4 + (p[kw] + p[ke] + p[kn] + p[ks]) * 0.15 }
+                        let a = mix(paintA)
+                        c = (c.r * (1 - a) + mix(paintR), c.g * (1 - a) + mix(paintG), c.b * (1 - a) + mix(paintB))
+                    }
                     let dzdx = (grid[row, col + 1] - grid[row, col - 1]) / (2 * cell) * exaggeration
                     let dzdy = (grid[row - 1, col] - grid[row + 1, col]) / (2 * cell) * exaggeration
                     if !dzdx.isNaN && !dzdy.isNaN {
