@@ -17,6 +17,9 @@ struct BookSheet: View {
             .presentationBackgroundInteraction(.enabled(upThrough: Self.peekDetent))
             .presentationContentInteraction(.resizes)
             .interactiveDismissDisabled()
+            // Opaque at every size: the system's glass at the smaller sizes let the map through, so the card's
+            // background was lighter than the stats card in it (and than the whole book).
+            .presentationBackground(Color(.systemGroupedBackground))
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bookSheetTop = $0 }
             .modifier(AppSheets())
     }
@@ -72,9 +75,9 @@ struct BookHeader: View {
             circleButton("Settings", icon: "gearshape") { model.showSettings = true }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
-        .background(.bar)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+        .background(Color(.systemGroupedBackground))
         .animation(.smooth, value: full)
     }
 

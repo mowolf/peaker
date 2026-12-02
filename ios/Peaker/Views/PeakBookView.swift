@@ -91,6 +91,8 @@ struct PeakBookView: View {
                 }
             }
         }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
     }
 
     @ViewBuilder
