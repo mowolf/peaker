@@ -15,6 +15,26 @@ struct PeakPortraitTests {
         #expect(image.rgba[3] == 0)
     }
 
+    /// Land cover decides the colour: the same cone as forest is green, as glacier white; unknown cells fall
+    /// back to the height guess.
+    @Test func landCoverColoursTheGround() throws {
+        let cone: (Double, Double) -> Float? = { lat, lon in
+            let dy = (lat - 46) * 111_320, dx = (lon - 8) * 111_320 * cos(46 * .pi / 180)
+            return Float(max(1_500, 1_800 - (dx * dx + dy * dy).squareRoot() * 0.15))
+        }
+        func centre(_ kind: LandCoverClass?) throws -> [UInt8] {
+            let image = try #require(PeakPortrait.render(latitude: 46, longitude: 8,
+                                                         cover: kind.map { k in { _, _ in k.rawValue } },
+                                                         height: cone))
+            let i = (110 * 256 + 128) * 4
+            return Array(image.rgba[i..<(i + 3)])
+        }
+        let forest = try centre(.tree), snow = try centre(.snow), guess = try centre(nil)
+        #expect(forest[1] > forest[0] + 30 && forest[1] > forest[2] + 30)
+        #expect(snow.allSatisfy { $0 > 200 })
+        #expect(try centre(LandCoverClass.none) == guess)
+    }
+
     @Test func missingDataGivesNothing() {
         #expect(PeakPortrait.render(latitude: 46, longitude: 8) { _, _ in nil } == nil)
     }

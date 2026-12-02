@@ -132,15 +132,16 @@ private func wrap(_ lon: Double) -> Double {
 public extension MapStyle {
     /// The equirectangular world image for the globe: `width` × `width/2` pixels, heights where `heightAt`
     /// knows them (downloaded countries), the rest black land or sea from the outlines, with borders.
-    func renderWorld(width: Int, outlines: CountryOutlines?, heights: [Float]) -> [UInt8] {
+    /// `cover`: land cover class per pixel (0 where unknown), or nil.
+    func renderWorld(width: Int, outlines: CountryOutlines?, heights: [Float], cover: [UInt8]? = nil) -> [UInt8] {
         let height = width / 2
         let grid = HeightGrid(width: width, height: height, cellSize: 40_075_000 / Double(width),
                               center: GeoCoordinate(latitude: 0, longitude: 0), heights: heights)
-        guard let outlines else { return render(grid, exaggeration: 3) }
+        guard let outlines else { return render(grid, cover: cover, exaggeration: 3) }
         let mask = outlines.mask(width: width, height: height, bounds: (-180, -90, 180, 90)) { lon, lat in
             ((lon + 180) / 360 * Double(width), (90 - lat) / 180 * Double(height))
         }
         // Shading is exaggerated: at ~10 km per pixel the Alps would look flat otherwise.
-        return render(grid, countries: mask, exaggeration: 3)
+        return render(grid, countries: mask, cover: cover, exaggeration: 3)
     }
 }

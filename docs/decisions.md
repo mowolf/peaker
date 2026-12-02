@@ -130,6 +130,10 @@ pixel, mostly far more) the ~93 m cells. Measured for **CH: 4.4 MB (93 m) + 19.0
 the 198 MB pack. Europe as published (2,136 tiles, ~700 at 30 m): roughly 1 GB more in the data repo. Building:
 ~4 s (93 m) and ~10 s (37 m) per tile and core, plus ~100 MB of WorldCover download per 3° cell.
 
+Used by the 3D map, the globe (93 m cells merged to ~10 km pixels) and the peak portraits (where there is land
+cover; else their colours are still guessed from height and slope). WorldCover sometimes takes deep shadow on
+north faces and glaciers for water; real lakes are flat, so "water" on sloping ground is ignored.
+
 ## F-6 Licences (summary; full text goes into the app's Licenses screen)
 
 | data | licence | obligation |

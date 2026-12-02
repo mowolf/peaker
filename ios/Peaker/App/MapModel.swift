@@ -234,11 +234,12 @@ final class MapModel {
         globeKey = (style, packVersion)
         globeTask?.cancel()
         isBuilding = true
-        let overviewTiles = overviewTiles
+        let overviewTiles = overviewTiles, landCover = landCover
         globeTask = Task {
             let outlines = await self.loadOutlines()
             let work = Task.detached(priority: .userInitiated) {
-                await WorldImage.build(style: style, packs: packs, overview: overviewTiles, outlines: outlines)
+                await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
+                                       outlines: outlines)
             }
             let image = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let image else { return }

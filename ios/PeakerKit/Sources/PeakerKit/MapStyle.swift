@@ -194,6 +194,7 @@ public struct MapStyle: Sendable {
             paintA[k] = p.amount
         }
         let w = grid.width, hgt = grid.height
+        let water8 = Int(LandCoverClass.water.rawValue)
         for row in 0..<grid.height {
             for col in 0..<grid.width {
                 let h = grid[row, col]
@@ -204,19 +205,26 @@ public struct MapStyle: Sendable {
                     c = water
                 } else {
                     c = tint(h)
+                    let dzdx = (grid[row, col + 1] - grid[row, col - 1]) / (2 * cell) * exaggeration
+                    let dzdy = (grid[row - 1, col] - grid[row + 1, col]) / (2 * cell) * exaggeration
                     if let cover {
                         // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m cells
                         // don't show as steps on the finer texture.
                         let i = row * w + col
-                        let k = Int(cover[i])
-                        let kw = Int(cover[col > 0 ? i - 1 : i]), ke = Int(cover[col + 1 < w ? i + 1 : i])
-                        let kn = Int(cover[row > 0 ? i - w : i]), ks = Int(cover[row + 1 < hgt ? i + w : i])
+                        // Lakes are flat: "water" on a slope is deep shadow the satellite took for water (north
+                        // faces, glaciers); there the height tint shows instead.
+                        let sloped = !(hypot(dzdx, dzdy) / exaggeration < 0.1)
+                        func kind(_ j: Int) -> Int {
+                            let k = Int(cover[j])
+                            return sloped && k == water8 ? 0 : k
+                        }
+                        let k = kind(i)
+                        let kw = kind(col > 0 ? i - 1 : i), ke = kind(col + 1 < w ? i + 1 : i)
+                        let kn = kind(row > 0 ? i - w : i), ks = kind(row + 1 < hgt ? i + w : i)
                         func mix(_ p: [Float]) -> Float { p[k] * 0.4 + (p[kw] + p[ke] + p[kn] + p[ks]) * 0.15 }
                         let a = mix(paintA)
                         c = (c.r * (1 - a) + mix(paintR), c.g * (1 - a) + mix(paintG), c.b * (1 - a) + mix(paintB))
                     }
-                    let dzdx = (grid[row, col + 1] - grid[row, col - 1]) / (2 * cell) * exaggeration
-                    let dzdy = (grid[row - 1, col] - grid[row + 1, col]) / (2 * cell) * exaggeration
                     if !dzdx.isNaN && !dzdy.isNaN {
                         // Relative to flat ground, so plains keep their tint; shadows darken, lit slopes brighten.
                         let s = Self.shade(dzdx: dzdx, dzdy: dzdy) / flatShade

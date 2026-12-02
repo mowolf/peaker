@@ -178,6 +178,17 @@ final class PackStore {
 
     func isDownloaded(_ code: String) -> Bool { installed.contains { $0.code == code } }
 
+    /// Land cover tile names of the installed packs, remade when `version` changes.
+    @ObservationIgnored private var landCoverNames: (version: Int, names: Set<String>)?
+
+    /// An installed pack has land cover for the tile containing `c`.
+    func hasLandCover(at c: GeoCoordinate) -> Bool {
+        if landCoverNames?.version != version {
+            landCoverNames = (version, Set(installed.flatMap { $0.landCover ?? [] }))
+        }
+        return landCoverNames?.names.contains(TileID.containing(latitude: c.latitude, longitude: c.longitude).name) == true
+    }
+
     /// The catalog has a newer build of this installed country (new peaks, huts; tiles rarely change).
     /// Updating downloads only what changed (`startInstall` skips tiles already in place).
     func hasUpdate(_ code: String) -> Bool {

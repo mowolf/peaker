@@ -88,6 +88,20 @@ struct LandCoverTests {
         #expect(rock[0] < 215 && rock[2] < 215)
     }
 
+    @Test func waterOnASlopeIsIgnored() {
+        // 30 m cells: flat (a lake) vs rising 15 m per cell (a north face in shadow).
+        let flat = HeightGrid(width: 3, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),
+                              heights: [1200, 1200, 1200])
+        let steep = HeightGrid(width: 3, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),
+                               heights: [1200, 1215, 1230])
+        var style = MapStyle.alpine
+        style.shading = 0
+        style.contourOpacity = 0
+        let water = [UInt8](repeating: LandCoverClass.water.rawValue, count: 3)
+        #expect(style.render(flat, cover: water)[4...6] != style.render(flat)[4...6])
+        #expect(style.render(steep, cover: water)[4...6] == style.render(steep)[4...6])
+    }
+
     @Test func palettesCoverEveryClass() {
         for style in [MapStyle.alpine, MapStyle.dusk] {
             #expect(style.cover.count == LandCoverClass.allCases.count)

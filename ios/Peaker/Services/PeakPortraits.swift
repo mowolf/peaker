@@ -3,7 +3,8 @@ import PeakerKit
 import UIKit
 
 /// Little 3D pictures of the peaks in the peak book (`PeakPortrait`), rendered from the downloaded elevation
-/// data and kept on disk, so each is drawn once.
+/// data (coloured by its land cover where downloaded) and kept on disk, so each is drawn once. Once a country's
+/// land cover arrives, its peaks are drawn again with it (another file name).
 ///
 /// Views ask with `image(for:)` and `request(_:)`: the picture appears once rendered. A peak outside the
 /// downloaded countries has none (until its country is installed).
@@ -13,6 +14,7 @@ final class PeakPortraits {
     private(set) var images: [String: UIImage] = [:]
 
     @ObservationIgnored private let tileLoader: TileLoader
+    @ObservationIgnored private let landCover = LandCoverLoader()
     @ObservationIgnored private let packs: PackStore
     @ObservationIgnored private var queue: [(key: String, coordinate: GeoCoordinate)] = []
     @ObservationIgnored private var isRendering = false
@@ -39,11 +41,17 @@ final class PeakPortraits {
         "\(version)_\(String(format: "%.4f_%.4f", c.latitude, c.longitude))"
     }
 
-    func image(for coordinate: GeoCoordinate) -> UIImage? { images[Self.key(coordinate)] }
+    /// Name of the picture: with `_lc` when drawn with land cover (pictures from before it was downloaded have
+    /// none, and are drawn again once it is).
+    private func fileKey(_ c: GeoCoordinate) -> String {
+        Self.key(c) + (packs.hasLandCover(at: c) ? "_lc" : "")
+    }
+
+    func image(for coordinate: GeoCoordinate) -> UIImage? { images[fileKey(coordinate)] }
 
     /// Load the picture from disk, or render it when the elevation data is there.
     func request(_ coordinate: GeoCoordinate) {
-        let key = Self.key(coordinate)
+        let key = fileKey(coordinate)
         guard images[key] == nil, !queue.contains(where: { $0.key == key }) else { return }
         if missing[key] == packs.version { return }
         let file = Self.directory.appendingPathComponent(key + ".png")
@@ -63,7 +71,8 @@ final class PeakPortraits {
             let (key, coordinate) = queue.removeFirst()
             let snapshot = packs.snapshot()
             let version = packs.version
-            let image = await Self.render(coordinate, packs: snapshot, loader: tileLoader, version: version)
+            let image = await Self.render(coordinate, packs: snapshot, loader: tileLoader, landCover: landCover,
+                                          version: version)
             if let image {
                 images[key] = image
                 let file = Self.directory.appendingPathComponent(key + ".png")
@@ -78,7 +87,7 @@ final class PeakPortraits {
     }
 
     nonisolated private static func render(_ center: GeoCoordinate, packs: PackSnapshot, loader: TileLoader,
-                                           version: Int) async -> UIImage? {
+                                           landCover: LandCoverLoader, version: Int) async -> UIImage? {
         let options = PeakPortrait.Options()
         let ids = TileID.covering(center: center, radius: options.radius * 1.2)
         guard ids.allSatisfy({ packs.tileFiles[$0] != nil || packs.tileFiles30[$0] != nil
@@ -88,9 +97,14 @@ final class PeakPortraits {
         let tiles = await loader.tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
                                        peaks: peaks, version: version)
         let terrain = TerrainModel(covering: ids, tiles: tiles) { packs.landTiles?.contains($0) }
+        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+                                           highDetail: true, step: 1)
+        let cover: (@Sendable (Double, Double) -> UInt8)? = covers.isEmpty ? nil : { lat, lon in
+            covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
+        }
         return await Task.detached(priority: .userInitiated) {
             guard let picture = PeakPortrait.render(latitude: center.latitude, longitude: center.longitude,
-                                                    options: options,
+                                                    options: options, cover: cover,
                                                     height: { terrain.height(latitude: $0, longitude: $1) })
             else { return nil }
             return image(picture)

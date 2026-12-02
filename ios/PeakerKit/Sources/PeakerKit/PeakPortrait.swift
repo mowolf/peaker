@@ -2,7 +2,8 @@ import Foundation
 
 /// A small 3D picture of a mountain from the elevation data, in the spirit of an emoji: a round slab of the
 /// terrain around the summit, cut out like a diorama and seen from slightly above, with snow, rock, meadow and
-/// forest in soft colours. Used as the peak book's icon for an entry.
+/// forest in soft colours: from the land cover where downloaded, else guessed from height and slope. Used as the
+/// peak book's icon for an entry.
 ///
 /// Rendered on the CPU (a small z-buffered rasteriser over a polar mesh), so it needs nothing but heights.
 public enum PeakPortrait {
@@ -26,9 +27,11 @@ public enum PeakPortrait {
     }
 
     /// - Parameters:
+    ///   - cover: `LandCoverClass` raw value at a coordinate (0: unknown); nil to guess from height and slope.
     ///   - height: terrain height at a coordinate, nil where there is no data.
     /// - Returns: nil when the data around the summit is missing.
     public static func render(latitude: Double, longitude: Double, options: Options = Options(),
+                              cover: ((Double, Double) -> UInt8)? = nil,
                               height: (Double, Double) -> Float?) -> Image? {
         let rings = 44, segments = 120
         let R = options.radius
@@ -101,7 +104,8 @@ public enum PeakPortrait {
             let slope = acos(min(1, n.2 / max(1e-9, (n.0 * n.0 + n.1 * n.1 + n.2 * n.2).squareRoot())))
             // Slope of the real (unexaggerated) terrain decides rock vs snow/grass.
             let realSlope = atan(tan(slope) / exaggeration) * 180 / .pi
-            let color = ground(height: zs[k], slope: realSlope, top: top)
+            let kind = cover?(latitude + ys[k] / metresPerLat, longitude + xs[k] / metresPerLon) ?? 0
+            let color = ground(kind, slope: realSlope) ?? ground(height: zs[k], slope: realSlope, top: top)
             let lambert = max(0, n.0 * light.0 + n.1 * light.1 + n.2 * light.2)
             let shade = 0.62 + 0.5 * lambert
             // Shadows lean blue, as on snow in the sun.
@@ -231,6 +235,35 @@ public enum PeakPortrait {
             }
         }
         return Image(width: out, height: out, rgba: rgba)
+    }
+
+    /// Ground colour of a land cover class (`LandCoverClass` raw value), in the same palette as `ground(height:…)`;
+    /// cliffs show rock whatever the class. nil for no data.
+    static func ground(_ kind: UInt8, slope: Double) -> (Double, Double, Double)? {
+        guard let kind = LandCoverClass(rawValue: kind), kind != .none else { return nil }
+        let snow = (0.95, 0.97, 1.0), rock = (0.62, 0.58, 0.56), meadow = (0.55, 0.76, 0.38)
+        let forest = (0.27, 0.55, 0.30), scree = (0.72, 0.68, 0.62)
+        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (Double, Double, Double) {
+            let t = min(1, max(0, t))
+            return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+        }
+        let steep = min(1, max(0, (slope - 38) / 14))
+        let c: (Double, Double, Double)
+        switch kind {
+        case .none: return nil
+        case .tree, .mangrove: c = forest
+        case .shrub: c = mix(forest, meadow, 0.5)
+        case .grass: c = meadow
+        case .crop: c = (0.76, 0.78, 0.46)
+        case .built: c = (0.74, 0.64, 0.61)
+        case .bare: return mix(scree, rock, max(0.3, steep))
+        case .snow: return mix(snow, rock, (slope - 50) / 12)  // steep faces don't hold ice
+        // Lakes are flat: "water" on a slope is the satellite mistaking deep shadow (north faces) for water.
+        case .water: return slope < 6 ? (0.42, 0.64, 0.84) : nil
+        case .wetland: c = (0.46, 0.66, 0.52)
+        case .moss: c = (0.66, 0.70, 0.52)
+        }
+        return mix(c, rock, steep * 0.8)
     }
 
     /// Ground colour by height (alpine zones) and slope: snow above the snow line, grey rock where steep or
