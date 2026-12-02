@@ -21,6 +21,16 @@ struct BookSheet: View {
             // background was lighter than the stats card in it (and than the whole book).
             .presentationBackground(Color(.systemGroupedBackground))
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bookSheetTop = $0 }
+            // The sheet's whole height (safe areas included): its smallest is the collapsed bar, in which the
+            // search field is centred.
+            .background {
+                Color.clear
+                    .ignoresSafeArea()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        guard height >= 50 else { return }  // not laid out yet
+                        if height < (model.bookBarHeight ?? .infinity) { model.bookBarHeight = height }
+                    }
+            }
             .modifier(AppSheets())
     }
 
@@ -45,6 +55,10 @@ struct BookHeader: View {
 
     var body: some View {
         let full = model.bookDetent == .full
+        // Collapsed to the bar: the same space above and below the field. Otherwise a little less below, where
+        // the list follows.
+        let barInset = max(8, ((model.bookBarHeight ?? 80) - Self.fieldHeight) / 2)
+        let bar = model.bookDetent == .bar
         HStack(spacing: 10) {
             Button { model.bookPath.append(.search); model.bookDetent = .full } label: {
                 HStack(spacing: 8) {
@@ -55,7 +69,7 @@ struct BookHeader: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)
-                .frame(height: 44)
+                .frame(height: Self.fieldHeight)
                 .background(Color(.tertiarySystemFill), in: .capsule)
                 .contentShape(.capsule)
             }
@@ -75,11 +89,13 @@ struct BookHeader: View {
             circleButton("Settings", icon: "gearshape") { model.showSettings = true }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 6)
+        .padding(.top, bar ? barInset : 12)
+        .padding(.bottom, bar ? barInset : 6)
         .background(Color(.systemGroupedBackground))
-        .animation(.smooth, value: full)
+        .animation(.smooth, value: model.bookDetent)
     }
+
+    private static let fieldHeight: CGFloat = 44
 
     private func circleButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { circleIcon(icon) }

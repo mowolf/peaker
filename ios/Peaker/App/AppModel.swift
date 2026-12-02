@@ -107,6 +107,17 @@ final class AppModel {
     var bookPath: [BookRoute] = []
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
+    /// The book sheet's height collapsed to the search bar (the smallest it has been), to centre the bar in it.
+    var bookBarHeight: CGFloat?
+    /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the
+    /// finder's map button sits at the same place, so the two modes swap with taps on one spot.
+    var finderButtonFraction: CGFloat?
+
+    /// A place picked on the map whose panorama the finder shows instead of the GPS position (e.g. when there is
+    /// no offline data where you are). Not kept across launches; the camera is off while it is used.
+    private(set) var pickedViewpoint: GeoCoordinate?
+    /// The map is open to pick that place (a crosshair in the middle of the map).
+    private(set) var isPickingViewpoint = false
 
     /// Country of the start view whose data isn't downloaded yet (the map offers the download).
     private(set) var missingCountry: Catalog.CountryEntry?
@@ -317,15 +328,47 @@ final class AppModel {
         searchTarget.map { Geo.angleDifference($0.azimuth, heading) }
     }
 
-    /// The fixed viewpoint chosen in Settings, if any (else GPS).
-    var fixedViewpoint: Viewpoint? { Viewpoint.with(id: settings.fixedViewpointID) }
+    /// The place picked on the map, else the fixed viewpoint chosen in Settings, if any (else GPS).
+    var fixedViewpoint: Viewpoint? {
+        if let c = pickedViewpoint {
+            return Viewpoint(id: "picked", name: "Chosen place", region: String(format: "%.4f°, %.4f°", c.latitude, c.longitude),
+                             coordinate: c, initialYaw: touchYaw)
+        }
+        return Viewpoint.with(id: settings.fixedViewpointID)
+    }
+
+    /// Open the map to pick a place for the finder's panorama: the sheet goes down so the crosshair is free.
+    func startPickingViewpoint() {
+        selectedPeak = nil
+        showSearch = false
+        isPickingViewpoint = true
+        bookDetent = .bar
+        screen = .map
+    }
+
+    /// Back to the finder without picking a place.
+    func cancelPickingViewpoint() {
+        isPickingViewpoint = false
+        screen = .finder
+    }
+
+    /// The panorama from `coordinate`, in the finder (without the camera: it doesn't show that place).
+    func pickViewpoint(_ coordinate: GeoCoordinate) {
+        setCamera(false)
+        pickedViewpoint = coordinate
+        isPickingViewpoint = false
+        clearSearchTarget()
+        screen = .finder
+        Task { await recompute(force: true) }
+    }
 
     var isUsingDemoViewpoint: Bool { fixedViewpoint != nil }
 
     /// Top chip: the fixed viewpoint, else the summit you're on, else the coordinates.
     var viewpointName: String {
-        if let v = fixedViewpoint { return v.name }
+        if let v = fixedViewpoint, pickedViewpoint == nil { return v.name }
         if let summit = horizonStore.summit { return summit.displayName(language: settings.peakLanguage) }
+        if let v = fixedViewpoint { return v.name }
         guard let c = horizonStore.observer else { return "Locating…" }
         return String(format: "%.4f°, %.4f°", c.latitude, c.longitude)
     }
@@ -378,7 +421,10 @@ final class AppModel {
     }
 
     func choose(_ viewpoint: Viewpoint?) {
+        let wasPicked = pickedViewpoint != nil
+        pickedViewpoint = nil
         if let viewpoint {
+            setCamera(false)  // the camera doesn't show that place
             settings.fixedViewpointID = viewpoint.id
             touchYaw = viewpoint.initialYaw
             touchPitch = 3
@@ -386,6 +432,7 @@ final class AppModel {
             settings.fixedViewpointID = ""
             location.requestAndStart()
         }
+        if wasPicked { Task { await recompute(force: true) } }
     }
 
     func start() async {
@@ -435,6 +482,7 @@ final class AppModel {
     func setCamera(_ on: Bool) {
         guard on != showsCamera else { return }
         if on {
+            guard !isUsingDemoViewpoint else { return }  // the camera shows where you are, not that place
             setFollowing(true)
             guard isFollowingDevice else { return }
             showsCamera = true

@@ -80,7 +80,8 @@ struct HeadingBar: View {
         VStack(spacing: 0) {
             Button { if model.fixedViewpoint == nil { model.updatePositionNow() } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: model.isOnSummit ? "mountain.2.fill" : "location.fill")
+                    Image(systemName: model.pickedViewpoint != nil && model.horizonStore.summit == nil ? "mappin"
+                          : model.isOnSummit ? "mountain.2.fill" : "location.fill")
                         .font(.caption2)
                     Text(model.viewpointName).font(.caption.weight(.semibold))
                     if let detail = model.viewpointDetail {

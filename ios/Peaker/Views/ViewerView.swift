@@ -18,10 +18,14 @@ struct RootView: View {
 }
 
 /// The peak finder: full-screen panorama (camera or rendered), with floating Liquid Glass controls.
+/// Information on top (position and compass, status), what changes the view at the bottom left and on the left
+/// edge (phone, camera, eye height), search and settings at the bottom right, and the way back to the map on the
+/// right, where the map's peak finder button was.
 struct ViewerView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let noData = model.horizonStore.noDataHere
         ZStack {
             background
             PanoramaView()
@@ -31,7 +35,10 @@ struct ViewerView: View {
                 StatusBanner()
                 SummitPrompt()
                 Spacer()
-                if model.searchTarget != nil {
+                if noData {
+                    NoDataCard()
+                    Spacer()
+                } else if model.searchTarget != nil {
                     SearchTargetChip()
                 } else if model.showsCamera {
                     CalibrationHint()
@@ -40,10 +47,15 @@ struct ViewerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            EyeHeightSlider()
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 12)
+            if !noData {
+                EyeHeightSlider()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 12)
+                    .transition(.opacity)
+            }
+            MapButton()
         }
+        .animation(.smooth, value: noData)
     }
 
     /// The camera preview stays in the view hierarchy once access is granted (so it isn't rebuilt on every
@@ -156,37 +168,42 @@ struct SkyBackground: View {
 
 // MARK: - Top bar
 
+/// Position and compass; a small spinner in its corner while the view is being computed.
 private struct TopBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 10) {
-            HeadingBar()
-            // Back to the map on the left, settings on the right.
-            HStack(spacing: 8) {
-                Button { model.openMap() } label: {
-                    Label("Map", systemImage: "chevron.down")
-                        .font(.headline)
-                        .padding(.horizontal, 18)
-                        .frame(height: 52)
-                        .contentShape(.capsule)
-                        .glassEffect(.regular, in: .capsule)
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Back to the map")
-                Spacer()
+        HeadingBar()
+            .overlay(alignment: .topTrailing) {
                 if model.horizonStore.isComputing {
                     ProgressView()
-                        .controlSize(.small)
-                        .padding(10)
-                        .glassEffect(.regular, in: .circle)
-                        .transition(.blurReplace)
-                }
-                GlassCircleButton(title: "Settings", action: { model.showSettings = true }) {
-                    Image(systemName: "gearshape").font(.title3)
+                        .controlSize(.mini)
+                        .padding(.top, 8)
+                        .padding(.trailing, 14)
+                        .transition(.opacity)
                 }
             }
             .animation(.smooth, value: model.horizonStore.isComputing)
+    }
+}
+
+/// Back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so the two
+/// modes swap with taps on one spot. Kept clear of the top bar and the bottom controls.
+private struct MapButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        GeometryReader { geo in
+            let insets = geo.safeAreaInsets
+            let screen = geo.size.height + insets.top + insets.bottom
+            let lowest = geo.size.height - 8 - 52 - 12 - 26  // above the bottom bar
+            // Without data the card in the middle needs the room: just above the bottom bar then.
+            let wanted = model.horizonStore.noDataHere ? lowest : (model.finderButtonFraction ?? 1) * screen - insets.top
+            let highest: CGFloat = 150  // below the top bar and its banners' first line
+            GlassCircleButton(title: "Back to the map", glass: .regular.tint(.alpine), action: { model.openMap() }) {
+                Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
+            }
+            .position(x: geo.size.width - 16 - 26, y: min(max(wanted, highest), lowest))
         }
     }
 }
@@ -199,8 +216,11 @@ private struct StatusBanner: View {
     var body: some View {
         Group {
             if model.horizonStore.noDataHere {
-                Button { model.showDownloads = true } label: {
-                    banner(icon: "arrow.down.circle", text: "No offline data here yet. Tap to download this country.")
+                EmptyView()  // the card in the middle says so
+            } else if model.pickedViewpoint != nil {
+                Button { withAnimation(.smooth) { model.choose(nil) } } label: {
+                    banner(icon: "mappin.and.ellipse",
+                           text: "Panorama of a place on the map, without the camera. Tap to go back to your position.")
                 }
                 .buttonStyle(PressScaleStyle())
             } else if let h = model.horizonStore.horizon, h.missingFraction > 0.25 {
@@ -215,6 +235,7 @@ private struct StatusBanner: View {
         }
         .transition(.move(edge: .top).combined(with: .opacity))
         .animation(.smooth, value: model.horizonStore.noDataHere)
+        .animation(.smooth, value: model.pickedViewpoint)
     }
 
     private func banner(icon: String, text: String) -> some View {
@@ -228,6 +249,60 @@ private struct StatusBanner: View {
         .padding(.vertical, 10)
         .contentShape(.rect(cornerRadius: 20))
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    }
+}
+
+/// No offline data for the viewpoint: nothing to show, so a card in the middle that can't be closed. Download the
+/// country, or look at the panorama of a place already downloaded (picked on the map; the camera stays off).
+private struct NoDataCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let hasData = !model.packs.installed.isEmpty
+        let elsewhere = model.isUsingDemoViewpoint
+        VStack(spacing: 14) {
+            Image(systemName: "mountain.2")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            VStack(spacing: 4) {
+                Text(elsewhere ? "No offline data for this place" : "No offline data here")
+                    .font(.headline)
+                Text(hasData
+                     ? "Download this country to see the mountains around you, or look at the view from a place you have downloaded."
+                     : "Download this country to see the mountains around you.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 10) {
+                Button { model.showDownloads = true } label: {
+                    Label("Download Offline Data", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Color.alpine)
+                if hasData {
+                    Button { model.startPickingViewpoint() } label: {
+                        Label("Pick a Place on the Map", systemImage: "mappin.and.ellipse")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                }
+                if elsewhere {
+                    Button { model.choose(nil) } label: {
+                        Label("Back to My Position", systemImage: "location")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+            .controlSize(.large)
+        }
+        .padding(20)
+        .frame(maxWidth: 400)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .transition(.scale(scale: 0.95).combined(with: .opacity))
     }
 }
 
@@ -460,7 +535,8 @@ private struct EyeHeightSlider: View {
 
 // MARK: - Bottom controls
 
-/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles, and search.
+/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles on the left; search and
+/// settings in one pill on the right. The camera is off for a place other than your position.
 private struct ControlBar: View {
     @Environment(AppModel.self) private var model
 
@@ -473,18 +549,38 @@ private struct ControlBar: View {
                 }
                 .disabled(!model.motion.isAvailable)
 
-                ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
-                             icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
-                    model.setCamera(!model.showsCamera)
+                if !model.isUsingDemoViewpoint {
+                    ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
+                                 icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
+                        model.setCamera(!model.showsCamera)
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
                 Spacer(minLength: 0)
-                GlassCircleButton(title: "Find a peak", action: { model.showSearch = true }) {
-                    Image(systemName: "magnifyingglass").font(.title3)
+                HStack(spacing: 0) {
+                    pillButton("Find a peak", icon: "magnifyingglass") { model.showSearch = true }
+                    Divider().frame(height: 28)
+                    pillButton("Settings", icon: "gearshape") { model.showSettings = true }
                 }
+                .glassEffect(.regular, in: .capsule)
             }
         }
+        .animation(.smooth, value: model.isUsingDemoViewpoint)
         .animation(.smooth, value: model.isFollowingDevice)
         .animation(.smooth, value: model.showsCamera)
+    }
+}
+
+extension ControlBar {
+    private func pillButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title3)
+                .frame(width: 52, height: 52)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
     }
 }
 
