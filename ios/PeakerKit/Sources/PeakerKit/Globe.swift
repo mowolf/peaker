@@ -142,6 +142,6 @@ public extension MapStyle {
             ((lon + 180) / 360 * Double(width), (90 - lat) / 180 * Double(height))
         }
         // Shading is exaggerated: at ~10 km per pixel the Alps would look flat otherwise.
-        return render(grid, countries: mask, cover: cover, exaggeration: 3)
+        return render(grid, countries: mask, cover: cover, exaggeration: 3, smoothBorders: false)
     }
 }

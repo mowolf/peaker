@@ -147,8 +147,10 @@ public extension MapStyle {
     /// Like `render`, plus the world around the data: land of countries without downloaded data in
     /// `unknownLand`, sea in `water`, and borders where neighbouring pixels belong to different countries.
     /// `mask` comes from `CountryOutlines.mask` for the same pixels as `grid`.
+    /// `smoothBorders`: borders as smooth lines a few pixels wide (the map); off, one pixel (the globe, where a
+    /// pixel is ~1°).
     func render(_ grid: HeightGrid, countries mask: [UInt16], cover: [UInt8]? = nil,
-                exaggeration: Float = 1.5) -> [UInt8] {
+                exaggeration: Float = 1.5, smoothBorders: Bool = true) -> [UInt8] {
         var out = render(grid, cover: cover, exaggeration: exaggeration)
         let w = grid.width, h = grid.height
         let land = unknownLand
@@ -165,12 +167,13 @@ public extension MapStyle {
                 let country = mask[i]
                 guard isCountry(country) else { continue }
                 for j in [col + 1 < w ? i + 1 : i, row + 1 < h ? i + w : i] where isCountry(mask[j]) && mask[j] != country {
-                    edges[i] = 1; edges[j] = 1; hasBorder = true
+                    edges[i] = 1; hasBorder = true
+                    if smoothBorders { edges[j] = 1 }
                 }
             }
         }
-        let borderLine: [Float]? = hasBorder
-            ? Self.boxBlur(Self.boxBlur(edges, width: w, height: h, radius: 2), width: w, height: h, radius: 2) : nil
+        let borderLine: [Float]? = !hasBorder ? nil : smoothBorders
+            ? Self.boxBlur(Self.boxBlur(edges, width: w, height: h, radius: 2), width: w, height: h, radius: 2) : edges
         // Water: sea level in the data, or outside any country where there is no data.
         func isWater(_ i: Int) -> Bool {
             if mask[i] == CountryOutlines.lake { return true }
