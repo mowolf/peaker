@@ -85,5 +85,7 @@ void mapSurface(realitykit::surface_parameters params)
     float borderAlpha = saturate(borderHalf + 0.5 - borderPixels) * step(border, borderLimit - 0.5) * 0.8 * onLand;
     color = mix(color, lineColor, borderAlpha);
 
+    // Unlit: RealityKit shows the emissive colour; the base colour is set too, to the same.
+    params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }
