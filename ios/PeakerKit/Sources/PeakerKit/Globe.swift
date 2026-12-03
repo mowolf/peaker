@@ -42,6 +42,35 @@ public enum Globe {
     }
 }
 
+public extension Globe {
+    /// Part of the sphere between two latitudes and longitudes (degrees; east may exceed 180 across the date
+    /// line), `lift` km above the globe's surface so it lies over the coarse sphere: a sharper patch around the
+    /// view. Texture v = 0 at the north edge, like the world image.
+    static func patchMesh(west: Double, south: Double, east: Double, north: Double, columns: Int = 96,
+                          rows: Int = 96, lift: Float) -> TerrainMesh {
+        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = []
+        for r in 0...rows {
+            let lat = north - (north - south) * Double(r) / Double(rows)
+            for c in 0...columns {
+                let lon = west + (east - west) * Double(c) / Double(columns)
+                let n = direction(latitude: lat, longitude: lon)
+                positions.append(n * (radius + lift))
+                normals.append(n)
+                uvs.append(SIMD2(Float(c) / Float(columns), Float(r) / Float(rows)))
+            }
+        }
+        var indices: [UInt32] = []
+        let w = UInt32(columns + 1)
+        for r in 0..<UInt32(rows) {
+            for c in 0..<UInt32(columns) {
+                let i = r * w + c, right = i + 1, below = i + w, diagonal = below + 1
+                indices += [i, below, right, right, below, diagonal]
+            }
+        }
+        return TerrainMesh(positions: positions, normals: normals, uvs: uvs, indices: indices)
+    }
+}
+
 public extension TerrainMesh {
     init(positions: [SIMD3<Float>], normals: [SIMD3<Float>], uvs: [SIMD2<Float>], indices: [UInt32]) {
         self.positions = positions; self.normals = normals; self.uvs = uvs; self.indices = indices
@@ -133,15 +162,25 @@ public extension MapStyle {
     /// The equirectangular world image for the globe: `width` × `width/2` pixels, heights where `heightAt`
     /// knows them (downloaded countries), the rest black land or sea from the outlines, with borders.
     /// `cover`: land cover class per pixel (0 where unknown), or nil.
-    func renderWorld(width: Int, outlines: CountryOutlines?, heights: [Float], cover: [UInt8]? = nil) -> [UInt8] {
+    /// `known`: per pixel, whether its height comes from downloaded data; the others (from the world relief) are
+    /// drawn in grey. Nil: all known.
+    func renderWorld(width: Int, outlines: CountryOutlines?, heights: [Float], cover: [UInt8]? = nil,
+                     known: [Bool]? = nil) -> [UInt8] {
         let height = width / 2
-        let grid = HeightGrid(width: width, height: height, cellSize: 40_075_000 / Double(width),
+        var grid = HeightGrid(width: width, height: height, cellSize: 40_075_000 / Double(width),
                               center: GeoCoordinate(latitude: 0, longitude: 0), heights: heights)
-        guard let outlines else { return render(grid, cover: cover, exaggeration: 3) }
+        guard let outlines else {
+            var px = render(grid, cover: cover, exaggeration: 3)
+            if let known { grayOut(&px, grid: grid, known: known) }
+            return px
+        }
         let mask = outlines.mask(width: width, height: height, bounds: (-180, -90, 180, 90)) { lon, lat in
             ((lon + 180) / 360 * Double(width), (90 - lat) / 180 * Double(height))
         }
+        if let known { grid.alignCoasts(known: known, countries: mask) }
         // Shading is exaggerated: at ~10 km per pixel the Alps would look flat otherwise.
-        return render(grid, countries: mask, cover: cover, exaggeration: 3, smoothBorders: false)
+        var px = render(grid, countries: mask, cover: cover, exaggeration: 3, smoothBorders: false)
+        if let known { grayOut(&px, grid: grid, known: known, countries: mask) }
+        return px
     }
 }

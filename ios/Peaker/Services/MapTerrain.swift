@@ -6,7 +6,7 @@ import PeakerKit
 /// Built off the main thread; the RealityKit model is made on the main actor.
 ///
 /// Two levels share one scene frame:
-/// - `detail`: 60 km around the view from the full-resolution tiles (30 m where downloaded);
+/// - `detail`: 120 km around the view from the full-resolution tiles (30 m in the middle where downloaded);
 /// - `regional`: 80–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
 ///   the world around the downloaded data: countries without data in black, sea, lakes, borders.
 struct MapTerrain: Sendable {
@@ -40,15 +40,16 @@ struct MapTerrain: Sendable {
         var packVersion: Int
     }
 
-    /// Side of the detailed layer: large enough that zoomed out to ~100 km the middle of the view stays detailed
-    /// (up to 6 high-detail tiles in memory, see `TileLoader`).
-    static let detailSize = 60_000.0
+    /// Side of the detailed layer: large enough that zoomed out to ~200 km the middle of the view stays detailed
+    /// (30 m tiles only in its middle: up to 6 high-detail tiles fit in memory, see `TileLoader`).
+    static let detailSize = 120_000.0
 
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
 
     static func build(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
-                      landCover: LandCoverLoader, outlines: CountryOutlines?) async -> MapTerrain? {
+                      landCover: LandCoverLoader, outlines: CountryOutlines?,
+                      relief: WorldRelief?) async -> MapTerrain? {
         let center = request.center
         let ids = TileID.covering(center: center, radius: request.size * 0.75)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
@@ -58,9 +59,11 @@ struct MapTerrain: Sendable {
         switch request.level {
         case .detail:
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
-            tiles = await loader.tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
+            // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
+            let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
+            tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
                                        peaks: peaks, version: request.packVersion)
-            meshSamples = 769  // ~80 m between vertices, as before at 40 km
+            meshSamples = 961  // ~125 m between vertices
         case .regional where request.size <= Self.fullResolutionSize:
             // All peaks for the summit heights burned into the tiles; labels use the important ones.
             let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
@@ -77,14 +80,21 @@ struct MapTerrain: Sendable {
         }
         // Stop early when a newer request replaced this one (checked between the expensive steps).
         if Task.isCancelled { return nil }
-        // Detail: ~20 m per texture pixel, the shading shows the 30 m tiles.
-        let textureSamples = request.level == .regional ? 2560 : 3072
-        // Where no tile is downloaded there is no height: the texture then shows the country (black) or the sea.
+        // Detail: ~30 m per texture pixel, the shading shows the 30 m tiles.
+        let textureSamples = request.level == .regional ? 3072 : 4096
+        // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below.
         let heightAt: (Double, Double) -> Float? = { lat, lon in
             tiles[TileID.containing(latitude: lat, longitude: lon)]?.height(latitude: lat, longitude: lon)
         }
-        let grid = HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt)
-        let textureGrid = HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt)
+        var grid = HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt)
+        var textureGrid = HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt)
+        // Beyond the downloaded tiles: the shipped world relief (~5 km), drawn in grey.
+        var known: [Bool]?
+        if let relief {
+            let value = { (lat: Double, lon: Double) in relief.height(latitude: lat, longitude: lon) }
+            _ = grid.fillMissing(value)
+            known = textureGrid.fillMissing(value)
+        }
         if Task.isCancelled { return nil }
         // Land cover cells as large as a texture pixel at most (~93 m cells; merged for large squares).
         let pixel = request.size / Double(textureSamples)
@@ -96,10 +106,12 @@ struct MapTerrain: Sendable {
             covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
         }
         let mask = outlines.map { countryMask($0, for: textureGrid) }
+        if let known, let mask { textureGrid.alignCoasts(known: known, countries: mask) }
         let style = request.style.style
-        let texture = mask.map {
+        var texture = mask.map {
             style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration)
         } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration)
+        if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2
@@ -154,16 +166,18 @@ struct MapTerrain: Sendable {
 }
 
 /// The equirectangular world image for the globe: every downloaded tile painted from its overview tile and its
-/// land cover, the rest of the world from the country outlines (black land, sea, borders).
+/// land cover, the rest of the world from the shipped world relief in grey (sea, lakes and borders from the
+/// country outlines).
 enum WorldImage {
     static let width = 4096
     /// Land cover cells (~93 m) merged per globe pixel (~11 per degree): 1200 / 100 = 12 per tile.
     static let landCoverStep = 100
 
     static func build(style: MapStyleChoice, packs: PackSnapshot, overview: OverviewTiles,
-                      landCover: LandCoverLoader, outlines: CountryOutlines?) async -> [UInt8]? {
+                      landCover: LandCoverLoader, outlines: CountryOutlines?, relief: WorldRelief?) async -> [UInt8]? {
         let w = width, h = width / 2
         var heights = [Float](repeating: .nan, count: w * h)
+        var known = [Bool](repeating: false, count: w * h)
         var cover = [UInt8](repeating: 0, count: w * h)
         var hasCover = false
         let ids = Array(packs.tileFiles.keys)
@@ -183,12 +197,23 @@ enum WorldImage {
                     for c in max(0, c0)..<min(w, c1) {
                         let lon = (Double(c) + 0.5) / Double(w) * 360 - 180
                         heights[r * w + c] = tile.height(latitude: lat, longitude: lon)
+                        known[r * w + c] = !heights[r * w + c].isNaN
                         if let coverTile { cover[r * w + c] = coverTile.value(latitude: lat, longitude: lon) }
                     }
                 }
             }
         }
         if Task.isCancelled { return nil }
-        return style.style.renderWorld(width: w, outlines: outlines, heights: heights, cover: hasCover ? cover : nil)
+        guard let relief else {
+            return style.style.renderWorld(width: w, outlines: outlines, heights: heights, cover: hasCover ? cover : nil)
+        }
+        for r in 0..<h {
+            let lat = 90 - (Double(r) + 0.5) / Double(h) * 180
+            for c in 0..<w where !known[r * w + c] {
+                heights[r * w + c] = relief.height(latitude: lat, longitude: (Double(c) + 0.5) / Double(w) * 360 - 180)
+            }
+        }
+        return style.style.renderWorld(width: w, outlines: outlines, heights: heights, cover: hasCover ? cover : nil,
+                                       known: known)
     }
 }

@@ -7,7 +7,7 @@ import RealityKit
 /// The 3D map's state: camera, the terrain layers and their RealityKit models, and what to highlight.
 ///
 /// Two layers in one scene frame, the detailed one on top, cutting a hole into the other:
-/// - detail: 60 km at full resolution (30 m where downloaded), closer than 110 km;
+/// - detail: 120 km at full resolution (30 m in the middle where downloaded), closer than 220 km;
 /// - regional: 80–2,000 km (growing with the zoom; the 90 m tiles up to 320 km, smaller versions beyond), with
 ///   countries without data in black.
 /// Zoomed out further the map becomes the globe. Layers are rebuilt around the view in the background when it
@@ -32,6 +32,22 @@ final class MapModel {
     private(set) var mode = Mode.flat
     var globe = GlobeCamera(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 3000)
     private(set) var globeEntity: ModelEntity?
+    /// The sharper piece of the globe around the view (zoomed in) and its model.
+    private(set) var globePatchKey: GlobePatch.Key?
+    private(set) var globePatchEntity: ModelEntity?
+
+    /// Above this altitude (km) the world image alone is sharp enough.
+    static let globePatchAltitude: Float = 7000
+
+    /// The globe's models to show.
+    var globeEntities: [ModelEntity] {
+        var out = globeEntity.map { [$0] } ?? []
+        if globe.altitude < Self.globePatchAltitude, let globePatchEntity, let key = globePatchKey,
+           key.style == globeKey?.style, key.packVersion == globeKey?.packVersion {
+            out.append(globePatchEntity)
+        }
+        return out
+    }
 
     /// Zooming out past the flat map's farthest distance shows the globe; zooming in below this leaves it.
     static let globeExitAltitude: Float = 700
@@ -39,7 +55,7 @@ final class MapModel {
     /// Each level is shown (and kept up to date) closer than this camera distance (km).
     static func showDistance(_ level: MapTerrain.Level) -> Float {
         switch level {
-        case .detail: 110
+        case .detail: 220
         case .regional: .infinity
         }
     }
@@ -62,6 +78,10 @@ final class MapModel {
     /// Forest, rock, glaciers, … for the texture.
     @ObservationIgnored private let landCover = LandCoverLoader()
     @ObservationIgnored private var outlines: CountryOutlines?
+    @ObservationIgnored private var relief: WorldRelief?
+    @ObservationIgnored private var reliefLoaded = false
+    @ObservationIgnored private var globePatchTask: Task<Void, Never>?
+    @ObservationIgnored private var globePatchRequest: GlobePatch.Key?
     /// The latest request per level and its build.
     @ObservationIgnored private var requested: [MapTerrain.Level: MapTerrain.Request] = [:]
     @ObservationIgnored private var tasks: [MapTerrain.Level: Task<Void, Never>] = [:]
@@ -228,6 +248,7 @@ final class MapModel {
 
     /// The globe's model: built once per style and set of downloads.
     func buildGlobe(style: MapStyleChoice, packs: PackSnapshot, packVersion: Int) {
+        updateGlobePatch(style: style, packs: packs, packVersion: packVersion)
         if let globeKey, globeKey.style == style, globeKey.packVersion == packVersion, globeEntity != nil || globeTask != nil {
             return
         }
@@ -237,9 +258,10 @@ final class MapModel {
         let overviewTiles = overviewTiles, landCover = landCover
         globeTask = Task {
             let outlines = await self.loadOutlines()
+            let relief = await self.loadRelief()
             let work = Task.detached(priority: .userInitiated) {
                 await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
-                                       outlines: outlines)
+                                       outlines: outlines, relief: relief)
             }
             let image = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let image else { return }
@@ -249,6 +271,43 @@ final class MapModel {
             self.globeEntity = entity
             self.globeTask = nil
             self.isBuilding = !self.tasks.isEmpty
+        }
+    }
+
+    /// Rebuild the sharp patch when the globe is zoomed in and the view left its middle or zoomed a lot.
+    private func updateGlobePatch(style: MapStyleChoice, packs: PackSnapshot, packVersion: Int) {
+        let altitude = globe.altitude
+        guard altitude < Self.globePatchAltitude else { return }
+        let span = GlobePatch.span(altitude: altitude)
+        func fits(_ key: GlobePatch.Key?) -> Bool {
+            guard let key, key.style == style, key.packVersion == packVersion,
+                  (0.65...1.5).contains(key.span / span) else { return false }
+            let dLat = abs(key.center.latitude - globe.center.latitude)
+            var dLon = abs(key.center.longitude - globe.center.longitude)
+            if dLon > 180 { dLon = 360 - dLon }
+            dLon *= cos(globe.center.latitude * .pi / 180)
+            return max(dLat, dLon) < key.span * 0.2
+        }
+        if fits(globePatchRequest) { return }
+        let key = GlobePatch.Key(center: globe.center, span: span, style: style, packVersion: packVersion)
+        globePatchRequest = key
+        globePatchTask?.cancel()
+        let overviewTiles = overviewTiles, landCover = landCover
+        globePatchTask = Task {
+            let outlines = await self.loadOutlines()
+            let relief = await self.loadRelief()
+            let work = Task.detached(priority: .userInitiated) {
+                await GlobePatch.build(key, altitude: altitude, packs: packs, overview: overviewTiles,
+                                       landCover: landCover, outlines: outlines, relief: relief)
+            }
+            let patch = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled, let patch, self.globePatchRequest == key else { return }
+            let entity = try? await Self.makeEntity(mesh: patch.mesh, texture: patch.texture,
+                                                    width: GlobePatch.textureSize, height: GlobePatch.textureSize,
+                                                    indices: nil)
+            guard self.globePatchRequest == key, let entity else { return }
+            self.globePatchKey = patch.key
+            self.globePatchEntity = entity
         }
     }
 
@@ -267,9 +326,10 @@ final class MapModel {
         let loader = loader, overviewTiles = overviewTiles, landCover = landCover
         tasks[level] = Task {
             let outlines = await self.loadOutlines()
+            let relief = await self.loadRelief()
             let work = Task.detached(priority: level == .detail ? .userInitiated : .utility) {
                 await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
-                                       landCover: landCover, outlines: outlines)
+                                       landCover: landCover, outlines: outlines, relief: relief)
             }
             let terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             var entity: ModelEntity?
@@ -321,6 +381,21 @@ final class MapModel {
         }.value
         outlines = loaded
         return loaded
+    }
+
+    /// The shipped world relief (~5 km heights of the whole Earth), decoded once (~70 MB in memory).
+    private func loadRelief() async -> WorldRelief? {
+        if reliefLoaded { return relief }
+        let loaded = await Task.detached(priority: .utility) { () -> WorldRelief? in
+            guard let url = Bundle.main.url(forResource: "WorldRelief", withExtension: "bin"),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return try? WorldRelief(data: data)
+        }.value
+        if !reliefLoaded {
+            relief = loaded
+            reliefLoaded = true
+        }
+        return relief
     }
 
     // MARK: - RealityKit

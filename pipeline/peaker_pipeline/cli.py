@@ -74,6 +74,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--dest", type=Path, default=Path("../ios/Peaker/Resources/CountryOutlines.bin"))
     p.add_argument("--tolerance", type=float, default=0.02, help="simplification in degrees (~2 km)")
 
+    p = sub.add_parser("relief", help="write the world relief file the app ships (ETOPO 2022, ~5 km)")
+    p.add_argument("--dest", type=Path, default=Path("../ios/Peaker/Resources/WorldRelief.bin"))
+    p.add_argument("--width", type=int, default=8192)
+    p.add_argument("--source", type=Path, help="ETOPO 2022 60 s surface GeoTIFF (default: downloaded into the cache)")
+
     p = sub.add_parser("publish", help="copy built packs into a static-file checkout (e.g. height-data repo)")
     p.add_argument("--out", type=Path, default=Path("out"), help="pipeline output directory")
     p.add_argument("--repo", type=Path, required=True, help="checkout to publish into, e.g. ../../height-data")
@@ -147,6 +152,11 @@ def main(argv: list[str] | None = None) -> None:
 
         print(json.dumps(write_outlines(load_countries(args.cache), args.dest, args.tolerance,
                                         lakes=load_lakes(args.cache))))
+
+    elif args.cmd == "relief":
+        from .relief import write_relief
+
+        print(json.dumps(write_relief(args.cache, args.dest, args.width, args.source)))
 
     elif args.cmd == "world":
         from .world import build_world

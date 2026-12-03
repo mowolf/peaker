@@ -5,7 +5,8 @@ free for personal and other noncommercial use; commercial use needs a separate l
 holder.
 
 Third-party data is not covered by that license and keeps its own terms, including the elevation tiles and
-peak databases built by pipeline/ and the country outlines in ios/Peaker/Resources/CountryOutlines.bin:
+peak databases built by pipeline/, the country outlines in ios/Peaker/Resources/CountryOutlines.bin and the world
+relief in ios/Peaker/Resources/WorldRelief.bin:
 
 - Copernicus DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
   COPERNICUS by the European Union and ESA; all rights reserved
@@ -13,5 +14,7 @@ peak databases built by pipeline/ and the country outlines in ios/Peaker/Resourc
 - Wikidata: CC0 1.0
 - GeoNames: CC BY 4.0
 - Natural Earth (country outlines, lakes): public domain
+- ETOPO 2022 (world relief in ios/Peaker/Resources/WorldRelief.bin): NOAA National Centers for Environmental
+  Information, public domain
 - Wikipedia article intros in the peak databases: CC BY-SA 4.0, by the Wikipedia contributors; the app names
   the source article and the license with each text

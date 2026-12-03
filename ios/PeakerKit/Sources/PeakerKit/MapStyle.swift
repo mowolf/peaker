@@ -195,7 +195,7 @@ public struct MapStyle: Sendable {
         }
         let w = grid.width, hgt = grid.height
         // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
-        let smooth = contourOpacity > 0 ? Self.smoothed(grid) : nil
+        let smooth = contourOpacity > 0 ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : nil
         let water8 = Int(LandCoverClass.water.rawValue)
         for row in 0..<grid.height {
             for col in 0..<grid.width {
@@ -263,18 +263,17 @@ public struct MapStyle: Sendable {
         let level = (v / contourInterval).rounded()
         let distance = abs(v - level * contourInterval) / slope  // pixels
         let isIndex = Int(level) % indexContourEvery == 0
-        let halfWidth: Float = isIndex ? 0.9 : 0.55
+        let halfWidth: Float = isIndex ? 1.5 : 1.0
         let coverage = min(1, halfWidth + 0.5 - distance)
         guard coverage > 0 else { return nil }
         let spacing = contourInterval / slope * (isIndex ? Float(indexContourEvery) : 1)
-        let fade = min(1, max(0, (spacing - 3) / 3))
+        let fade = min(1, max(0, (spacing - 5) / 4))
         let strength = coverage * fade * (isIndex ? 1 : 0.6)
         return strength > 0 ? strength : nil
     }
 
     /// Heights smoothed with a 5×5 binomial kernel (σ ≈ 1 pixel), ignoring missing samples; NaN where all are.
-    static func smoothed(_ grid: HeightGrid) -> [Float] {
-        let w = grid.width, h = grid.height
+    static func smoothed(_ heights: [Float], width w: Int, height h: Int) -> [Float] {
         let kernel: [Float] = [1, 4, 6, 4, 1]
         var sumV = [Float](repeating: 0, count: w * h), sumW = sumV
         for row in 0..<h {
@@ -282,7 +281,7 @@ public struct MapStyle: Sendable {
             for col in 0..<w {
                 var sv: Float = 0, sw: Float = 0
                 for (k, weight) in kernel.enumerated() {
-                    let v = grid.heights[base + min(max(col + k - 2, 0), w - 1)]
+                    let v = heights[base + min(max(col + k - 2, 0), w - 1)]
                     if !v.isNaN { sv += v * weight; sw += weight }
                 }
                 sumV[base + col] = sv; sumW[base + col] = sw

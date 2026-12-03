@@ -27,7 +27,7 @@ struct MapScreen: View {
             let labels = layoutLabels(size: size)
             ZStack {
                 MapSceneView(camera: map.sceneCamera,
-                             entities: map.mode == .globe ? (map.globeEntity.map { [$0] } ?? []) : map.sceneEntities,
+                             entities: map.mode == .globe ? map.globeEntities : map.sceneEntities,
                              background: map.mode == .globe ? Self.space : backgroundColor)
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
