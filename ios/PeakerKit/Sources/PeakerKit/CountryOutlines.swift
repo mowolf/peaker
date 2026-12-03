@@ -13,6 +13,61 @@ public struct CountryOutlines: Sendable {
     /// Larger lakes (painted as water, also over downloaded terrain).
     public var lakes: [Country] = []
 
+    /// Distance (pixels) from each pixel centre of a `width`×`height` image to the nearest border between two
+    /// countries, up to `limit` (and `limit` beyond). `mask` is `mask(...)` of the same image and `pixel` the same
+    /// mapping (pixel centres at +0.5). A ring segment is a border where the pixels on both of its sides belong
+    /// to two different countries (not along coasts and lakes). Exact distances to the outline segments, so the
+    /// GPU can draw sharp lines from it at any zoom.
+    public func borderDistance(width: Int, height: Int, bounds: (west: Double, south: Double, east: Double, north: Double),
+                               mask: [UInt16], limit: Float,
+                               pixel: (Double, Double) -> (x: Double, y: Double)) -> [Float] {
+        var out = [Float](repeating: limit, count: width * height)
+        let lim = Double(limit)
+        func country(_ x: Double, _ y: Double) -> UInt16? {
+            let c = Int(x.rounded(.down)), r = Int(y.rounded(.down))
+            guard c >= 0, r >= 0, c < width, r < height else { return nil }
+            let m = mask[r * width + c]
+            return m == 0 || m == Self.lake ? nil : m
+        }
+        for country in countries {
+            guard Double(country.east) >= bounds.west, Double(country.west) <= bounds.east,
+                  Double(country.north) >= bounds.south, Double(country.south) <= bounds.north else { continue }
+            for ring in country.rings where ring.count >= 2 {
+                var a = pixel(Double(ring[ring.count - 1].x), Double(ring[ring.count - 1].y))
+                for point in ring {
+                    let b = pixel(Double(point.x), Double(point.y))
+                    defer { a = b }
+                    let minX = min(a.x, b.x) - lim, maxX = max(a.x, b.x) + lim
+                    let minY = min(a.y, b.y) - lim, maxY = max(a.y, b.y) + lim
+                    guard maxX >= 0, maxY >= 0, minX < Double(width), minY < Double(height) else { continue }
+                    let dx = b.x - a.x, dy = b.y - a.y
+                    let length = (dx * dx + dy * dy).squareRoot()
+                    guard length > 1e-9 else { continue }
+                    // Both sides of the segment's middle, 1.5 pixels away.
+                    let mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
+                    let nx = -dy / length * 1.5, ny = dx / length * 1.5
+                    guard let left = country(mx + nx, my + ny), let right = country(mx - nx, my - ny),
+                          left != right else { continue }
+                    let c0 = max(0, Int(minX.rounded(.down))), c1 = min(width - 1, Int(maxX.rounded(.up)))
+                    let r0 = max(0, Int(minY.rounded(.down))), r1 = min(height - 1, Int(maxY.rounded(.up)))
+                    guard c0 <= c1, r0 <= r1 else { continue }
+                    let ll = length * length
+                    for r in r0...r1 {
+                        let py = Double(r) + 0.5
+                        for c in c0...c1 {
+                            let px = Double(c) + 0.5
+                            let t = min(1, max(0, ((px - a.x) * dx + (py - a.y) * dy) / ll))
+                            let ex = a.x + t * dx - px, ey = a.y + t * dy - py
+                            let d = Float((ex * ex + ey * ey).squareRoot())
+                            if d < out[r * width + c] { out[r * width + c] = d }
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     /// Mask value of lake pixels.
     public static let lake = UInt16.max
 
@@ -150,8 +205,8 @@ public extension MapStyle {
     /// `smoothBorders`: borders as smooth lines a few pixels wide (the map); off, one pixel (the globe, where a
     /// pixel is ~1°).
     func render(_ grid: HeightGrid, countries mask: [UInt16], cover: [UInt8]? = nil,
-                exaggeration: Float = 1.5, smoothBorders: Bool = true) -> [UInt8] {
-        var out = render(grid, cover: cover, exaggeration: exaggeration)
+                exaggeration: Float = 1.5, smoothBorders: Bool = true, lines: Bool = true) -> [UInt8] {
+        var out = render(grid, cover: cover, exaggeration: exaggeration, lines: lines)
         let w = grid.width, h = grid.height
         let land = unknownLand
         let border = contourColor
@@ -172,7 +227,7 @@ public extension MapStyle {
                 }
             }
         }
-        let borderLine: [Float]? = !hasBorder ? nil : smoothBorders
+        let borderLine: [Float]? = !hasBorder || !lines ? nil : smoothBorders
             ? Self.boxBlur(Self.boxBlur(edges, width: w, height: h, radius: 2), width: w, height: h, radius: 2) : edges
         // Water: sea level in the data, or outside any country where there is no data.
         func isWater(_ i: Int) -> Bool {

@@ -67,13 +67,15 @@ struct MapScreen: View {
         .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
+            model.map.setContours(model.settings.mapContours)
             await model.showStartView()
             refresh()
         }
         .onChange(of: model.settings.mapStyle) { refresh() }
         .onChange(of: model.settings.mapExaggeration) { refresh() }
         .onChange(of: model.packs.version) { refresh() }
-        .preferredColorScheme(model.settings.mapStyle == .dusk ? .dark : .light)
+        .onChange(of: model.settings.mapContours) { model.map.setContours(model.settings.mapContours) }
+        .preferredColorScheme(.light)
     }
 
     /// The style's sea colour, so whatever lies beyond the loaded area reads as open water.
@@ -563,7 +565,8 @@ private struct MapTopControls: View {
     }
 }
 
-/// The map's look, right on the map (the layers button): style, which peaks are labelled, height exaggeration.
+/// The map's look, right on the map (the layers button): which peaks are labelled, height lines, height
+/// exaggeration.
 private struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
@@ -571,25 +574,14 @@ private struct MapStyleMenu: View {
     var body: some View {
         @Bindable var settings = model.settings
         Menu {
-            // Each group with a heading and its choices right in the menu (no submenus to find).
-            Section("Style") {
-                Picker("Style", selection: $settings.mapStyle) {
-                    ForEach(MapStyleChoice.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
+            Picker("Peaks", selection: $settings.mapPeakFilter) {
+                ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
             }
-            Section("Peaks") {
-                Picker("Peaks", selection: $settings.mapPeakFilter) {
-                    ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
+            Toggle("Height lines", isOn: $settings.mapContours)
+            Picker("Height exaggeration", selection: exaggeration) {
+                ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
             }
-            Section("Height exaggeration") {
-                Picker("Height exaggeration", selection: exaggeration) {
-                    ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
-                }
-                .pickerStyle(.inline)
-            }
+            .pickerStyle(.menu)
         } label: {
             Image(systemName: "square.3.layers.3d")
                 .font(.title3)

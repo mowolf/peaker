@@ -115,29 +115,6 @@ public struct MapStyle: Sendable {
             .moss: CoverPaint(0.72, 0.73, 0.60, 0.5),
         ]))
 
-    /// Dark blue like the app icon: the land glows brighter with height, white contours.
-    public static let dusk = MapStyle(
-        tints: [Stop(0, 0.14, 0.16, 0.36), Stop(1000, 0.16, 0.24, 0.50), Stop(2200, 0.18, 0.36, 0.70),
-                Stop(3200, 0.38, 0.60, 0.92), Stop(4500, 0.88, 0.94, 1.00)],
-        water: (0.00, 0.30, 0.38), noData: (0.02, 0.03, 0.06), shading: 0.9,
-        contourInterval: 100, indexContourEvery: 5, contourColor: (0.85, 0.92, 1.0), contourOpacity: 0.32,
-        unknownLand: (0.0, 0.0, 0.0), coast: (0.45, 0.95, 1.0),
-        // Subtler than the alpine colours: the land still glows with height, forests a deeper teal, rock paler,
-        // glaciers icy white.
-        cover: MapStyle.palette([
-            .tree: CoverPaint(0.06, 0.20, 0.28, 0.45),
-            .shrub: CoverPaint(0.14, 0.26, 0.42, 0.25),
-            .grass: CoverPaint(0.20, 0.32, 0.58, 0.2),
-            .crop: CoverPaint(0.24, 0.30, 0.54, 0.2),
-            .built: CoverPaint(0.55, 0.45, 0.62, 0.45),
-            .bare: CoverPaint(0.50, 0.56, 0.70, 0.4),
-            .snow: CoverPaint(0.86, 0.94, 1.00, 0.75),
-            .water: CoverPaint(0.00, 0.30, 0.38, 1),
-            .wetland: CoverPaint(0.08, 0.30, 0.40, 0.35),
-            .mangrove: CoverPaint(0.06, 0.24, 0.30, 0.45),
-            .moss: CoverPaint(0.30, 0.38, 0.55, 0.25),
-        ]))
-
     /// Paint table indexed by class raw value.
     public static func palette(_ paints: [LandCoverClass: CoverPaint]) -> [CoverPaint] {
         LandCoverClass.allCases.map { paints[$0] ?? .none }
@@ -182,7 +159,9 @@ public struct MapStyle: Sendable {
     /// RGBA, 8 bits per channel, one pixel per grid sample.
     /// - Parameter cover: `LandCoverClass` raw value per grid sample (see `HeightGrid.sampleClasses`), or nil to
     ///   colour by height alone. Class edges are softened over the neighbouring pixels.
-    public func render(_ grid: HeightGrid, cover: [UInt8]? = nil, exaggeration: Float = 1.5) -> [UInt8] {
+    /// - Parameter lines: draw contours (off when the GPU draws them sharp from `lineTexture`).
+    public func render(_ grid: HeightGrid, cover: [UInt8]? = nil, exaggeration: Float = 1.5,
+                       lines: Bool = true) -> [UInt8] {
         precondition(cover == nil || cover?.count == grid.width * grid.height)
         var out = [UInt8](repeating: 255, count: grid.width * grid.height * 4)
         let cell = Float(grid.cellSize)
@@ -195,7 +174,7 @@ public struct MapStyle: Sendable {
         }
         let w = grid.width, hgt = grid.height
         // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
-        let smooth = contourOpacity > 0 ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : nil
+        let smooth = lines && contourOpacity > 0 ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : nil
         let water8 = Int(LandCoverClass.water.rawValue)
         for row in 0..<grid.height {
             for col in 0..<grid.width {
@@ -321,6 +300,35 @@ public struct MapStyle: Sendable {
                 out[row * w + col] = sum / n
                 sum += tmp[min(row + r + 1, h - 1) * w + col] - tmp[max(row - r, 0) * w + col]
             }
+        }
+        return out
+    }
+}
+
+/// What the GPU needs to draw contours and borders sharp at any zoom (`MapSurface.metal`), per texture pixel:
+/// RGBA, 8 bits each. R and G: a 16-bit value, (height + 500 m) in whole metres (smoothed heights) shifted left by 2,
+/// plus the kind of ground (0 water, 1 land without downloaded data, 2 downloaded land). B: distance to the nearest
+/// border between countries, `borderLimit` pixels at 255. A: unused (255).
+public enum MapLines {
+    public static let heightOffset: Float = 500
+    public static let borderLimit: Float = 12
+
+    public static func texture(_ grid: HeightGrid, known: [Bool]?, countries mask: [UInt16]?,
+                               borderDistance: [Float]?) -> [UInt8] {
+        let w = grid.width, h = grid.height
+        let smooth = MapStyle.smoothed(MapStyle.smoothed(grid.heights, width: w, height: h), width: w, height: h)
+        var out = [UInt8](repeating: 255, count: w * h * 4)
+        for i in 0..<(w * h) {
+            let raw = grid.heights[i]
+            let lake = mask.map { $0[i] == CountryOutlines.lake } ?? false
+            let kind: UInt32 = raw.isNaN || raw <= 0.5 || lake ? 0 : (known?[i] ?? true) ? 2 : 1
+            let v = smooth[i]
+            let metres = UInt32(max(0, min(16383, ((v.isNaN ? 0 : v) + heightOffset).rounded())))
+            let packed = metres << 2 | kind
+            out[i * 4] = UInt8(packed >> 8)
+            out[i * 4 + 1] = UInt8(packed & 255)
+            let d = borderDistance?[i] ?? borderLimit
+            out[i * 4 + 2] = UInt8(max(0, min(255, (d / borderLimit * 255).rounded())))
         }
         return out
     }

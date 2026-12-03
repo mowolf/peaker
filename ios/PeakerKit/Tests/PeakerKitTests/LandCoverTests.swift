@@ -103,7 +103,7 @@ struct LandCoverTests {
     }
 
     @Test func palettesCoverEveryClass() {
-        for style in [MapStyle.alpine, MapStyle.dusk] {
+        for style in [MapStyle.alpine] {
             #expect(style.cover.count == LandCoverClass.allCases.count)
             #expect(style.cover[0].amount == 0)
             #expect(style.cover[Int(LandCoverClass.water.rawValue)].amount == 1)

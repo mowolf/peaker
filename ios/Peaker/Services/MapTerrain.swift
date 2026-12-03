@@ -22,7 +22,11 @@ struct MapTerrain: Sendable {
     let size: Double
     let grid: HeightGrid
     let mesh: TerrainMesh
-    let texture: [UInt8]
+    /// Style colours without contours and borders: the GPU draws those sharp from `lines` (`MapSurface.metal`).
+    /// Emptied once the RealityKit model is made (tens of MB).
+    var texture: [UInt8]
+    /// `MapLines.texture` for the same pixels; emptied like `texture`.
+    var lines: [UInt8]
     let textureSize: Int
     /// Most important first.
     let peaks: [PeakInfo]
@@ -109,9 +113,12 @@ struct MapTerrain: Sendable {
         if let known, let mask { textureGrid.alignCoasts(known: known, countries: mask) }
         let style = request.style.style
         var texture = mask.map {
-            style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration)
-        } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration)
+            style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
+        } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
+        if Task.isCancelled { return nil }
+        let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
+        let lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders)
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2
@@ -121,7 +128,7 @@ struct MapTerrain: Sendable {
             return abs(n) < half && abs(e) < half
         }
         return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
-                          mesh: TerrainMesh(grid: grid, frame: request.frame, lowered: lowered), texture: texture,
+                          mesh: TerrainMesh(grid: grid, frame: request.frame, lowered: lowered), texture: texture, lines: lines,
                           textureSize: textureSamples, peaks: inside.sorted { $0.importance > $1.importance },
                           style: request.style, packVersion: request.packVersion, hasData: !tiles.isEmpty)
     }
@@ -132,6 +139,18 @@ struct MapTerrain: Sendable {
         let se = grid.coordinate(row: Double(grid.height - 1), col: Double(grid.width - 1))
         return outlines.mask(width: grid.width, height: grid.height,
                              bounds: (west: nw.longitude, south: se.latitude, east: se.longitude, north: nw.latitude)) { lon, lat in
+            let p = grid.position(of: GeoCoordinate(latitude: lat, longitude: lon))
+            return (p.col + 0.5, p.row + 0.5)
+        }
+    }
+
+    /// Distance of each texture pixel to the nearest border between countries (see `MapLines`).
+    private static func borderDistance(_ outlines: CountryOutlines, mask: [UInt16], for grid: HeightGrid) -> [Float] {
+        let nw = grid.coordinate(row: 0, col: 0)
+        let se = grid.coordinate(row: Double(grid.height - 1), col: Double(grid.width - 1))
+        return outlines.borderDistance(width: grid.width, height: grid.height,
+                                       bounds: (west: nw.longitude, south: se.latitude, east: se.longitude, north: nw.latitude),
+                                       mask: mask, limit: MapLines.borderLimit) { lon, lat in
             let p = grid.position(of: GeoCoordinate(latitude: lat, longitude: lon))
             return (p.col + 0.5, p.row + 0.5)
         }

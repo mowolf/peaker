@@ -55,14 +55,14 @@ struct GlobeTests {
         var heights = [Float](repeating: .nan, count: width * width / 2)
         // "Downloaded": one pixel at 46.5° N 7.5° E.
         heights[(90 - 47) * width + (180 + 7)] = 2500
-        let px = MapStyle.dusk.renderWorld(width: width, outlines: outlines, heights: heights)
+        let px = MapStyle.alpine.renderWorld(width: width, outlines: outlines, heights: heights)
         #expect(px.count == width * width / 2 * 4)
         func color(_ lat: Double, _ lon: Double) -> [UInt8] {
             let i = (Int(90 - lat) * width + Int(180 + lon)) * 4
             return Array(px[i..<(i + 3)])
         }
-        #expect(color(10, -30) == [0, 76, 96])  // Atlantic: sea (0.00, 0.30, 0.38)
-        #expect(color(20, 20) == [0, 0, 0])  // Sahara (no data): black land
-        #expect(color(46.5, 7.5) != [0, 0, 0] && color(46.5, 7.5) != [0, 76, 96])  // the downloaded pixel
+        #expect(color(10, -30) == [153, 193, 224])  // Atlantic: sea (0.60, 0.76, 0.88)
+        #expect(color(20, 20) == [56, 58, 63])  // Sahara (no data): unknown land (0.22, 0.23, 0.25)
+        #expect(color(46.5, 7.5) != [56, 58, 63] && color(46.5, 7.5) != [153, 193, 224])  // the downloaded pixel
     }
 }

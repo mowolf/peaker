@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Metal
 import Observation
 import PeakerKit
 import RealityKit
@@ -331,10 +332,13 @@ final class MapModel {
                 await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
                                        landCover: landCover, outlines: outlines, relief: relief)
             }
-            let terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            var terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             var entity: ModelEntity?
-            if let terrain, !Task.isCancelled {
-                entity = try? await Self.makeEntity(terrain, indices: terrain.mesh.indices)
+            if let built = terrain, !Task.isCancelled {
+                entity = try? await Self.makeEntity(built, indices: built.mesh.indices, contours: self.showsContours)
+                // The pixels are on the GPU now.
+                terrain?.texture = []
+                terrain?.lines = []
             }
             guard self.requested[level] == request else { return }  // superseded meanwhile
             if let terrain, terrain.frame == self.frame { self.install(terrain, entity: entity) }
@@ -411,22 +415,65 @@ final class MapModel {
     }
 
     /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit.
-    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32]) async throws -> ModelEntity {
-        try await makeEntity(mesh: terrain.mesh, texture: terrain.texture, width: terrain.textureSize,
-                             height: terrain.textureSize, indices: indices)
+    /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours
+    /// and borders are drawn on top per screen pixel by `MapSurface.metal`, sharp at any zoom.
+    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], contours: Bool) async throws -> ModelEntity {
+        let size = terrain.textureSize
+        guard let shader = surfaceShader else {
+            return try await makeEntity(mesh: terrain.mesh, texture: terrain.texture, width: size, height: size,
+                                        indices: indices)
+        }
+        let mesh = try makeMesh(terrain.mesh, indices: indices)
+        let color = try await TextureResource(image: image(terrain.texture, width: size, height: size),
+                                              options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
+        // Packed values, read texel by texel: no colour conversion, no mipmaps.
+        let lines = try await TextureResource(image: image(terrain.lines, width: size, height: size),
+                                              options: .init(semantic: .raw, mipmapsMode: .none))
+        var material = try CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
+        material.baseColor = .init(tint: .white, texture: .init(color))
+        material.custom = .init(value: lineParameters(terrain.style.style, contours: contours), texture: .init(lines))
+        return ModelEntity(mesh: mesh, materials: [material])
     }
 
-    private static func makeEntity(mesh source: TerrainMesh, texture pixels: [UInt8], width: Int, height: Int,
-                                   indices: [UInt32]?) async throws -> ModelEntity {
-        let mesh = try makeMesh(source, indices: indices ?? source.indices)
+    private static func lineParameters(_ style: MapStyle, contours: Bool) -> SIMD4<Float> {
+        SIMD4(style.contourInterval, contours ? 1 : 0, Float(style.indexContourEvery), 0)
+    }
+
+    /// The map's surface shader (`MapSurface.metal`); nil if it can't be loaded (then lines are left out).
+    private static let surfaceShader: CustomMaterial.SurfaceShader? = {
+        guard let device = MTLCreateSystemDefaultDevice(), let library = device.makeDefaultLibrary() else { return nil }
+        return CustomMaterial.SurfaceShader(named: "mapSurface", in: library)
+    }()
+
+    /// Height lines shown on the terrain layers.
+    @ObservationIgnored private(set) var showsContours = true
+
+    /// Show or hide the height lines on the built layers (no rebuild needed).
+    func setContours(_ shown: Bool) {
+        showsContours = shown
+        for (level, entity) in entities {
+            guard var material = entity.model?.materials.first as? CustomMaterial, let style = terrains[level]?.style
+            else { continue }
+            material.custom.value = Self.lineParameters(style.style, contours: shown)
+            entity.model?.materials = [material]
+        }
+    }
+
+    private static func image(_ pixels: [UInt8], width: Int, height: Int) throws -> CGImage {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                   bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { throw CocoaError(.coderInvalidValue) }
-        let texture = try await TextureResource(image: image, options: .init(semantic: .color,
-                                                                              mipmapsMode: .allocateAndGenerateAll))
+        return image
+    }
+
+    private static func makeEntity(mesh source: TerrainMesh, texture pixels: [UInt8], width: Int, height: Int,
+                                   indices: [UInt32]?) async throws -> ModelEntity {
+        let mesh = try makeMesh(source, indices: indices ?? source.indices)
+        let texture = try await TextureResource(image: image(pixels, width: width, height: height),
+                                                options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture))
         return ModelEntity(mesh: mesh, materials: [material])

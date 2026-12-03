@@ -18,12 +18,12 @@ enum LabelDensity: String, CaseIterable, Identifiable {
     var minImportance: Double { switch self { case .few: 0; case .normal: 0.35; case .many: 0.0 } }
 }
 
-/// Look of the 3D map (PeakerKit `MapStyle`).
+/// Look of the 3D map (PeakerKit `MapStyle`); one for now.
 enum MapStyleChoice: String, CaseIterable, Identifiable {
-    case dusk, alpine
+    case alpine
     var id: String { rawValue }
-    var title: String { self == .dusk ? "Dusk" : "Alpine" }
-    var style: MapStyle { self == .dusk ? .dusk : .alpine }
+    var title: String { "Alpine" }
+    var style: MapStyle { .alpine }
 }
 
 /// Which peaks the 3D map labels.
@@ -58,6 +58,8 @@ final class AppSettings {
     var mapStyle: MapStyleChoice { didSet { defaults.set(mapStyle.rawValue, forKey: "mapStyle") } }
     /// Height exaggeration of the 3D map (1 = true to scale).
     var mapExaggeration: Double { didSet { defaults.set(mapExaggeration, forKey: "mapExaggeration") } }
+    /// Height lines (contours) on the map.
+    var mapContours: Bool { didSet { defaults.set(mapContours, forKey: "mapContours") } }
     /// Peaks labelled on the map: all, or only those in the peak book.
     var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
 
@@ -69,8 +71,9 @@ final class AppSettings {
         fixedViewpointID = defaults.string(forKey: "fixedViewpointID") ?? ""
         allowsMobileDataDownloads = defaults.bool(forKey: "allowsMobileDataDownloads")  // default false
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""
-        mapStyle = MapStyleChoice(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .dusk
+        mapStyle = MapStyleChoice(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .alpine
         mapExaggeration = defaults.object(forKey: "mapExaggeration") as? Double ?? 1.3
+        mapContours = defaults.object(forKey: "mapContours") as? Bool ?? true
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
     }
 

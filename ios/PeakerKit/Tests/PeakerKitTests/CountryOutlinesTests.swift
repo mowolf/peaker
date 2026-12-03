@@ -54,11 +54,11 @@ struct CountryOutlinesTests {
         // 3×1: data (1000 m), no data on land (country 1), no data at sea; country 2 next to 1 → border.
         let grid = HeightGrid(width: 3, height: 1, cellSize: 1000, center: GeoCoordinate(latitude: 46, longitude: 7),
                               heights: [1000, .nan, .nan])
-        var style = MapStyle.dusk
+        var style = MapStyle.alpine
         style.shading = 0
         let px = style.render(grid, countries: [2, 1, 0])
         #expect(Array(px[4..<7]) != Array(px[8..<11]))  // land and sea differ
-        #expect(Array(px[8..<11]) == [114, 242, 255])  // sea next to land: the coastline (0.45, 0.95, 1.0)
+        #expect(Array(px[8..<11]) == [25, 89, 153])  // sea next to land: the coastline (0.10, 0.35, 0.60)
         let plain = style.render(grid)
         #expect(Array(px[0..<3]) != Array(plain[0..<3]))  // border drawn between countries 2 and 1
     }
