@@ -21,17 +21,29 @@ struct MapStyleTests {
     }
 
     @Test func renderMarksWaterNoDataAndContours() {
-        // 4×1: sea, 150 m, 250 m (a 200 m contour between), no data.
-        let grid = HeightGrid(width: 4, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),
-                              heights: [0, 150, 250, .nan])
+        // 9×1: sea, a gentle slope 170…230 m (10 m per pixel, a 200 m contour at the fifth pixel), no data.
+        let grid = HeightGrid(width: 9, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),
+                              heights: [0, 170, 180, 190, 200, 210, 220, 230, .nan])
         var style = MapStyle.alpine
         style.shading = 0
         let px = style.render(grid)
-        #expect(px.count == 16)
+        #expect(px.count == 36)
         #expect(Array(px[0..<3]) == [153, 193, 224])  // water (0.60, 0.76, 0.88)
-        #expect(Array(px[12..<15]) == [216, 216, 216])  // no data
-        let plain = style.tint(150)
-        #expect(Float(px[4]) < plain.r * 255)  // contour drawn darker over the 150 m sample
+        #expect(Array(px[32..<35]) == [216, 216, 216])  // no data
+        let plain = style.tint(200)
+        #expect(Float(px[16]) < plain.r * 255 - 5)  // contour drawn darker over the 200 m sample
+    }
+
+    @Test func crowdedContoursFadeOut() {
+        // 100 m per pixel: contours would be one pixel apart, so none are drawn.
+        let grid = HeightGrid(width: 5, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),
+                              heights: [1150, 1250, 1350, 1450, 1550])
+        var style = MapStyle.alpine
+        style.shading = 0
+        style.indexContourEvery = 1000  // no index contour in this range
+        var flat = style
+        flat.contourOpacity = 0
+        #expect(style.render(grid) == flat.render(grid))
     }
 
     @Test func gridPositions() {

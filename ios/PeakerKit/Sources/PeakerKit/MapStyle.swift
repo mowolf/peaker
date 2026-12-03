@@ -99,7 +99,7 @@ public struct MapStyle: Sendable {
                 Stop(2300, 0.80, 0.72, 0.60), Stop(2900, 0.72, 0.69, 0.67), Stop(3300, 0.93, 0.94, 0.96),
                 Stop(4500, 1.00, 1.00, 1.00)],
         water: (0.60, 0.76, 0.88), noData: (0.85, 0.85, 0.85), shading: 0.85,
-        contourInterval: 100, indexContourEvery: 5, contourColor: (0.35, 0.25, 0.18), contourOpacity: 0.28,
+        contourInterval: 100, indexContourEvery: 5, contourColor: (0.35, 0.25, 0.18), contourOpacity: 0.4,
         unknownLand: (0.22, 0.23, 0.25), coast: (0.10, 0.35, 0.60),
         cover: MapStyle.palette([
             .tree: CoverPaint(0.42, 0.58, 0.36, 0.75),
@@ -120,7 +120,7 @@ public struct MapStyle: Sendable {
         tints: [Stop(0, 0.14, 0.16, 0.36), Stop(1000, 0.16, 0.24, 0.50), Stop(2200, 0.18, 0.36, 0.70),
                 Stop(3200, 0.38, 0.60, 0.92), Stop(4500, 0.88, 0.94, 1.00)],
         water: (0.00, 0.30, 0.38), noData: (0.02, 0.03, 0.06), shading: 0.9,
-        contourInterval: 100, indexContourEvery: 5, contourColor: (0.85, 0.92, 1.0), contourOpacity: 0.22,
+        contourInterval: 100, indexContourEvery: 5, contourColor: (0.85, 0.92, 1.0), contourOpacity: 0.32,
         unknownLand: (0.0, 0.0, 0.0), coast: (0.45, 0.95, 1.0),
         // Subtler than the alpine colours: the land still glows with height, forests a deeper teal, rock paler,
         // glaciers icy white.
@@ -194,6 +194,8 @@ public struct MapStyle: Sendable {
             paintA[k] = p.amount
         }
         let w = grid.width, hgt = grid.height
+        // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
+        let smooth = contourOpacity > 0 ? Self.smoothed(grid) : nil
         let water8 = Int(LandCoverClass.water.rawValue)
         for row in 0..<grid.height {
             for col in 0..<grid.width {
@@ -231,7 +233,8 @@ public struct MapStyle: Sendable {
                         let factor = 1 + (s - 1) * shading * 0.6
                         c = (c.r * factor, c.g * factor, c.b * factor)
                     }
-                    if let strength = contour(h, row: row, col: col, grid: grid) {
+                    if let smooth, let strength = contour(at: row * w + col, col: col, row: row, smooth: smooth,
+                                                          width: w, height: hgt) {
                         let a = contourOpacity * strength
                         c = (c.r + (contourColor.r - c.r) * a, c.g + (contourColor.g - c.g) * a,
                              c.b + (contourColor.b - c.b) * a)
@@ -246,16 +249,80 @@ public struct MapStyle: Sendable {
         return out
     }
 
-    /// A contour crosses between this sample and its east or south neighbour: line strength (index contours 1,
-    /// others 0.55), else nil.
-    private func contour(_ h: Float, row: Int, col: Int, grid: HeightGrid) -> Float? {
-        let level = (h / contourInterval).rounded(.down)
-        for n in [grid[row, col + 1], grid[row + 1, col]] where !n.isNaN {
-            let other = (n / contourInterval).rounded(.down)
-            guard other != level else { continue }
-            let crossed = max(level, other)
-            return Int(crossed) % indexContourEvery == 0 ? 1 : 0.55
+    /// Contour line strength at a pixel (0…1, index contours stronger), nil off the lines. Anti-aliased: the
+    /// distance to the nearest contour level, in pixels, is the height difference over the slope, so lines have the
+    /// same width on gentle and steep ground. Where contours crowd closer than a few pixels (cliffs, small-scale
+    /// views) the ordinary ones fade out, then the index ones, instead of turning into a grey band.
+    private func contour(at i: Int, col: Int, row: Int, smooth: [Float], width w: Int, height h: Int) -> Float? {
+        let v = smooth[i]
+        let east = col + 1 < w ? 1 : 0, west = col > 0 ? 1 : 0, south = row + 1 < h ? 1 : 0, north = row > 0 ? 1 : 0
+        let gx = east + west > 0 ? (smooth[i + east] - smooth[i - west]) / Float(east + west) : 0
+        let gy = south + north > 0 ? (smooth[i + south * w] - smooth[i - north * w]) / Float(south + north) : 0
+        let slope = hypot(gx, gy)  // metres per pixel
+        guard !v.isNaN, !slope.isNaN, slope > 1e-3 else { return nil }
+        let level = (v / contourInterval).rounded()
+        let distance = abs(v - level * contourInterval) / slope  // pixels
+        let isIndex = Int(level) % indexContourEvery == 0
+        let halfWidth: Float = isIndex ? 0.9 : 0.55
+        let coverage = min(1, halfWidth + 0.5 - distance)
+        guard coverage > 0 else { return nil }
+        let spacing = contourInterval / slope * (isIndex ? Float(indexContourEvery) : 1)
+        let fade = min(1, max(0, (spacing - 3) / 3))
+        let strength = coverage * fade * (isIndex ? 1 : 0.6)
+        return strength > 0 ? strength : nil
+    }
+
+    /// Heights smoothed with a 5×5 binomial kernel (σ ≈ 1 pixel), ignoring missing samples; NaN where all are.
+    static func smoothed(_ grid: HeightGrid) -> [Float] {
+        let w = grid.width, h = grid.height
+        let kernel: [Float] = [1, 4, 6, 4, 1]
+        var sumV = [Float](repeating: 0, count: w * h), sumW = sumV
+        for row in 0..<h {
+            let base = row * w
+            for col in 0..<w {
+                var sv: Float = 0, sw: Float = 0
+                for (k, weight) in kernel.enumerated() {
+                    let v = grid.heights[base + min(max(col + k - 2, 0), w - 1)]
+                    if !v.isNaN { sv += v * weight; sw += weight }
+                }
+                sumV[base + col] = sv; sumW[base + col] = sw
+            }
         }
-        return nil
+        var out = [Float](repeating: .nan, count: w * h)
+        for row in 0..<h {
+            for col in 0..<w {
+                var sv: Float = 0, sw: Float = 0
+                for (k, weight) in kernel.enumerated() {
+                    let j = min(max(row + k - 2, 0), h - 1) * w + col
+                    sv += sumV[j] * weight; sw += sumW[j] * weight
+                }
+                if sw > 0 { out[row * w + col] = sv / sw }
+            }
+        }
+        return out
+    }
+
+    /// Box blur with edge samples repeated (two passes approximate a Gaussian).
+    static func boxBlur(_ v: [Float], width w: Int, height h: Int, radius r: Int) -> [Float] {
+        let n = Float(2 * r + 1)
+        var tmp = [Float](repeating: 0, count: v.count), out = tmp
+        for row in 0..<h {
+            let base = row * w
+            var sum: Float = 0
+            for k in -r...r { sum += v[base + min(max(k, 0), w - 1)] }
+            for col in 0..<w {
+                tmp[base + col] = sum / n
+                sum += v[base + min(col + r + 1, w - 1)] - v[base + max(col - r, 0)]
+            }
+        }
+        for col in 0..<w {
+            var sum: Float = 0
+            for k in -r...r { sum += tmp[min(max(k, 0), h - 1) * w + col] }
+            for row in 0..<h {
+                out[row * w + col] = sum / n
+                sum += tmp[min(row + r + 1, h - 1) * w + col] - tmp[max(row - r, 0) * w + col]
+            }
+        }
+        return out
     }
 }

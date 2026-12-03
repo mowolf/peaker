@@ -153,6 +153,24 @@ public extension MapStyle {
         let w = grid.width, h = grid.height
         let land = unknownLand
         let border = contourColor
+        // Borders: pixels on either side of a change between two countries, blurred twice and thresholded into a
+        // smooth line a few pixels wide (the raw mask steps pixel by pixel).
+        let lake = CountryOutlines.lake
+        func isCountry(_ m: UInt16) -> Bool { m != 0 && m != lake }
+        var edges = [Float](repeating: 0, count: w * h)
+        var hasBorder = false
+        for row in 0..<h {
+            for col in 0..<w {
+                let i = row * w + col
+                let country = mask[i]
+                guard isCountry(country) else { continue }
+                for j in [col + 1 < w ? i + 1 : i, row + 1 < h ? i + w : i] where isCountry(mask[j]) && mask[j] != country {
+                    edges[i] = 1; edges[j] = 1; hasBorder = true
+                }
+            }
+        }
+        let borderLine: [Float]? = hasBorder
+            ? Self.boxBlur(Self.boxBlur(edges, width: w, height: h, radius: 2), width: w, height: h, radius: 2) : nil
         // Water: sea level in the data, or outside any country where there is no data.
         func isWater(_ i: Int) -> Bool {
             if mask[i] == CountryOutlines.lake { return true }
@@ -180,14 +198,14 @@ public extension MapStyle {
                     }
                 }
                 // A border between two countries (coasts are clear enough from the colours).
-                let right = col + 1 < w ? mask[i + 1] : country
-                let below = row + 1 < h ? mask[i + w] : country
-                let lake = CountryOutlines.lake
-                if country != 0, country != lake,
-                   (right != 0 && right != lake && right != country) || (below != 0 && below != lake && below != country) {
-                    let base = c ?? (Float(out[i * 4]) / 255, Float(out[i * 4 + 1]) / 255, Float(out[i * 4 + 2]) / 255)
-                    let a: Float = 0.7
-                    c = (base.r + (border.r - base.r) * a, base.g + (border.g - base.g) * a, base.b + (border.b - base.b) * a)
+                if let borderLine, isCountry(country) {
+                    let t = min(1, max(0, (borderLine[i] - 0.1) / 0.2))
+                    let a = t * t * (3 - 2 * t) * 0.8
+                    if a > 0 {
+                        let base = c ?? (Float(out[i * 4]) / 255, Float(out[i * 4 + 1]) / 255, Float(out[i * 4 + 2]) / 255)
+                        c = (base.r + (border.r - base.r) * a, base.g + (border.g - base.g) * a,
+                             base.b + (border.b - base.b) * a)
+                    }
                 }
                 if let c {
                     out[i * 4] = UInt8(max(0, min(255, c.r * 255)))
