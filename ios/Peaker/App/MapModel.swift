@@ -426,9 +426,15 @@ final class MapModel {
         let mesh = try makeMesh(terrain.mesh, indices: indices)
         let color = try await TextureResource(image: image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
-        // Packed values, read texel by texel: no colour conversion, no mipmaps.
-        let lines = try await TextureResource(image: image(terrain.lines, width: size, height: size),
+        // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
+        let lines: TextureResource
+        if let raw = try? await rawTexture(terrain.lines, width: size, height: size) {
+            lines = raw
+        } else {
+            lines = try await TextureResource(image: image(terrain.lines, width: size, height: size,
+                                                           space: CGColorSpace(name: CGColorSpace.linearSRGB)!),
                                               options: .init(semantic: .raw, mipmapsMode: .none))
+        }
         var material = try CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
         material.custom = .init(value: lineParameters(terrain.style.style, contours: contours), texture: .init(lines))
@@ -446,7 +452,7 @@ final class MapModel {
     }()
 
     /// Height lines shown on the terrain layers.
-    @ObservationIgnored private(set) var showsContours = true
+    @ObservationIgnored private(set) var showsContours = false
 
     /// Show or hide the height lines on the built layers (no rebuild needed).
     func setContours(_ shown: Bool) {
@@ -459,10 +465,38 @@ final class MapModel {
         }
     }
 
-    private static func image(_ pixels: [UInt8], width: Int, height: Int) throws -> CGImage {
+    /// RGBA bytes copied as they are into a GPU texture (`.rgba8Unorm`), bypassing the image pipeline.
+    private static func rawTexture(_ pixels: [UInt8], width: Int, height: Int) async throws -> TextureResource {
+        var descriptor = LowLevelTexture.Descriptor()
+        descriptor.textureType = .type2D
+        descriptor.pixelFormat = .rgba8Unorm
+        descriptor.width = width
+        descriptor.height = height
+        descriptor.depth = 1
+        descriptor.mipmapLevelCount = 1
+        descriptor.textureUsage = [.shaderRead]
+        let texture = try LowLevelTexture(descriptor: descriptor)
+        guard let queue = commandQueue,
+              let buffer = pixels.withUnsafeBytes({ queue.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
+              let commands = queue.makeCommandBuffer()
+        else { throw CocoaError(.coderInvalidValue) }
+        let target = texture.replace(using: commands)
+        guard let blit = commands.makeBlitCommandEncoder() else { throw CocoaError(.coderInvalidValue) }
+        blit.copy(from: buffer, sourceOffset: 0, sourceBytesPerRow: width * 4, sourceBytesPerImage: width * height * 4,
+                  sourceSize: MTLSize(width: width, height: height, depth: 1), to: target, destinationSlice: 0,
+                  destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        blit.endEncoding()
+        commands.commit()
+        return try await TextureResource(from: texture)
+    }
+
+    private static let commandQueue: MTLCommandQueue? = MTLCreateSystemDefaultDevice()?.makeCommandQueue()
+
+    private static func image(_ pixels: [UInt8], width: Int, height: Int,
+                              space: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!) throws -> CGImage {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                                  bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bytesPerRow: width * 4, space: space,
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { throw CocoaError(.coderInvalidValue) }

@@ -60,10 +60,9 @@ void mapSurface(realitykit::surface_parameters params)
     float2 texels = fwidth(p);
     float texelsPerPixel = max(max(texels.x, texels.y), 1e-4);
 
-    // Line colours in linear RGB: brown on downloaded land, grey elsewhere.
-    float3 brown = float3(0.10, 0.051, 0.027);
-    float3 grey = float3(0.06, 0.06, 0.06);
-    float3 lineColor = mix(grey, brown, saturate((land - 0.5) * 2.0));
+    // Line colours (linear RGB): contours black, borders blue.
+    float3 contourColor = float3(0.0, 0.0, 0.0);
+    float3 borderColor = float3(0.02, 0.13, 0.69);
     float onLand = saturate(land * 4.0 - 1.0);
 
     if (custom.y > 0.5) {
@@ -75,15 +74,15 @@ void mapSurface(realitykit::surface_parameters params)
         // Where contours crowd (cliffs, far away) the ordinary ones fade out first, then the index ones.
         float spacing = (isIndex ? max(custom.z, 1.0) : 1.0) / levelsPerPixel;
         float fade = saturate((spacing - 4.0) / 4.0);
-        float alpha = coverage * fade * (isIndex ? 0.6 : 0.4) * onLand;
-        color = mix(color, lineColor, alpha);
+        float alpha = coverage * fade * (isIndex ? 0.5 : 0.3) * onLand;
+        color = mix(color, contourColor, alpha);
     }
 
     // Borders: about 3 pixels wide, at least ~1.6 texture pixels when zoomed in close.
     float borderPixels = border / texelsPerPixel;
     float borderHalf = max(1.5, 0.8 / texelsPerPixel);
     float borderAlpha = saturate(borderHalf + 0.5 - borderPixels) * step(border, borderLimit - 0.5) * 0.8 * onLand;
-    color = mix(color, lineColor, borderAlpha);
+    color = mix(color, borderColor, borderAlpha);
 
     // Unlit: RealityKit shows the emissive colour; the base colour is set too, to the same.
     params.surface().set_emissive_color(half3(color));

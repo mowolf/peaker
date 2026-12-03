@@ -73,7 +73,7 @@ final class AppSettings {
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""
         mapStyle = MapStyleChoice(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .alpine
         mapExaggeration = defaults.object(forKey: "mapExaggeration") as? Double ?? 1.3
-        mapContours = defaults.object(forKey: "mapContours") as? Bool ?? true
+        mapContours = defaults.object(forKey: "mapContours") as? Bool ?? false
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
     }
 
