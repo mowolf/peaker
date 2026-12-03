@@ -563,7 +563,7 @@ private struct MapTopControls: View {
     }
 }
 
-/// The map's look, right on the map: style, which peaks are labelled, height exaggeration.
+/// The map's look, right on the map (the layers button): style, which peaks are labelled, height exaggeration.
 private struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
@@ -571,16 +571,25 @@ private struct MapStyleMenu: View {
     var body: some View {
         @Bindable var settings = model.settings
         Menu {
-            Picker("Style", selection: $settings.mapStyle) {
-                ForEach(MapStyleChoice.allCases) { Text($0.title).tag($0) }
+            // Each group with a heading and its choices right in the menu (no submenus to find).
+            Section("Style") {
+                Picker("Style", selection: $settings.mapStyle) {
+                    ForEach(MapStyleChoice.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
             }
-            Picker("Peaks", selection: $settings.mapPeakFilter) {
-                ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
+            Section("Peaks") {
+                Picker("Peaks", selection: $settings.mapPeakFilter) {
+                    ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
             }
-            Picker("Height exaggeration", selection: exaggeration) {
-                ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
+            Section("Height exaggeration") {
+                Picker("Height exaggeration", selection: exaggeration) {
+                    ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
+                }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.menu)
         } label: {
             Image(systemName: "square.3.layers.3d")
                 .font(.title3)
