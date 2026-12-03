@@ -23,7 +23,7 @@ public struct CountryOutlines: Sendable {
                                pixel: (Double, Double) -> (x: Double, y: Double)) -> [Float] {
         var out = [Float](repeating: limit, count: width * height)
         let lim = Double(limit)
-        func country(_ x: Double, _ y: Double) -> UInt16? {
+        func countryAt(_ x: Double, _ y: Double) -> UInt16? {
             let c = Int(x.rounded(.down)), r = Int(y.rounded(.down))
             guard c >= 0, r >= 0, c < width, r < height else { return nil }
             let m = mask[r * width + c]
@@ -46,7 +46,7 @@ public struct CountryOutlines: Sendable {
                     // Both sides of the segment's middle, 1.5 pixels away.
                     let mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
                     let nx = -dy / length * 1.5, ny = dx / length * 1.5
-                    guard let left = country(mx + nx, my + ny), let right = country(mx - nx, my - ny),
+                    guard let left = countryAt(mx + nx, my + ny), let right = countryAt(mx - nx, my - ny),
                           left != right else { continue }
                     let c0 = max(0, Int(minX.rounded(.down))), c1 = min(width - 1, Int(maxX.rounded(.up)))
                     let r0 = max(0, Int(minY.rounded(.down))), r1 = min(height - 1, Int(maxY.rounded(.up)))
