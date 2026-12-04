@@ -102,8 +102,11 @@ jobs:
           rm -rf "$PEAKER_CACHE/worldcover"  # ~100 MB per 3° file, too big for the cache (dropped after use anyway)
           du -sh "$PEAKER_CACHE"/* 2>/dev/null || true
 
+      # Stops before the job's limit, so the artifact upload and the download cache below still run: the OSM
+      # extracts read so far are cached, and a second run picks up from there.
       - name: Build peak databases
         working-directory: pipeline
+        timeout-minutes: 320
         env:
           INPUT_COUNTRIES: ${{ github.event.inputs.countries }}
           BUILD_TILES: ${{ github.event.inputs.build_tiles }}
