@@ -49,7 +49,7 @@ ATTRIBUTION = [
     {"name": "Copernicus DEM", "text": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 "
      "provided under COPERNICUS by the European Union and ESA; all rights reserved", "url":
      "https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model"},
-    {"name": "OpenStreetMap", "text": "© OpenStreetMap contributors, ODbL 1.0 (peaks, huts)",
+    {"name": "OpenStreetMap", "text": "© OpenStreetMap contributors, ODbL 1.0 (peaks, huts, rivers)",
      "url": "https://www.openstreetmap.org/copyright"},
     {"name": "Wikidata", "text": "Wikidata, CC0", "url": "https://www.wikidata.org"},
     {"name": "GeoNames", "text": "GeoNames, CC BY 4.0", "url": "https://www.geonames.org"},
@@ -353,6 +353,28 @@ def collect_huts(involved: list[str], area_tiles: list[TileId], cache_dir: Path,
     return huts
 
 
+def collect_waterways(involved: list[str], area_tiles: list[TileId], cache_dir: Path,
+                      opts: PackOptions) -> dict[str, bytes]:
+    """Rivers and streams per tile of the pack area (peaks/waterways.py), from the extracts of every country
+    involved. A nice-to-have like the huts: a failing extract is skipped with a warning."""
+    from .peaks.waterways import encode_tiles, read_osm_waterways, unique_waterways
+
+    found = []
+    if opts.osm_pbfs:
+        for p in opts.osm_pbfs:
+            found += read_osm_waterways(p)
+    elif opts.use_osm:
+        for code in involved:
+            try:
+                found += osm.osm_waterways_for_country(code, cache_dir, include_hills=opts.include_hills,
+                                                       keep_pbf=opts.keep_pbf, mirror=opts.osm_mirror)
+            except Exception as e:
+                log.warning("no waterways for %s: %s", code, e)
+    blobs = {t.name: b for t, b in encode_tiles(unique_waterways(found), set(area_tiles)).items()}
+    log.info("waterways: %d ways, %.1f MB in %d tiles", len(found), sum(map(len, blobs.values())) / 1e6, len(blobs))
+    return blobs
+
+
 def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict:
     t0 = time.time()
     code = code.upper()
@@ -400,11 +422,13 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
     base = sources[opts.resolutions[0]]
     land = [t for t in tiles if base.exists(t)]
     if opts.peaks_db:
-        from .peaks.db import read_huts_db, read_peak_db
+        from .peaks.db import read_huts_db, read_peak_db, read_waterways_db
 
         area = prep(unary_union([box(*t.bounds) for t in land]))
         peaks = [p for p in read_peak_db(opts.peaks_db) if area.contains(Point(p.lon, p.lat))]
         huts = [h for h in read_huts_db(opts.peaks_db) if area.contains(Point(h.lon, h.lat))]
+        names = {t.name for t in land}
+        waterways = {k: v for k, v in read_waterways_db(opts.peaks_db).items() if k in names}
         involved = [code]
         log.info("reusing %d peaks and %d huts from %s", len(peaks), len(huts), opts.peaks_db)
     else:
@@ -412,6 +436,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
         add_dem_heights(peaks, base.grid)
         compute_isolation(peaks)
         huts = collect_huts(involved, land, cache_dir, opts, base.grid)
+        waterways = collect_waterways(involved, land, cache_dir, opts)
     texts: dict = {}
     if opts.use_wikipedia_text:
         try:
@@ -420,7 +445,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
             log.warning("wikipedia texts for %s skipped: %s", code, e)
     db_path = out / "build" / f"{code}.sqlite"
     write_peak_db(db_path, peaks, {"country": code, "built_at": manifest["built_at"],
-                                   "sources": ",".join(involved)}, texts, huts)
+                                   "sources": ",".join(involved)}, texts, huts, waterways)
     raw = db_path.read_bytes()
     c = zlib.compressobj(9, zlib.DEFLATED, -15)
     packed = c.compress(raw) + c.flush()
@@ -438,6 +463,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
         "sha256": hashlib.sha256(packed).hexdigest(),
         "count": len(peaks),
         "huts": len(huts),
+        "waterway_tiles": len(waterways),
         "schema_version": 1,
     }
     manifest["neighbours"] = [c for c in involved if c != code]
@@ -454,6 +480,7 @@ def build_pack(code: str, out: Path, cache_dir: Path, opts: PackOptions) -> dict
                          for r, v in manifest.get("landcover", {}).items()},
         "peaks": len(peaks),
         "huts": {k: sum(h.kind == k for h in huts) for k in ("hut", "bivouac", "restaurant")},
+        "waterways_mb": round(sum(map(len, waterways.values())) / 1e6, 2),
         "peaks_by_source": _count_sources(peaks),
         # OSM peaks inside the country itself; 0 means its extract was missing (see check_osm_coverage).
         "osm_peaks_in_country": osm_peaks_inside(country, peaks),

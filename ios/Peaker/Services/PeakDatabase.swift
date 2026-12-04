@@ -158,6 +158,28 @@ enum PeakDatabase {
     /// SQLite copies bound strings (Swift strings are temporary).
     fileprivate static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+    /// Rivers and streams of the given tiles (`Waterway`, table `waterways`; databases from before it have none).
+    /// Neighbouring packs overlap at the border: per tile the largest blob (the most complete) is used.
+    static func waterways(in databases: [URL], tiles: [TileID], kinds: Set<Waterway.Kind>) -> [Waterway] {
+        guard !tiles.isEmpty else { return [] }
+        let wanted = Set(tiles.map(\.name))
+        var best: [String: Data] = [:]
+        let list = wanted.sorted().map { "'\($0)'" }.joined(separator: ",")
+        for url in databases {
+            withStatement("SELECT tile, data FROM waterways WHERE tile IN (\(list))", in: url) { stmt in
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    guard let c = sqlite3_column_text(stmt, 0), let blob = sqlite3_column_blob(stmt, 1) else { continue }
+                    let name = String(cString: c)
+                    let count = Int(sqlite3_column_bytes(stmt, 1))
+                    if count > best[name]?.count ?? -1 { best[name] = Data(bytes: blob, count: count) }
+                }
+            }
+        }
+        return best.flatMap { name, data in
+            TileID(name: name).map { Waterway.decode(data, tile: $0, kinds: kinds) } ?? []
+        }
+    }
+
     fileprivate static func withStatement(_ sql: String, in url: URL, _ body: (OpaquePointer) -> Void) {
         var db: OpaquePointer?
         guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {

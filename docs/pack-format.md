@@ -90,7 +90,17 @@ Tables (schema version 1, `PRAGMA user_version = 1`):
 | `peak_texts` | Wikipedia intros per peak and language (optional: older DBs lack it) |
 | `huts` | huts and mountain places to eat (optional: older DBs lack it): `id` (`wd:Q…` / `osm:n…` / `osm:w…`), `name`, `names`, `lat`, `lon`, `ele`, `kind` (`hut`, `bivouac`, `restaurant`), `operator` (e.g. the alpine club section), `website`, `beds`, `wikidata` |
 | `huts_rtree`, `huts_fts` | R-tree and name search for `huts`, like the peak ones |
+| `waterways` | rivers and streams for the map (optional: older DBs lack it): `tile` (`N46E007`), `data` (blob, see below) |
 | `meta` | `schema_version`, `country`, `built_at`, `sources` |
+
+### Waterways
+
+OpenStreetMap `waterway=river|canal` (kind 0) and `waterway=stream` (kind 1), not in tunnels or culverts,
+simplified (Douglas–Peucker, 8 m) and split per 1° tile: a piece holds the segments that touch its tile. Blob:
+repeated *kind* (1 byte), *point count* (varint), then the points as zigzag varints, the first as (lon, lat) in
+1e-5° from the tile's south-west corner, each next one as the step from the one before
+(`pipeline/peaker_pipeline/peaks/waterways.py`, `Waterway.decode` in PeakerKit). Neighbouring packs both hold
+border tiles; the app uses the larger blob. Switzerland: 125k ways (3.8k rivers), 2.6 MB.
 
 Peaks near the border appear in several packs. The app de-duplicates by `id` when it
 queries more than one DB.

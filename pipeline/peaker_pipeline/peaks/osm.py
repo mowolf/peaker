@@ -104,21 +104,24 @@ def osmfr_pbf_urls(cc: str) -> list[str]:
     return [f"https://download.openstreetmap.fr/extracts/europe/{name}-latest.osm.pbf"] if name else []
 
 
-def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bool) -> tuple[Path, Path]:
-    """Peaks and huts of one extract, cached as JSON (``osm-peaks/``, ``osm-huts/``), tiny compared to the
-    extract. The .pbf is read once for both; with ``keep_pbf=False`` it is deleted right after, so CI runners
-    never hold more than one extract (Germany/France are ~4.5 GB each). Delete the JSON to refresh."""
+def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bool) -> tuple[Path, Path, Path]:
+    """Peaks, huts and waterways of one extract, cached (``osm-peaks/``, ``osm-huts/`` as JSON,
+    ``osm-waterways/`` as gzipped JSON), small compared to the extract. The .pbf is read once for all three; with
+    ``keep_pbf=False`` it is deleted right after, so CI runners never hold more than one extract (Germany/France
+    are ~4.5 GB each). Delete a cache file to refresh it."""
     import json
 
     from ..http import download
     from .huts import read_osm_huts
+    from .waterways import read_osm_waterways, write_cache
 
     rel = url.split("download.geofabrik.de/", 1)[-1].split("download.openstreetmap.fr/", 1)[-1]
     key = rel.replace("/", "_")
     peaks_json = Path(cache_dir) / "osm-peaks" / (key + ("-hills" if include_hills else "") + ".json")
     huts_json = Path(cache_dir) / "osm-huts" / (key + ".json")
-    if peaks_json.exists() and huts_json.exists():
-        return peaks_json, huts_json
+    waterways_cache = Path(cache_dir) / "osm-waterways" / (key + ".json.gz")
+    if peaks_json.exists() and huts_json.exists() and waterways_cache.exists():
+        return peaks_json, huts_json, waterways_cache
     path = Path(cache_dir) / "geofabrik" / rel
     if not path.exists():
         download(url, path, timeout=1800)
@@ -130,9 +133,11 @@ def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bo
         huts = read_osm_huts(path)
         huts_json.parent.mkdir(parents=True, exist_ok=True)
         huts_json.write_text(json.dumps([h.to_dict() for h in huts], ensure_ascii=False))
+    if not waterways_cache.exists():
+        write_cache(waterways_cache, read_osm_waterways(path))
     if not keep_pbf:
         path.unlink()
-    return peaks_json, huts_json
+    return peaks_json, huts_json, waterways_cache
 
 
 def _extract_urls(cc: str, cache_dir: Path, mirror: str) -> list[str]:
@@ -149,7 +154,7 @@ def osm_peaks_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
 
     peaks: list[Peak] = []
     for url in _extract_urls(cc, cache_dir, mirror):
-        peaks_json, _ = _cached_extract(url, cache_dir, include_hills, keep_pbf)
+        peaks_json, _, _ = _cached_extract(url, cache_dir, include_hills, keep_pbf)
         peaks += [Peak.from_dict(d) for d in json.loads(peaks_json.read_text())]
     return peaks
 
@@ -163,6 +168,18 @@ def osm_huts_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
 
     huts: list[Hut] = []
     for url in _extract_urls(cc, cache_dir, mirror):
-        _, huts_json = _cached_extract(url, cache_dir, include_hills, keep_pbf)
+        _, huts_json, _ = _cached_extract(url, cache_dir, include_hills, keep_pbf)
         huts += [Hut.from_dict(d) for d in json.loads(huts_json.read_text())]
     return huts
+
+
+def osm_waterways_for_country(cc: str, cache_dir: Path, include_hills: bool = False,
+                              keep_pbf: bool = True, mirror: str = "geofabrik") -> list:
+    """Rivers and streams of one country (``waterways.py``); read with the peaks from the same extract."""
+    from .waterways import read_cache
+
+    ways = []
+    for url in _extract_urls(cc, cache_dir, mirror):
+        _, _, cache = _cached_extract(url, cache_dir, include_hills, keep_pbf)
+        ways += read_cache(cache)
+    return ways

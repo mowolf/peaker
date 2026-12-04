@@ -63,11 +63,14 @@ CREATE TABLE huts (
 );
 CREATE VIRTUAL TABLE huts_rtree USING rtree(rowid, min_lat, max_lat, min_lon, max_lon);
 CREATE VIRTUAL TABLE huts_fts USING fts5(name, names, content='', tokenize='unicode61 remove_diacritics 2');
+-- Rivers and streams for the map, one blob per 1° tile (peaks/waterways.py). Optional: older DBs lack it.
+CREATE TABLE waterways (tile TEXT PRIMARY KEY, data BLOB NOT NULL);  -- tile: "N46E007"
 """
 
 
 def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
-                  texts: dict[str, list[tuple[str, str, str]]] | None = None, huts: list | None = None) -> None:
+                  texts: dict[str, list[tuple[str, str, str]]] | None = None, huts: list | None = None,
+                  waterways: dict[str, bytes] | None = None) -> None:
     """Write the DB. Every peak gets an ID of its own (`assign_unique_ids`): none is dropped as a duplicate."""
     path = Path(path)
     assign_unique_ids(peaks)
@@ -108,6 +111,7 @@ def write_peak_db(path: Path | str, peaks: list[Peak], meta: dict[str, str],
                         [(pid, lang, title, text) for pid, rows in (texts or {}).items() if pid in seen
                          for lang, title, text in rows])
         _write_huts(con, huts or [])
+        con.executemany("INSERT INTO waterways VALUES (?, ?)", sorted((waterways or {}).items()))
         con.commit()
         con.execute("VACUUM")
     finally:
@@ -131,6 +135,17 @@ def _write_huts(con: sqlite3.Connection, huts: list) -> None:
     con.executemany(f"INSERT INTO huts VALUES ({','.join('?' * 12)})", rows)
     con.executemany("INSERT INTO huts_rtree VALUES (?, ?, ?, ?, ?)", rtree)
     con.executemany("INSERT INTO huts_fts(rowid, name, names) VALUES (?, ?, ?)", fts)
+
+
+def read_waterways_db(path: Path | str) -> dict[str, bytes]:
+    """Waterway blobs per tile name of a peak DB (empty for DBs from before the waterways table)."""
+    con = sqlite3.connect(path)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'waterways'").fetchone():
+            return {}
+        return {tile: bytes(data) for tile, data in con.execute("SELECT tile, data FROM waterways")}
+    finally:
+        con.close()
 
 
 def read_huts_db(path: Path | str) -> list:

@@ -67,14 +67,19 @@ struct MapScreen: View {
         .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
-            model.map.setContours(model.settings.mapContours)
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
             await model.showStartView()
             refresh()
         }
         .onChange(of: model.settings.mapStyle) { refresh() }
         .onChange(of: model.settings.mapExaggeration) { refresh() }
         .onChange(of: model.packs.version) { refresh() }
-        .onChange(of: model.settings.mapContours) { model.map.setContours(model.settings.mapContours) }
+        .onChange(of: model.settings.mapContours) {
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
+        }
+        .onChange(of: model.settings.mapRivers) {
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
+        }
         .preferredColorScheme(.light)
     }
 
@@ -578,6 +583,7 @@ private struct MapStyleMenu: View {
                 ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
             }
             Toggle("Height lines", isOn: $settings.mapContours)
+            Toggle("Rivers", isOn: $settings.mapRivers)
             Picker("Height exaggeration", selection: exaggeration) {
                 ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
             }

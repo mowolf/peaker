@@ -118,7 +118,15 @@ struct MapTerrain: Sendable {
         if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
         if Task.isCancelled { return nil }
         let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
-        let lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders)
+        // Rivers everywhere, streams where a texture pixel is small enough to show them (they fade out beyond
+        // ~30 m per screen pixel anyway).
+        let streams = pixel <= 60
+        let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: ids,
+                                               kinds: streams ? [.river, .stream] : [.river])
+        if Task.isCancelled { return nil }
+        let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
+        let lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
+                                     waterways: water)
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2
@@ -151,6 +159,14 @@ struct MapTerrain: Sendable {
         return outlines.borderDistance(width: grid.width, height: grid.height,
                                        bounds: (west: nw.longitude, south: se.latitude, east: se.longitude, north: nw.latitude),
                                        mask: mask, limit: MapLines.borderLimit) { lon, lat in
+            let p = grid.position(of: GeoCoordinate(latitude: lat, longitude: lon))
+            return (p.col + 0.5, p.row + 0.5)
+        }
+    }
+
+    /// Distance of each texture pixel to the nearest river or stream (see `MapLines`).
+    private static func waterDistance(_ lines: [Waterway], for grid: HeightGrid) -> (distance: [Float], stream: [Bool]) {
+        Waterway.distance(lines, width: grid.width, height: grid.height, limit: MapLines.waterLimit) { lon, lat in
             let p = grid.position(of: GeoCoordinate(latitude: lat, longitude: lon))
             return (p.col + 0.5, p.row + 0.5)
         }

@@ -308,13 +308,16 @@ public struct MapStyle: Sendable {
 /// What the GPU needs to draw contours and borders sharp at any zoom (`MapSurface.metal`), per texture pixel:
 /// RGBA, 8 bits each. R and G: a 16-bit value, (height + 500 m) in whole metres (smoothed heights) shifted left by 2,
 /// plus the kind of ground (0 water, 1 land without downloaded data, 2 downloaded land). B: distance to the nearest
-/// border between countries, `borderLimit` pixels at 255. A: unused (255).
+/// border between countries, `borderLimit` pixels at 255. A: distance to the nearest river or stream in the low 7
+/// bits (`waterLimit` pixels at 127), the top bit set when it is a stream.
 public enum MapLines {
     public static let heightOffset: Float = 500
     public static let borderLimit: Float = 12
+    public static let waterLimit: Float = 8
 
     public static func texture(_ grid: HeightGrid, known: [Bool]?, countries mask: [UInt16]?,
-                               borderDistance: [Float]?) -> [UInt8] {
+                               borderDistance: [Float]?,
+                               waterways: (distance: [Float], stream: [Bool])? = nil) -> [UInt8] {
         let w = grid.width, h = grid.height
         let smooth = MapStyle.smoothed(MapStyle.smoothed(grid.heights, width: w, height: h), width: w, height: h)
         var out = [UInt8](repeating: 255, count: w * h * 4)
@@ -329,6 +332,10 @@ public enum MapLines {
             out[i * 4 + 1] = UInt8(packed & 255)
             let d = borderDistance?[i] ?? borderLimit
             out[i * 4 + 2] = UInt8(max(0, min(255, (d / borderLimit * 255).rounded())))
+            if let waterways {
+                let w = UInt8(max(0, min(127, (waterways.distance[i] / waterLimit * 127).rounded())))
+                out[i * 4 + 3] = waterways.stream[i] ? w | 0x80 : w
+            }
         }
         return out
     }

@@ -60,6 +60,8 @@ final class AppSettings {
     var mapExaggeration: Double { didSet { defaults.set(mapExaggeration, forKey: "mapExaggeration") } }
     /// Height lines (contours) on the map.
     var mapContours: Bool { didSet { defaults.set(mapContours, forKey: "mapContours") } }
+    /// Rivers and streams on the map.
+    var mapRivers: Bool { didSet { defaults.set(mapRivers, forKey: "mapRivers") } }
     /// Peaks labelled on the map: all, or only those in the peak book.
     var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
 
@@ -74,6 +76,7 @@ final class AppSettings {
         mapStyle = MapStyleChoice(rawValue: defaults.string(forKey: "mapStyle") ?? "") ?? .alpine
         mapExaggeration = defaults.object(forKey: "mapExaggeration") as? Double ?? 1.3
         mapContours = defaults.object(forKey: "mapContours") as? Bool ?? false
+        mapRivers = defaults.object(forKey: "mapRivers") as? Bool ?? true
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
     }
 

@@ -2,18 +2,23 @@
 #include <RealityKit/RealityKit.h>
 using namespace metal;
 
-// The map's terrain layers: the style texture (colour, shading, land cover) with contours and country borders
-// drawn per screen pixel on top, so they stay sharp at any zoom. The line data comes from `MapLines.texture`
-// (PeakerKit, MapStyle.swift): R/G (height + 500 m) << 2 | kind of ground, B distance to a border.
-// Custom parameter: x contour interval (m), y contours shown (0/1), z every n-th contour is an index contour.
+// The map's terrain layers: the style texture (colour, shading, land cover) with contours, rivers and country
+// borders drawn per screen pixel on top, so they stay sharp at any zoom. The line data comes from
+// `MapLines.texture` (PeakerKit, MapStyle.swift): R/G (height + 500 m) << 2 | kind of ground, B distance to a
+// border, A distance to a river or stream (low 7 bits; top bit: stream).
+// Custom parameter: x contour interval (m), y flags (1 contours, 2 rivers), z every n-th contour is an index
+// contour, w metres per texture pixel.
 
 constant float heightOffset = 500.0;
 constant float borderLimit = 12.0;
+constant float waterLimit = 8.0;
 
 struct LineSample {
     float height;
     float land;  // 0 water, 0.5 land without downloaded data, 1 downloaded land
     float border;
+    float water;   // texture pixels to the nearest river or stream
+    float stream;  // 1 if that is a stream
 };
 
 static LineSample decode(half4 t) {
@@ -23,6 +28,9 @@ static LineSample decode(half4 t) {
     s.height = floor(packed / 4.0) - heightOffset;
     s.land = kind * 0.5;
     s.border = float(t.b) * borderLimit;
+    float w = round(float(t.a) * 255.0);
+    s.stream = step(128.0, w);
+    s.water = (w - 128.0 * s.stream) / 127.0 * waterLimit;
     return s;
 }
 
@@ -52,6 +60,8 @@ void mapSurface(realitykit::surface_parameters params)
     float height = mix(mix(a.height, b.height, f.x), mix(c.height, d.height, f.x), f.y);
     float land = mix(mix(a.land, b.land, f.x), mix(c.land, d.land, f.x), f.y);
     float border = mix(mix(a.border, b.border, f.x), mix(c.border, d.border, f.x), f.y);
+    float water = mix(mix(a.water, b.water, f.x), mix(c.water, d.water, f.x), f.y);
+    float stream = mix(mix(a.stream, b.stream, f.x), mix(c.stream, d.stream, f.x), f.y);
 
     // Derivatives outside any branch.
     float interval = max(custom.x, 1.0);
@@ -60,12 +70,15 @@ void mapSurface(realitykit::surface_parameters params)
     float2 texels = fwidth(p);
     float texelsPerPixel = max(max(texels.x, texels.y), 1e-4);
 
-    // Line colours (linear RGB): contours black, borders blue.
+    // Line colours (linear RGB): contours black, rivers light blue, borders dark blue.
     float3 contourColor = float3(0.0, 0.0, 0.0);
+    float3 waterColor = float3(0.03, 0.32, 0.80);
     float3 borderColor = float3(0.02, 0.13, 0.69);
     float onLand = saturate(land * 4.0 - 1.0);
+    int flags = int(round(custom.y));
+    float metresPerPixel = max(custom.w, 1.0) * texelsPerPixel;
 
-    if (custom.y > 0.5) {
+    if ((flags & 1) != 0) {
         float n = round(level);
         float distance = abs(level - n) / levelsPerPixel;  // pixels to the nearest contour
         bool isIndex = fmod(abs(n), max(custom.z, 1.0)) < 0.5;
@@ -76,6 +89,18 @@ void mapSurface(realitykit::surface_parameters params)
         float fade = saturate((spacing - 4.0) / 4.0);
         float alpha = coverage * fade * (isIndex ? 0.5 : 0.3) * onLand;
         color = mix(color, contourColor, alpha);
+    }
+
+    // Rivers at least ~2 pixels wide (~24 m close up), streams ~1 pixel (~6 m); streams fade out from 30 m per
+    // screen pixel, rivers from 750 m.
+    if ((flags & 2) != 0) {
+        float riverHalf = max(1.1, 12.0 / metresPerPixel);
+        float streamHalf = max(0.6, 3.0 / metresPerPixel);
+        float waterHalf = mix(riverHalf, streamHalf, stream);
+        float shown = mix(saturate((1500.0 - metresPerPixel) / 750.0), saturate((60.0 - metresPerPixel) / 30.0), stream);
+        float waterPixels = water / texelsPerPixel;
+        float waterAlpha = saturate(waterHalf + 0.5 - waterPixels) * step(water, waterLimit - 0.3) * shown * 0.85 * onLand;
+        color = mix(color, waterColor, waterAlpha);
     }
 
     // Borders: about 3 pixels wide, at least ~1.6 texture pixels when zoomed in close.

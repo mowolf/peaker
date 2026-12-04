@@ -158,3 +158,15 @@ Not yet set up. This needs an account decision from the project owner.
 The US, Canada, Russia, China, Brazil, Australia etc. must be offered as **regions** (states/provinces,
 or mountain regions like "Rockies") rather than one pack. The format already supports this, since a pack is
 just a list of tiles. The pipeline needs a region source (e.g. Natural Earth admin-1) → new TODO item K-6.
+
+## W-1 Rivers and streams on the map
+
+Source: OpenStreetMap `waterway=river|canal|stream` (satellite water masks like JRC Global Surface Water only
+show wide rivers and cost far more space). Stored in the pack's peak DB (table `waterways`, docs/pack-format.md),
+so no new download path: the weekly peak rebuild refreshes them. Measured on Switzerland: 125k ways, 737k points
+after simplification (8 m), 2.6 MB in the DB (rivers alone 0.17 MB); extraction 27 s, ~2 GB peak memory (the
+libosmium ID set, bounded by the OSM ID range). The app draws them on the GPU like the borders: the line
+texture's alpha channel holds the distance to the nearest line (7 bits, 8 pixels) and whether it is a stream.
+Streams only on layers with ≤ 60 m texture pixels and fade out from 30 m per screen pixel; rivers fade out
+from 750 m. Distance field for a 4096² detail layer over all of Switzerland: 0.6 s (x86, release).
+Toggle: "Rivers" in the map menu (on by default).

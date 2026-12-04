@@ -335,7 +335,7 @@ final class MapModel {
             var terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
-                entity = try? await Self.makeEntity(built, indices: built.mesh.indices, contours: self.showsContours)
+                entity = try? await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
                 // The pixels are on the GPU now.
                 terrain?.texture = []
                 terrain?.lines = []
@@ -414,10 +414,10 @@ final class MapModel {
         return try MeshResource.generate(from: [descriptor])
     }
 
-    /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit.
-    /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours
-    /// and borders are drawn on top per screen pixel by `MapSurface.metal`, sharp at any zoom.
-    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], contours: Bool) async throws -> ModelEntity {
+    /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours,
+    /// rivers and borders are drawn on top per screen pixel by `MapSurface.metal`, sharp at any zoom.
+    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], lines flags: LineFlags) async throws
+        -> ModelEntity {
         let size = terrain.textureSize
         guard let shader = surfaceShader else {
             return try await makeEntity(mesh: terrain.mesh, texture: terrain.texture, width: size, height: size,
@@ -437,12 +437,23 @@ final class MapModel {
         }
         var material = try CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
-        material.custom = .init(value: lineParameters(terrain.style.style, contours: contours), texture: .init(lines))
+        material.custom = .init(value: lineParameters(terrain, flags: flags), texture: .init(lines))
         return ModelEntity(mesh: mesh, materials: [material])
     }
 
-    private static func lineParameters(_ style: MapStyle, contours: Bool) -> SIMD4<Float> {
-        SIMD4(style.contourInterval, contours ? 1 : 0, Float(style.indexContourEvery), 0)
+    /// Which lines the shader draws (besides borders).
+    struct LineFlags: Equatable {
+        var contours = false
+        var rivers = true
+    }
+
+    /// `MapSurface.metal`'s custom parameter: contour interval, flags (1 contours, 2 rivers), index contour step,
+    /// metres per texture pixel.
+    private static func lineParameters(_ terrain: MapTerrain, flags: LineFlags) -> SIMD4<Float> {
+        let style = terrain.style.style
+        let bits = (flags.contours ? 1 : 0) + (flags.rivers ? 2 : 0)
+        return SIMD4(style.contourInterval, Float(bits), Float(style.indexContourEvery),
+                     Float(terrain.size / Double(terrain.textureSize)))
     }
 
     /// The map's surface shader (`MapSurface.metal`); nil if it can't be loaded (then lines are left out).
@@ -451,16 +462,16 @@ final class MapModel {
         return CustomMaterial.SurfaceShader(named: "mapSurface", in: library)
     }()
 
-    /// Height lines shown on the terrain layers.
-    @ObservationIgnored private(set) var showsContours = false
+    /// Lines shown on the terrain layers.
+    @ObservationIgnored private(set) var lineFlags = LineFlags()
 
-    /// Show or hide the height lines on the built layers (no rebuild needed).
-    func setContours(_ shown: Bool) {
-        showsContours = shown
+    /// Show or hide height lines and rivers on the built layers (no rebuild needed).
+    func setLines(contours: Bool, rivers: Bool) {
+        lineFlags = LineFlags(contours: contours, rivers: rivers)
         for (level, entity) in entities {
-            guard var material = entity.model?.materials.first as? CustomMaterial, let style = terrains[level]?.style
+            guard var material = entity.model?.materials.first as? CustomMaterial, let terrain = terrains[level]
             else { continue }
-            material.custom.value = Self.lineParameters(style.style, contours: shown)
+            material.custom.value = Self.lineParameters(terrain, flags: lineFlags)
             entity.model?.materials = [material]
         }
     }

@@ -96,7 +96,7 @@ jobs:
           mkdir -p "$PEAKER_CACHE"
           find "$PEAKER_CACHE/wikidata" -type f -mtime +30 -delete 2>/dev/null || true
           find "$PEAKER_CACHE/geonames" -type f -mtime +7 -delete 2>/dev/null || true
-          find "$PEAKER_CACHE/osm-peaks" -type f -mtime +6 -delete 2>/dev/null || true
+          find "$PEAKER_CACHE/osm-peaks" "$PEAKER_CACHE/osm-huts" "$PEAKER_CACHE/osm-waterways" -type f -mtime +6 -delete 2>/dev/null || true
           find "$PEAKER_CACHE/geofabrik" -type f -mtime +1 -delete 2>/dev/null || true
           rm -rf "$PEAKER_CACHE/copernicus-30m"  # not needed here; tiles are prebuilt
           rm -rf "$PEAKER_CACHE/worldcover"  # ~100 MB per 3° file, too big for the cache (dropped after use anyway)
