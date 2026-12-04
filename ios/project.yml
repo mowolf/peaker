@@ -6,6 +6,8 @@ options:
     iOS: "26.0"
   xcodeVersion: "27.0"
   createIntermediateGroups: true
+  # English source; translations: Peaker/Resources/Localizable.xcstrings and <lang>.lproj/InfoPlist.strings.
+  developmentLanguage: en
   generateEmptyDirectories: true
 
 settings:
@@ -54,6 +56,8 @@ targets:
       path: Peaker/Info.plist
       properties:
         CFBundleDisplayName: Peaker
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, de, es, it, fr]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.navigation

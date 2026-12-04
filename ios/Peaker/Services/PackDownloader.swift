@@ -10,14 +10,14 @@ enum PackError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noServer: "No download server is configured for this build."
-        case .badResponse(let code): "The server answered with HTTP \(code)."
-        case .checksumMismatch(let file): "\(file) was damaged during download. Please try again."
-        case .decompressionFailed: "The peak database could not be unpacked."
+        case .noServer: String(localized: "No download server is configured for this build.")
+        case .badResponse(let code): String(localized: "The server answered with HTTP \(code).")
+        case .checksumMismatch(let file): String(localized: "\(file) was damaged during download. Please try again.")
+        case .decompressionFailed: String(localized: "The peak database could not be unpacked.")
         case .needsWiFi:
-            "Stopped: no Wi-Fi. Downloads over mobile data are off in Settings."
+            String(localized: "Stopped: no Wi-Fi. Downloads over mobile data are off in Settings.")
         case .notEnoughSpace(let needed, let available):
-            "Not enough free space: the download needs \(Self.size(needed)), \(Self.size(available)) are free."
+            String(localized: "Not enough free space: the download needs \(Self.size(needed)), \(Self.size(available)) are free.")
         }
     }
 

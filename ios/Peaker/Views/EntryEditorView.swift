@@ -146,7 +146,7 @@ struct EntryEditorView: View {
     }
 
     private var navigationTitle: String {
-        entry.peaks.first?.displayName ?? (entry.status == .planned ? "Wishlist" : "Entry")
+        entry.peaks.first?.displayName ?? (entry.status == .planned ? String(localized: "Wishlist") : String(localized: "Entry"))
     }
 
     // MARK: Parts
@@ -176,7 +176,7 @@ struct EntryEditorView: View {
                     picksDate = true
                 } label: {
                     Label(entry.date?.noon?.formatted(date: .long, time: .omitted)
-                          ?? (entry.status == .planned ? "Set planned date" : "Set date"),
+                          ?? (entry.status == .planned ? String(localized: "Set planned date") : String(localized: "Set date")),
                           systemImage: "calendar")
                         .font(.subheadline.weight(.semibold))
                 }
@@ -220,7 +220,7 @@ struct EntryEditorView: View {
                     .accessibilityLabel("Remove \(peak.displayName)")
                 }
             }
-            AddBubble(title: entry.peaks.isEmpty ? "Add peak" : "Peak") { showsPeakPicker = true }
+            AddBubble(title: entry.peaks.isEmpty ? String(localized: "Add peak") : String(localized: "Peak")) { showsPeakPicker = true }
         }
         .padding(.horizontal, 20)
     }
@@ -231,7 +231,7 @@ struct EntryEditorView: View {
             ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
                 TagBubble(text: EntryTags.display(tag), tint: Color.alpine) { entry.tags.removeAll { $0 == tag } }
             }
-            AddBubble(title: entry.tags.isEmpty ? "Tag" : "") { showsTagPicker = true }
+            AddBubble(title: entry.tags.isEmpty ? String(localized: "Tag") : "") { showsTagPicker = true }
                 .accessibilityLabel("Add tag")
                 .accessibilityIdentifier("entry.addTag")
         }
@@ -292,7 +292,7 @@ struct EntryEditorView: View {
                         entry.companions.removeAll { $0 == name }
                     }
                 }
-                AddBubble(title: entry.companions.isEmpty ? "Companion" : "") { showsCompanionPicker = true }
+                AddBubble(title: entry.companions.isEmpty ? String(localized: "Companion") : "") { showsCompanionPicker = true }
                     .accessibilityLabel("Add companion")
                     .accessibilityIdentifier("entry.addCompanion")
             }
@@ -319,7 +319,7 @@ struct EntryEditorView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Time", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(entry.tour.time.map(TourValues.formatMinutes) ?? "–")
+                        Text(verbatim: entry.tour.time.map(TourValues.formatMinutes) ?? "–")
                             .font(.title3.weight(.bold).monospacedDigit())
                         Text("h").font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -333,7 +333,7 @@ struct EntryEditorView: View {
             Button {
                 tourUI.editsTime = .moving
             } label: {
-                Text(entry.tour.movingTime.map { "\(TourValues.formatMinutes($0)) moving" } ?? "+ moving time")
+                Text(entry.tour.movingTime.map { String(localized: "\(TourValues.formatMinutes($0)) moving") } ?? String(localized: "+ moving time"))
                     .font(.caption)
                     .foregroundStyle(entry.tour.movingTime == nil ? Color.alpine : .secondary)
             }
@@ -377,7 +377,7 @@ struct EntryEditorView: View {
         .scrollClipDisabled()
     }
 
-    private func photoButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func photoButton(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
                 if addsPhotos {
@@ -440,7 +440,7 @@ struct EntryEditorView: View {
                 ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { _, text in
                     TagBubble(text: Difficulty(text).localizedText) { entry.tour.difficulty.removeAll { $0 == text } }
                 }
-                AddBubble(title: entry.tour.difficulty.isEmpty ? "Add" : "") { tourUI.showsDifficulty = true }
+                AddBubble(title: entry.tour.difficulty.isEmpty ? String(localized: "Add") : "") { tourUI.showsDifficulty = true }
                     .accessibilityLabel("Add difficulty")
                     .accessibilityIdentifier("tour.addDifficulty")
             }
@@ -451,14 +451,14 @@ struct EntryEditorView: View {
                         entry.tour.huts.removeAll { $0 == hut }
                     }
                 }
-                AddBubble(title: entry.tour.huts.isEmpty ? "Hut or place to eat" : "") { tourUI.showsHutPicker = true }
+                AddBubble(title: entry.tour.huts.isEmpty ? String(localized: "Hut or place to eat") : "") { tourUI.showsHutPicker = true }
                     .accessibilityLabel("Add hut or place to eat")
                     .accessibilityIdentifier("tour.addHut")
             }
         }
     }
 
-    private func labelledBubbles<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func labelledBubbles<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(.subheadline)
@@ -589,7 +589,7 @@ struct EntryEditorView: View {
             if let message = result.error {
                 error = message
             } else if failed > 0 {
-                error = failed == 1 ? "A photo couldn't be loaded." : "\(failed) photos couldn't be loaded."
+                error = String(localized: "\(failed) photos couldn't be loaded.")
             }
         }
     }
@@ -681,7 +681,7 @@ struct MarkdownPreview: View {
 struct PeakPickerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    var title = "Add peak"
+    var title = String(localized: "Add peak")
     /// Offer to add a peak by the typed name only (for entries; not when the peak must be found on the map).
     var allowsTypedName = true
     let onPick: (PeakEntry.Peak) -> Void

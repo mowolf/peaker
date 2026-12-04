@@ -148,7 +148,7 @@ private struct HiddenRow: View {
                 Text(peak.displayName(language: settings.peakLanguage))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text((tooFar ? "Too far away" : "Not visible from here") + " · " + settings.distance(visible.distance))
+                Text((tooFar ? String(localized: "Too far away") : String(localized: "Not visible from here")) + " · " + settings.distance(visible.distance))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

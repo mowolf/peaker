@@ -238,7 +238,7 @@ private struct StatusBanner: View {
         .animation(.smooth, value: model.pickedViewpoint)
     }
 
-    private func banner(icon: String, text: String) -> some View {
+    private func banner(icon: String, text: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
             Text(text)
@@ -438,9 +438,9 @@ private struct SearchTargetChip: View {
     }
 
     private var hint: String {
-        if abs(turn) <= Self.aheadTolerance { return "Ahead" }
+        if abs(turn) <= Self.aheadTolerance { return String(localized: "Ahead") }
         let degrees = Int(abs(turn).rounded())
-        return turn > 0 ? "Turn \(degrees)° right" : "Turn \(degrees)° left"
+        return turn > 0 ? String(localized: "Turn \(degrees)° right") : String(localized: "Turn \(degrees)° left")
     }
 }
 
@@ -572,7 +572,7 @@ private struct ControlBar: View {
 }
 
 extension ControlBar {
-    private func pillButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func pillButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.title3)
@@ -590,7 +590,7 @@ extension ControlBar {
 /// only the small icon itself reacted to taps and taps on the rest of the circle went to the glass.
 /// Press feedback comes from the button style instead of interactive glass, which handles touches itself.
 struct GlassCircleButton<Icon: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     var glass: Glass = .regular
     let action: () -> Void
     @ViewBuilder let icon: () -> Icon
@@ -617,7 +617,7 @@ struct PressScaleStyle: ButtonStyle {
 }
 
 private struct ToggleButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let icon: String
     let isOn: Bool
     let action: () -> Void

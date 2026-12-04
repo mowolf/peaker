@@ -63,7 +63,7 @@ struct PeakBookSection: View {
     private var language: String? { model.settings.peakLanguage }
 
     private var removalTitle: String {
-        pendingRemoval?.entry.status == .planned ? "Remove from wishlist?" : "Delete this entry?"
+        pendingRemoval?.entry.status == .planned ? String(localized: "Remove from wishlist?") : String(localized: "Delete this entry?")
     }
 
     /// Off the wishlist: an entry without notes goes right away, one with notes asks first.
@@ -164,9 +164,9 @@ private struct EntryRow: View {
 
     private var statusText: String {
         switch stored.entry.status {
-        case .summited: "Climbed"
-        case .attempted: "Attempted"
-        case .planned: "On your wishlist"
+        case .summited: String(localized: "Climbed")
+        case .attempted: String(localized: "Attempted")
+        case .planned: String(localized: "On your wishlist")
         }
     }
 
@@ -193,7 +193,7 @@ extension DayDate {
 /// Pick a day (or clear it): a calendar in its own sheet, so a date is only stored once chosen.
 struct DayPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let title: String
+    let title: LocalizedStringKey
     let day: DayDate?
     /// Climbs are in the past; planned dates may be in the future.
     let allowsFuture: Bool

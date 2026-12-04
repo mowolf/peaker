@@ -86,7 +86,7 @@ struct BookHeader: View {
 
     private static let fieldHeight: CGFloat = 44
 
-    private func circleButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { circleIcon(icon) }
             .buttonStyle(PressScaleStyle())
             .accessibilityLabel(title)

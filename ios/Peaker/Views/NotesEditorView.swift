@@ -561,32 +561,32 @@ private final class FormatBar: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
 
-        let styleButton = button("textformat", "Text style", .style, nil)
+        let styleButton = button("textformat", String(localized: "Text style"), .style, nil)
         styleButton.menu = UIMenu(children: [
-            UIAction(title: "Title", image: UIImage(systemName: "textformat.size.larger")) { [weak self] _ in self?.coordinator?.setLines(.heading(1)) },
-            UIAction(title: "Heading", image: UIImage(systemName: "textformat.size")) { [weak self] _ in self?.coordinator?.setLines(.heading(2)) },
-            UIAction(title: "Subheading", image: UIImage(systemName: "textformat.size.smaller")) { [weak self] _ in self?.coordinator?.setLines(.heading(3)) },
-            UIAction(title: "Body", image: UIImage(systemName: "text.alignleft")) { [weak self] _ in self?.coordinator?.setLines(.body) },
-            UIAction(title: "Quote", image: UIImage(systemName: "text.quote")) { [weak self] _ in self?.coordinator?.setLines(.quote) },
+            UIAction(title: String(localized: "Title"), image: UIImage(systemName: "textformat.size.larger")) { [weak self] _ in self?.coordinator?.setLines(.heading(1)) },
+            UIAction(title: String(localized: "Heading"), image: UIImage(systemName: "textformat.size")) { [weak self] _ in self?.coordinator?.setLines(.heading(2)) },
+            UIAction(title: String(localized: "Subheading"), image: UIImage(systemName: "textformat.size.smaller")) { [weak self] _ in self?.coordinator?.setLines(.heading(3)) },
+            UIAction(title: String(localized: "Body"), image: UIImage(systemName: "text.alignleft")) { [weak self] _ in self?.coordinator?.setLines(.body) },
+            UIAction(title: String(localized: "Quote"), image: UIImage(systemName: "text.quote")) { [weak self] _ in self?.coordinator?.setLines(.quote) },
         ])
         styleButton.showsMenuAsPrimaryAction = true
         let items: [UIView] = [
             styleButton,
-            button("bold", "Bold", .bold) { $0.toggle(.bold) },
-            button("italic", "Italic", .italic) { $0.toggle(.italic) },
-            button("strikethrough", "Strikethrough", .strikethrough) { $0.toggle(.strikethrough) },
+            button("bold", String(localized: "Bold"), .bold) { $0.toggle(.bold) },
+            button("italic", String(localized: "Italic"), .italic) { $0.toggle(.italic) },
+            button("strikethrough", String(localized: "Strikethrough"), .strikethrough) { $0.toggle(.strikethrough) },
             divider(),
-            button("checklist", "Checklist", .check) { $0.setLines(.check) },
-            button("list.bullet", "Bulleted list", .bullet) { $0.setLines(.bullet) },
-            button("list.number", "Numbered list", .numbered) { $0.setLines(.numbered) },
-            button("decrease.indent", "Outdent", nil) { $0.indent(-1) },
-            button("increase.indent", "Indent", nil) { $0.indent(1) },
+            button("checklist", String(localized: "Checklist"), .check) { $0.setLines(.check) },
+            button("list.bullet", String(localized: "Bulleted list"), .bullet) { $0.setLines(.bullet) },
+            button("list.number", String(localized: "Numbered list"), .numbered) { $0.setLines(.numbered) },
+            button("decrease.indent", String(localized: "Outdent"), nil) { $0.indent(-1) },
+            button("increase.indent", String(localized: "Indent"), nil) { $0.indent(1) },
             divider(),
-            button("minus", "Line", nil) { $0.insertRule() },
+            button("minus", String(localized: "Line"), nil) { $0.insertRule() },
         ]
         items.forEach(stack.addArrangedSubview)
 
-        let hide = button("keyboard.chevron.compact.down", "Hide keyboard", nil) { $0.hideKeyboard() }
+        let hide = button("keyboard.chevron.compact.down", String(localized: "Hide keyboard"), nil) { $0.hideKeyboard() }
         hide.translatesAutoresizingMaskIntoConstraints = false
         let edge = divider()
         edge.translatesAutoresizingMaskIntoConstraints = false

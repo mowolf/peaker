@@ -15,9 +15,9 @@ extension PeakEntry.Status {
     /// "Climbed", "Attempted", "Wishlist".
     var title: String {
         switch self {
-        case .summited: "Climbed"
-        case .attempted: "Attempted"
-        case .planned: "Wishlist"
+        case .summited: String(localized: "Climbed")
+        case .attempted: String(localized: "Attempted")
+        case .planned: String(localized: "Wishlist")
         }
     }
 }

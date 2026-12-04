@@ -35,7 +35,7 @@ struct CompassRibbon: View {
                         context.draw(Text(label).font(.system(size: 12, weight: .bold)).foregroundStyle(.white),
                                      at: CGPoint(x: x, y: height / 2 - 4))
                     } else if d % 15 == 0 {
-                        context.draw(Text("\(d)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.6)),
+                        context.draw(Text(verbatim: "\(d)").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.6)),
                                      at: CGPoint(x: x, y: height / 2 - 4))
                     }
                 }
@@ -48,7 +48,7 @@ struct CompassRibbon: View {
                 let value = ((Int(heading.rounded()) % 360) + 360) % 360
                 Canvas { context, size in
                     let mid = Double(size.width) / 2, height = Double(size.height)
-                    context.draw(Text("\(value)° \(Self.cardinal(value))")
+                    context.draw(Text(verbatim: "\(value)° \(Self.cardinal(value))")
                         .font(.system(size: 13, weight: .heavy, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white), at: CGPoint(x: mid, y: height / 2 - 4))
                     var tick = Path()
@@ -61,12 +61,15 @@ struct CompassRibbon: View {
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityElement()
-        .accessibilityLabel("Heading")
+        .accessibilityLabel("Compass heading")
         .accessibilityValue("\(Int((heading ?? model.heading).rounded())) degrees")
     }
 
     static func cardinal(_ degrees: Int) -> String {
-        ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][((degrees + 22) / 45) % 8]
+        [String(localized: "N", comment: "Compass: north"), String(localized: "NE", comment: "Compass: north-east"),
+         String(localized: "E", comment: "Compass: east"), String(localized: "SE", comment: "Compass: south-east"),
+         String(localized: "S", comment: "Compass: south"), String(localized: "SW", comment: "Compass: south-west"),
+         String(localized: "W", comment: "Compass: west"), String(localized: "NW", comment: "Compass: north-west")][((degrees + 22) / 45) % 8]
     }
 }
 
@@ -85,7 +88,7 @@ struct HeadingBar: View {
                         .font(.caption2)
                     Text(model.viewpointName).font(.caption.weight(.semibold))
                     if let detail = model.viewpointDetail {
-                        Text("· " + detail + (model.isPositionRough ? " · improving…" : ""))
+                        Text(verbatim: "· " + detail + (model.isPositionRough ? " · " + String(localized: "improving…") : ""))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

@@ -122,10 +122,10 @@ struct TrackImportSheet: View {
                         LabeledContent("Ascent", value: "⬆️ " + settings.ascent(ascent))
                         LabeledContent("Descent", value: "⬇️ " + settings.ascent(descent))
                     } else {
-                        LabeledContent("Ascent", value: "No heights")
+                        LabeledContent("Ascent", value: String(localized: "No heights"))
                     }
                     LabeledContent("Distance", value: settings.tourDistance(stats.distance))
-                    LabeledContent("Total time", value: stats.totalTime.map(TourValues.formatMinutes) ?? "No times")
+                    LabeledContent("Total time", value: stats.totalTime.map(TourValues.formatMinutes) ?? String(localized: "No times"))
                     if let moving = stats.movingTime {
                         LabeledContent("Moving time", value: TourValues.formatMinutes(moving))
                     }
@@ -154,7 +154,9 @@ struct TrackImportSheet: View {
                         Toggle("Set the date to \(noon.formatted(date: .abbreviated, time: .omitted))", isOn: $setDate)
                     }
                 } footer: {
-                    Text("Ascent, descent, distance and times are filled in\(hasValues && !replace ? " where they're empty" : ""). A copy of the file is kept in the peak book's Tracks folder.")
+                    Text(hasValues && !replace
+                         ? "Ascent, descent, distance and times are filled in where they're empty. A copy of the file is kept in the peak book's Tracks folder."
+                         : "Ascent, descent, distance and times are filled in. A copy of the file is kept in the peak book's Tracks folder.")
                 }
 
                 if !newPeaks.isEmpty {
@@ -204,9 +206,9 @@ struct TrackImportSheet: View {
     }
 
     private var heightsNote: String {
-        if result.track.hasElevations { return useMapHeights ? "Heights from the map data." : "Heights as recorded." }
-        if result.mapHeights != nil { return "The file has no heights: they come from the map data." }
-        return "The file has no heights, and the area isn't downloaded: ascent and descent can't be computed."
+        if result.track.hasElevations { return useMapHeights ? String(localized: "Heights from the map data.") : String(localized: "Heights as recorded.") }
+        if result.mapHeights != nil { return String(localized: "The file has no heights: they come from the map data.") }
+        return String(localized: "The file has no heights, and the area isn't downloaded: ascent and descent can't be computed.")
     }
 
     private func apply() {

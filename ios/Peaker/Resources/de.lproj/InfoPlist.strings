@@ -1,0 +1,7 @@
+/* Permission prompts (Info.plist); English source: project.yml. */
+"NSCameraUsageDescription" = "Peaker zeigt die Namen der Berge über dem Kamerabild an und macht Fotos für dein Gipfelbuch.";
+"NSPhotoLibraryUsageDescription" = "Peaker zeigt die Fotos, die du am Tag einer Besteigung gemacht hast, damit du sie zum Eintrag im Gipfelbuch hinzufügen kannst. Sie bleiben auf deinem iPhone.";
+"NSLocationWhenInUseUsageDescription" = "Peaker verwendet deinen Standort, um herauszufinden, welche Berge du sehen kannst.";
+"NSHealthShareUsageDescription" = "Peaker liest deine Trainings und ihre Routen aus Apple Health, um deine früheren Touren in dein Gipfelbuch aufzunehmen. Nichts verlässt dein iPhone.";
+"NSHealthUpdateUsageDescription" = "Peaker schreibt nichts in Apple Health; es liest nur deine Trainings und ihre Routen für dein Gipfelbuch.";
+"NSMotionUsageDescription" = "Peaker verwendet den Kompass und die Bewegungssensoren, um zu wissen, wohin du das iPhone richtest.";

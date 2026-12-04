@@ -331,7 +331,7 @@ final class AppModel {
     /// The place picked on the map, else the fixed viewpoint chosen in Settings, if any (else GPS).
     var fixedViewpoint: Viewpoint? {
         if let c = pickedViewpoint {
-            return Viewpoint(id: "picked", name: "Chosen place", region: String(format: "%.4f°, %.4f°", c.latitude, c.longitude),
+            return Viewpoint(id: "picked", name: String(localized: "Chosen place"), region: String(format: "%.4f°, %.4f°", c.latitude, c.longitude),
                              coordinate: c, initialYaw: touchYaw)
         }
         return Viewpoint.with(id: settings.fixedViewpointID)
@@ -369,7 +369,7 @@ final class AppModel {
         if let v = fixedViewpoint, pickedViewpoint == nil { return v.name }
         if let summit = horizonStore.summit { return summit.displayName(language: settings.peakLanguage) }
         if let v = fixedViewpoint { return v.name }
-        guard let c = horizonStore.observer else { return "Locating…" }
+        guard let c = horizonStore.observer else { return String(localized: "Locating…") }
         return String(format: "%.4f°, %.4f°", c.latitude, c.longitude)
     }
 

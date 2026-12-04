@@ -101,7 +101,7 @@ private struct TourAlerts: ViewModifier {
 
 /// Hours and minutes wheels.
 private struct DurationPicker: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var minutes: Int?
     @Environment(\.dismiss) private var dismiss
     @State private var hours = 0
@@ -170,7 +170,7 @@ struct WeatherPickerView: View {
                 } header: {
                     Text("Weather")
                 } footer: {
-                    Text(weather.isEmpty ? "Pick one or more, in the order the day went."
+                    Text(weather.isEmpty ? String(localized: "Pick one or more, in the order the day went.")
                          : TourSummary.weather(PeakEntry.Tour(weather: weather), settings: settings, names: true) ?? "")
                 }
 
@@ -227,7 +227,7 @@ struct WeatherPickerView: View {
             .background(index == nil ? Color.clear : Color.accentColor.opacity(0.25), in: .rect(cornerRadius: 12))
             .overlay(alignment: .topTrailing) {
                 if let index, weather.count > 1 {
-                    Text("\(index + 1)").font(.caption2.bold()).padding(4)
+                    Text(verbatim: "\(index + 1)").font(.caption2.bold()).padding(4)
                 }
             }
             .contentShape(Rectangle())
@@ -344,9 +344,9 @@ enum TourSummary {
         if !climb.isEmpty { parts.append(climb.joined(separator: " ")) }
         if let d = tour.distance { parts.append(settings.tourDistance(d)) }
         switch (tour.time, tour.movingTime) {
-        case let (t?, m?): parts.append("\(TourValues.formatMinutes(t)) (moving \(TourValues.formatMinutes(m)))")
+        case let (t?, m?): parts.append(String(localized: "\(TourValues.formatMinutes(t)) (moving \(TourValues.formatMinutes(m)))"))
         case let (t?, nil): parts.append(TourValues.formatMinutes(t))
-        case let (nil, m?): parts.append("moving \(TourValues.formatMinutes(m))")
+        case let (nil, m?): parts.append(String(localized: "moving \(TourValues.formatMinutes(m))"))
         case (nil, nil): break
         }
         if !tour.difficulty.isEmpty {
@@ -356,7 +356,7 @@ enum TourSummary {
     }
 }
 
-// Stored in English, shown in the user's language: the names go through the string catalog (English only so far).
+// Stored in English, shown in the user's language: the names go through the string catalog (Localizable.xcstrings).
 extension WeatherCondition {
     var localizedName: String { String(localized: String.LocalizationValue(name)) }
 }

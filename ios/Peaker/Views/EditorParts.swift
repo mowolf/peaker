@@ -173,7 +173,7 @@ extension View {
 
 /// A number with its unit, typed in place in a tile of the stats card; empty = not recorded.
 struct StatField: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let unit: String
     let decimals: Int

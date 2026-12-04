@@ -29,7 +29,7 @@ struct HistoryCandidate: Identifiable, Sendable {
             let names = peaks.prefix(2).map { $0.displayName(language: language) }
             return names.joined(separator: ", ") + (peaks.count > 2 ? " +\(peaks.count - 2)" : "")
         }
-        return HistoryImport.meaningfulName(name) ?? name ?? kind.singularTitle
+        return HistoryImport.meaningfulName(name) ?? name ?? kind.localizedSingularTitle
     }
 
     /// Measure and match off the main thread; the track goes to `folder`.
@@ -230,7 +230,7 @@ final class HistoryImporter {
         let peaks = c.peaks.map { PeakEntry.Peak($0, language: language) }
         let ids = Set(c.peaks.map(\.id))
         let tags = c.kind.tag.map { [$0] } ?? []
-        let heading = HistoryImport.meaningfulName(c.name) ?? (peaks.isEmpty ? (c.name ?? c.kind.singularTitle) : nil)
+        let heading = HistoryImport.meaningfulName(c.name) ?? (peaks.isEmpty ? (c.name ?? c.kind.localizedSingularTitle) : nil)
         let data = try Data(contentsOf: c.file)
 
         // A wishlist entry for one of the peaks becomes this climb (as when marking a peak climbed).
@@ -383,9 +383,9 @@ private struct HistorySourceList: View {
 }
 
 private struct HelpRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
-    let text: String
+    let text: LocalizedStringKey
 
     var body: some View {
         Label {
@@ -429,8 +429,9 @@ private struct HistoryReview: View {
 
     var body: some View {
         let shown = self.shown
-        let byYear = Dictionary(grouping: shown) { $0.day.map { String($0.year) } ?? "No date" }
-        let years = byYear.keys.sorted { a, b in a == "No date" ? false : b == "No date" ? true : a > b }
+        let noDate = String(localized: "No date")
+        let byYear = Dictionary(grouping: shown) { $0.day.map { String($0.year) } ?? noDate }
+        let years = byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
         List {
             Section {
                 Toggle("Only tours with a summit", isOn: $onlySummits.animation())
@@ -482,22 +483,23 @@ private struct HistoryReview: View {
 
     private var emptyMessage: String {
         if onlySummits && !importer.candidates.isEmpty {
-            return "None of the tours passes a peak of the countries you downloaded."
+            return String(localized: "None of the tours passes a peak of the countries you downloaded.")
         }
         if importer.source == .health {
-            return "Apple Health has no workouts with a route, or Peaker may not read them: Settings › Health › Data Access & Devices › Peaker."
+            return String(localized: "Apple Health has no workouts with a route, or Peaker may not read them: Settings › Health › Data Access & Devices › Peaker.")
         }
-        return "There were no tracks in what you picked."
+        return String(localized: "There were no tracks in what you picked.")
     }
 
     private var summary: String {
         let all = importer.candidates
-        var parts = ["\(all.count) tours found, \(all.count(where: { !$0.peaks.isEmpty })) with a summit."]
+        let withSummit = all.count(where: { !$0.peaks.isEmpty })
+        var parts = [String(localized: "\(all.count) tours found") + ", " + String(localized: "\(withSummit) with a summit.")]
         let known = all.count(where: { $0.isKnown })
-        if known > 0 { parts.append("\(known) are already in your peak book.") }
-        if importer.failed > 0 { parts.append("\(importer.failed) couldn't be read.") }
-        if importer.empty > 0 { parts.append("\(importer.empty) had no track (indoor activities).") }
-        if model.packs.installed.isEmpty { parts.append("Download countries to find the peaks on your tours.") }
+        if known > 0 { parts.append(String(localized: "\(known) are already in your peak book.")) }
+        if importer.failed > 0 { parts.append(String(localized: "\(importer.failed) couldn't be read.")) }
+        if importer.empty > 0 { parts.append(String(localized: "\(importer.empty) had no track (indoor activities).")) }
+        if model.packs.installed.isEmpty { parts.append(String(localized: "Download countries to find the peaks on your tours.")) }
         return parts.joined(separator: " ")
     }
 }
@@ -527,7 +529,7 @@ private struct CandidateRow: View {
                 Spacer(minLength: 4)
                 Image(systemName: c.kind.systemImage)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel(c.kind.singularTitle)
+                    .accessibilityLabel(c.kind.localizedSingularTitle)
             }
             .contentShape(Rectangle())
         }
@@ -542,7 +544,12 @@ private struct CandidateRow: View {
         if let noon = c.day?.noon { parts.append(noon.formatted(date: .abbreviated, time: .omitted)) }
         if let up = c.stats.ascent { parts.append("⬆️" + settings.ascent(up)) }
         if c.stats.distance > 0 { parts.append(settings.tourDistance(c.stats.distance)) }
-        if c.isKnown { parts.append("in peak book") } else if let origin = c.origin { parts.append(origin) }
+        if c.isKnown { parts.append(String(localized: "in peak book")) } else if let origin = c.origin { parts.append(origin) }
         return parts.joined(separator: " · ")
     }
+}
+
+extension ActivityKind {
+    /// "Hike" in the user's language (the English name goes through the string catalog).
+    var localizedSingularTitle: String { String(localized: String.LocalizationValue(singularTitle)) }
 }

@@ -38,7 +38,7 @@ struct PeakDetailView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    Text(String(format: "%.5f°, %.5f°", peak.coordinate.latitude, peak.coordinate.longitude))
+                    Text(verbatim: String(format: "%.5f°, %.5f°", peak.coordinate.latitude, peak.coordinate.longitude))
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -107,7 +107,7 @@ struct PeakDetailView: View {
 }
 
 private struct Stat: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     let icon: String
 

@@ -12,9 +12,9 @@ struct PeakBookView: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .all: "All entries"
-            case .climbed: "Climbed"
-            case .wishlist: "Wishlist"
+            case .all: String(localized: "All entries")
+            case .climbed: String(localized: "Climbed")
+            case .wishlist: String(localized: "Wishlist")
             }
         }
     }
@@ -144,10 +144,10 @@ struct PeakBookView: View {
                 undated.append(stored)
             }
         }
-        var out = noDate.isEmpty ? [] : [BookSection(title: "Date not set", entries: noDate)]
-        if !wishes.isEmpty { out.append(BookSection(title: "Wishlist", entries: wishes)) }
+        var out = noDate.isEmpty ? [] : [BookSection(title: String(localized: "Date not set"), entries: noDate)]
+        if !wishes.isEmpty { out.append(BookSection(title: String(localized: "Wishlist"), entries: wishes)) }
         out += byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
-        if !undated.isEmpty { out.append(BookSection(title: "Other notes", entries: undated)) }
+        if !undated.isEmpty { out.append(BookSection(title: String(localized: "Other notes"), entries: undated)) }
         return out
     }
 
@@ -308,11 +308,11 @@ struct BookRow: View {
         if let date = stored.entry.date?.noon {
             parts.append(date.formatted(date: .abbreviated, time: .omitted))
         } else if stored.entry.status != .planned && stored.entry.isLinked {
-            parts.append("No date")
+            parts.append(String(localized: "No date"))
         }
-        if stored.entry.status == .attempted { parts.append("Attempted") }
+        if stored.entry.status == .attempted { parts.append(String(localized: "Attempted")) }
         if let title = stored.entry.title, title != peaksText { parts.append(title) }
-        return parts.isEmpty ? (stored.entry.isLinked ? "No notes yet" : "Not linked to a peak") : parts.joined(separator: " · ")
+        return parts.isEmpty ? (stored.entry.isLinked ? String(localized: "No notes yet") : String(localized: "Not linked to a peak")) : parts.joined(separator: " · ")
     }
 
     private var icon: String {
@@ -375,7 +375,7 @@ private struct StatsCard: View {
         return HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(stats.peaksClimbed)")
+                    Text(verbatim: "\(stats.peaksClimbed)")
                         .font(.system(size: 52, weight: .heavy).monospacedDigit())
                         .kerning(-1.5)
                     Text(stats.peaksClimbed == 1 ? "peak climbed" : "peaks climbed")
@@ -383,7 +383,7 @@ private struct StatsCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                Text("\(thisYear) this year · \(stats.summits) \(stats.summits == 1 ? "summit" : "summits")")
+                Text(verbatim: String(localized: "\(thisYear) this year") + " · " + String(localized: "\(stats.summits) summits"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -409,9 +409,9 @@ private struct StatsCard: View {
     /// This year's ascent and distance (once any entry has them) and the wishlist, side by side.
     private func metrics(year: Int) -> some View {
         var items: [(String, String)] = []
-        if let ascent = stats.ascentPerYear[year] { items.append(("Ascent \(String(year))", model.settings.ascent(ascent))) }
-        if let km = stats.distancePerYear[year] { items.append(("Distance", model.settings.tourDistance(km))) }
-        items.append(("Wishlist", "\(stats.wishlist)"))
+        if let ascent = stats.ascentPerYear[year] { items.append((String(localized: "Ascent \(String(year))"), model.settings.ascent(ascent))) }
+        if let km = stats.distancePerYear[year] { items.append((String(localized: "Distance"), model.settings.tourDistance(km))) }
+        items.append((String(localized: "Wishlist"), "\(stats.wishlist)"))
         return HStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 if index > 0 { Divider() }
@@ -442,7 +442,7 @@ private struct FilterRow: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("All", selected: filter == .all && tag == nil) {
+                chip(String(localized: "All"), selected: filter == .all && tag == nil) {
                     filter = .all
                     tag = nil
                 }

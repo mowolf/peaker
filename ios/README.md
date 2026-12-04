@@ -24,6 +24,7 @@ Settings let you try a downloaded country from anywhere.
 | `Peaker/App` | app entry, `AppModel` (view state, sensors, modes), `HorizonStore` (background horizon computation, visible peaks, sun), settings, fixed viewpoints |
 | `Peaker/Services` | GPS, Core Motion attitude, camera, tile loader, SQLite peak queries, `PackStore` (installed packs, tile bookkeeping) and `PackDownloader` (networking, checksums) |
 | `Peaker/Views` | viewer (camera / touch mode), panorama canvas, compass, sheets |
+| `Peaker/Resources` | `Localizable.xcstrings` (English, German, Spanish, Italian, French; Xcode adds new strings on build) and `<lang>.lproj/InfoPlist.strings` (permission prompts) |
 
 Concurrency: UI state is on the main actor (`AppModel`, `AppSettings`, `PackStore`, `HorizonStore` and the
 sensor services). Heavy work runs off it: the horizon sweep and tile decoding in a detached task and the

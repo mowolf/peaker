@@ -200,7 +200,7 @@ enum HealthHistory {
 
     enum Failure: LocalizedError {
         case unavailable
-        var errorDescription: String? { "Apple Health isn't available on this device." }
+        var errorDescription: String? { String(localized: "Apple Health isn't available on this device.") }
     }
 
     /// Asks for read access to workouts and routes, then hands over every workout that has a route, newest first.

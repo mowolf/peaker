@@ -67,7 +67,7 @@ struct SettingsView: View {
                                                            set: { model.choose(Viewpoint.with(id: $0)) })) {
                         Text("My location (GPS)").tag("")
                         ForEach(Viewpoint.all) { v in
-                            Text("\(v.name) · \(v.region)").tag(v.id)
+                            Text(verbatim: "\(v.name) · \(v.region)").tag(v.id)
                         }
                     }
                 } header: {
@@ -78,7 +78,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: appVersion)
-                    LabeledContent("Data server", value: model.packs.baseURL?.host() ?? "Not configured")
+                    LabeledContent("Data server", value: model.packs.baseURL?.host() ?? String(localized: "Not configured"))
                     NavigationLink("Data sources & licences") { LicensesView() }
                 }
             }
@@ -110,9 +110,9 @@ private struct OfflineDataRow: View {
     private var summary: String {
         let packs = model.packs
         let downloaded = packs.installed.count
-        guard downloaded > 0 else { return "No countries downloaded yet" }
+        guard downloaded > 0 else { return String(localized: "No countries downloaded yet") }
         let size = ByteCountFormatter.string(fromByteCount: Int64(packs.downloadedBytes), countStyle: .file)
-        return "\(downloaded) \(downloaded == 1 ? "country" : "countries") · \(size)"
+        return String(localized: "\(downloaded) countries") + " · " + size
     }
 
     var body: some View {

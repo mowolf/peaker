@@ -16,7 +16,7 @@ enum PhotoEncoder {
 
     enum Failure: LocalizedError {
         case unreadable
-        var errorDescription: String? { "The photo couldn't be read." }
+        var errorDescription: String? { String(localized: "The photo couldn't be read.") }
     }
 
     /// HEIC (JPEG where HEIC can't be written, e.g. some simulators), upright, at most `maxPixels` on the long side,

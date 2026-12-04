@@ -540,7 +540,7 @@ private struct MapTopControls: View {
         .animation(.smooth, value: map.mode == .flat)
     }
 
-    private func pillButton(_ title: String, action: @escaping () -> Void,
+    private func pillButton(_ title: LocalizedStringKey, action: @escaping () -> Void,
                             @ViewBuilder icon: () -> some View) -> some View {
         Button(action: action) {
             icon()
@@ -585,7 +585,7 @@ private struct MapStyleMenu: View {
             Toggle("Height lines", isOn: $settings.mapContours)
             Toggle("Rivers", isOn: $settings.mapRivers)
             Picker("Height exaggeration", selection: exaggeration) {
-                ForEach(Self.exaggerations, id: \.self) { Text(String(format: "%.1f×", $0)).tag($0) }
+                ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
             }
             .pickerStyle(.menu)
         } label: {

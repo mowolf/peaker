@@ -121,7 +121,7 @@ struct DownloadsView: View {
     private var suggestionSections: some View {
         if let s = suggestions {
             if let here = s.here {
-                Section(model.isUsingDemoViewpoint ? "For \(model.viewpointName)" : "Where you are") {
+                Section(model.isUsingDemoViewpoint ? String(localized: "For \(model.viewpointName)") : String(localized: "Where you are")) {
                     CountryRow(entry: here)
                 }
             }
@@ -178,8 +178,8 @@ private struct CountryRow: View {
     let entry: Catalog.CountryEntry
 
     private var summary: String {
-        var parts: [String] = ["\(entry.peaks.formatted()) peaks", formattedSize(entry.downloadSize)]
-        if entry.tiles["30"] != nil { parts.append("high detail") }
+        var parts: [String] = [String(localized: "\(entry.peaks.formatted()) peaks"), formattedSize(entry.downloadSize)]
+        if entry.tiles["30"] != nil { parts.append(String(localized: "high detail")) }
         return parts.joined(separator: " · ")
     }
 
@@ -217,8 +217,8 @@ private struct CountryRow: View {
     /// Downloads pause without a suitable network and continue by themselves (also in the background).
     private func waitingReason(_ state: DownloadState) -> String? {
         let network = model.network
-        if !network.isConnected { return "Waiting for a connection…" }
-        if !state.allowsMobileData && !network.isUnmetered { return "Waiting for Wi-Fi…" }
+        if !network.isConnected { return String(localized: "Waiting for a connection…") }
+        if !state.allowsMobileData && !network.isUnmetered { return String(localized: "Waiting for Wi-Fi…") }
         return nil
     }
 }
@@ -261,17 +261,17 @@ private struct CountryRowAction: View {
 
     /// Size first, then what the current connection means for this download.
     private var confirmationMessage: String {
-        let size = "Up to \(formattedSize(entry.downloadSize)) (parts already on this iPhone are skipped)."
+        let size = String(localized: "Up to \(formattedSize(entry.downloadSize)) (parts already on this iPhone are skipped).")
         let network = model.network
         let note: String
         if !network.isConnected {
-            note = "You're offline right now."
+            note = String(localized: "You're offline right now.")
         } else if network.isUnmetered {
-            note = "Downloads over Wi-Fi."
+            note = String(localized: "Downloads over Wi-Fi.")
         } else if model.settings.allowsMobileDataDownloads {
-            note = "This uses mobile data."
+            note = String(localized: "This uses mobile data.")
         } else {
-            note = "You're on mobile data or in Low Data Mode, and downloads over mobile data are off in Settings."
+            note = String(localized: "You're on mobile data or in Low Data Mode, and downloads over mobile data are off in Settings.")
         }
         return size + "\n" + note
     }
@@ -303,7 +303,7 @@ private struct DownloadChoices: View {
 
 private struct RoundButton: View {
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let action: () -> Void
 
     var body: some View {

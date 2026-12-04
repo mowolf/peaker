@@ -5,13 +5,19 @@ import PeakerKit
 enum UnitSystem: String, CaseIterable, Identifiable {
     case metric, imperial
     var id: String { rawValue }
-    var title: String { self == .metric ? "Metric (m, km)" : "Imperial (ft, mi)" }
+    var title: String { self == .metric ? String(localized: "Metric (m, km)") : String(localized: "Imperial (ft, mi)") }
 }
 
 enum LabelDensity: String, CaseIterable, Identifiable {
     case few, normal, many
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .few: String(localized: "Few", comment: "Label density")
+        case .normal: String(localized: "Normal", comment: "Label density")
+        case .many: String(localized: "Many", comment: "Label density")
+        }
+    }
     /// Few: only the highest peaks in view, this many. Normal and many: up to this many, by importance.
     var maxLabels: Int { switch self { case .few: 6; case .normal: 16; case .many: 45 } }
     /// Few ranks by height instead (every peak in view is a candidate).
@@ -22,7 +28,7 @@ enum LabelDensity: String, CaseIterable, Identifiable {
 enum MapStyleChoice: String, CaseIterable, Identifiable {
     case alpine
     var id: String { rawValue }
-    var title: String { "Alpine" }
+    var title: String { String(localized: "Alpine", comment: "Map style") }
     var style: MapStyle { .alpine }
 }
 
@@ -30,7 +36,7 @@ enum MapStyleChoice: String, CaseIterable, Identifiable {
 enum MapPeakFilter: String, CaseIterable, Identifiable {
     case all, peakBook
     var id: String { rawValue }
-    var title: String { self == .all ? "All peaks" : "Peak book only" }
+    var title: String { self == .all ? String(localized: "All peaks") : String(localized: "Peak book only") }
 }
 
 /// User settings, persisted in UserDefaults.

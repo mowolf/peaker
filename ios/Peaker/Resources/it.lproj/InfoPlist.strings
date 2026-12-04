@@ -1,0 +1,7 @@
+/* Permission prompts (Info.plist); English source: project.yml. */
+"NSCameraUsageDescription" = "Peaker mostra i nomi delle montagne sopra l’immagine della fotocamera e scatta foto per il tuo libro di vetta.";
+"NSPhotoLibraryUsageDescription" = "Peaker mostra le foto scattate il giorno di una salita, così puoi aggiungerle alla sua voce nel libro di vetta. Restano sul tuo iPhone.";
+"NSLocationWhenInUseUsageDescription" = "Peaker usa la tua posizione per capire quali montagne puoi vedere.";
+"NSHealthShareUsageDescription" = "Peaker legge i tuoi allenamenti e i loro percorsi da Apple Salute per aggiungere le tue escursioni passate al libro di vetta. Nulla lascia il tuo iPhone.";
+"NSHealthUpdateUsageDescription" = "Peaker non scrive in Apple Salute; legge solo i tuoi allenamenti e i loro percorsi per il libro di vetta.";
+"NSMotionUsageDescription" = "Peaker usa la bussola e i sensori di movimento per sapere dove stai puntando l’iPhone.";

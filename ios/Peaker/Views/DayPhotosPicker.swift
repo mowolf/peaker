@@ -31,7 +31,7 @@ struct DayPhotosPicker: View {
                         if isLoading {
                             ProgressView()
                         } else {
-                            Button(selected.isEmpty ? "Add" : "Add \(selected.count)", action: add)
+                            Button(selected.isEmpty ? String(localized: "Add") : String(localized: "Add \(selected.count)"), action: add)
                                 .disabled(selected.isEmpty)
                         }
                     }
@@ -103,7 +103,7 @@ struct DayPhotosPicker: View {
                             .overlay { if isSelected { Color.white.opacity(0.15) } }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(asset.creationDate?.formatted(date: .omitted, time: .shortened) ?? "Photo")
+                    .accessibilityLabel(asset.creationDate?.formatted(date: .omitted, time: .shortened) ?? String(localized: "Photo"))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }

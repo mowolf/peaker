@@ -270,22 +270,22 @@ private struct SummaryCard: View {
         let unit = settings.elevationUnit
         if let a = tour.ascent {
             let v = Int(settings.elevationValue(a).rounded()).formatted()
-            stats.append(Stat(icon: "arrow.up.right", value: v, unit: unit, accessibility: "Ascent \(v) \(unit)"))
+            stats.append(Stat(icon: "arrow.up.right", value: v, unit: unit, accessibility: String(localized: "Ascent \(v) \(unit)")))
         }
         if let d = tour.descent {
             let v = Int(settings.elevationValue(d).rounded()).formatted()
-            stats.append(Stat(icon: "arrow.down.right", value: v, unit: unit, accessibility: "Descent \(v) \(unit)"))
+            stats.append(Stat(icon: "arrow.down.right", value: v, unit: unit, accessibility: String(localized: "Descent \(v) \(unit)")))
         }
         if let km = tour.distance {
             let d = settings.distanceValue(km)
             let v = d < 100 ? d.formatted(.number.precision(.fractionLength(1))) : Int(d.rounded()).formatted()
             stats.append(Stat(icon: "arrow.left.and.right", value: v, unit: settings.distanceUnit,
-                              accessibility: "Distance \(v) \(settings.distanceUnit)"))
+                              accessibility: String(localized: "Distance \(v) \(settings.distanceUnit)")))
         }
         if let minutes = tour.time ?? tour.movingTime {
             let v = TourValues.formatMinutes(minutes)
             stats.append(Stat(icon: "clock", value: v, unit: "h",
-                              accessibility: "\(tour.time == nil ? "Moving time" : "Time") \(v) hours"))
+                              accessibility: tour.time == nil ? String(localized: "Moving time \(v) hours") : String(localized: "Time \(v) hours")))
         }
         return stats
     }
@@ -331,13 +331,13 @@ private struct RouteRows: View {
             if !tour.difficulty.isEmpty {
                 row(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
                     title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
-                    subtitle: "Difficulty")
+                    subtitle: String(localized: "Difficulty"))
                 if !tour.huts.isEmpty { Divider().padding(.leading, 44) }
             }
             ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
                 if index > 0 { Divider().padding(.leading, 44) }
                 row(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
-                    subtitle: hut.elevation.map { "Hut · \(model.settings.elevation($0))" } ?? "Hut")
+                    subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
             }
         }
         .padding(.horizontal, 16)
