@@ -51,6 +51,9 @@ struct MapTerrain: Sendable {
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
 
+    // Swift 6.2: run CPU work on the concurrent executor, inheriting cancellation
+    // from the caller rather than creating detached builds.
+    @concurrent
     static func build(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
                       landCover: LandCoverLoader, outlines: CountryOutlines?,
                       relief: WorldRelief?, preview: Bool = false) async -> MapTerrain? {
@@ -216,6 +219,9 @@ enum WorldImage {
     /// Land cover cells (~93 m) merged per globe pixel (~11 per degree): 1200 / 100 = 12 per tile.
     static let landCoverStep = 100
 
+    // Swift 6.2: run CPU work on the concurrent executor, inheriting cancellation
+    // from the caller rather than creating detached builds.
+    @concurrent
     static func build(style: MapStyleChoice, packs: PackSnapshot, overview: OverviewTiles,
                       landCover: LandCoverLoader, outlines: CountryOutlines?, relief: WorldRelief?) async -> [UInt8]? {
         let w = width, h = width / 2

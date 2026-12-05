@@ -81,13 +81,21 @@ final class MapModel {
     @ObservationIgnored private var outlines: CountryOutlines?
     @ObservationIgnored private var relief: WorldRelief?
     @ObservationIgnored private var reliefLoaded = false
+    @ObservationIgnored private var outlinesTask: Task<CountryOutlines?, Never>?
+    @ObservationIgnored private var reliefTask: Task<WorldRelief?, Never>?
     @ObservationIgnored private var globePatchTask: Task<Void, Never>?
     @ObservationIgnored private var globePatchRequest: GlobePatch.Key?
     /// The latest request per level and its build.
     @ObservationIgnored private var requested: [MapTerrain.Level: MapTerrain.Request] = [:]
     @ObservationIgnored private var tasks: [MapTerrain.Level: Task<Void, Never>] = [:]
     /// Per layer: the finer layer its current hole was cut for (nil: no hole).
-    @ObservationIgnored private var holeFor: [MapTerrain.Level: (layer: UUID, finer: UUID?)] = [:]
+    private struct HoleKey: Equatable {
+        var layer: UUID
+        var finer: UUID?
+    }
+    @ObservationIgnored private var holeFor: [MapTerrain.Level: HoleKey] = [:]
+    @ObservationIgnored private var holeRequested: [MapTerrain.Level: HoleKey] = [:]
+    @ObservationIgnored private var holeTasks: [MapTerrain.Level: Task<Void, Never>] = [:]
     @ObservationIgnored private var packs: PackSnapshot?
     @ObservationIgnored private var globeKey: (style: MapStyleChoice, packVersion: Int)?
     @ObservationIgnored private var globeTask: Task<Void, Never>?
@@ -152,6 +160,9 @@ final class MapModel {
         terrains = [:]
         entities = [:]
         holeFor = [:]
+        for task in holeTasks.values { task.cancel() }
+        holeTasks = [:]
+        holeRequested = [:]
     }
 
     /// Ground height under a scene position from the finest layer that covers it.
@@ -260,11 +271,8 @@ final class MapModel {
         globeTask = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
-            let work = Task.detached(priority: .userInitiated) {
-                await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
-                                       outlines: outlines, relief: relief)
-            }
-            let image = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            let image = await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
+                                               outlines: outlines, relief: relief)
             guard !Task.isCancelled, let image else { return }
             let entity = try? await Self.makeEntity(mesh: Globe.mesh(), texture: image, width: WorldImage.width,
                                                     height: WorldImage.width / 2, indices: nil)
@@ -297,11 +305,8 @@ final class MapModel {
         globePatchTask = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
-            let work = Task.detached(priority: .userInitiated) {
-                await GlobePatch.build(key, altitude: altitude, packs: packs, overview: overviewTiles,
-                                       landCover: landCover, outlines: outlines, relief: relief)
-            }
-            let patch = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            let patch = await GlobePatch.build(key, altitude: altitude, packs: packs, overview: overviewTiles,
+                                               landCover: landCover, outlines: outlines, relief: relief)
             guard !Task.isCancelled, let patch, self.globePatchRequest == key else { return }
             let entity = try? await Self.makeEntity(mesh: patch.mesh, texture: patch.texture,
                                                     width: GlobePatch.textureSize, height: GlobePatch.textureSize,
@@ -338,12 +343,8 @@ final class MapModel {
             guard !Task.isCancelled else { return }
             // First paint uses small overview tiles and a small mesh/texture. Refine in the same request.
             if level == .regional, self.entities[level] == nil {
-                let previewWork = Task.detached(priority: .userInitiated) {
-                    await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
-                                           landCover: landCover, outlines: outlines, relief: relief, preview: true)
-                }
-                let preview = await withTaskCancellationHandler { await previewWork.value }
-                    onCancel: { previewWork.cancel() }
+                let preview = await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
+                                                     landCover: landCover, outlines: outlines, relief: relief, preview: true)
                 if var preview, !Task.isCancelled, self.requested[level] == request,
                    let entity = try? await Self.makeEntity(preview, indices: preview.mesh.indices, lines: self.lineFlags) {
                     guard !Task.isCancelled, self.requested[level] == request else { return }
@@ -353,11 +354,8 @@ final class MapModel {
                 }
             }
             guard !Task.isCancelled else { return }
-            let work = Task.detached(priority: level == .detail ? .userInitiated : .utility) {
-                await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
-                                       landCover: landCover, outlines: outlines, relief: relief)
-            }
-            var terrain = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            var terrain = await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
+                                                 landCover: landCover, outlines: outlines, relief: relief)
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
                 entity = try? await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
@@ -383,7 +381,7 @@ final class MapModel {
         terrains[terrain.level] = terrain
         entities[terrain.level] = entity
         // The uploaded mesh starts without a hole; avoid generating it a second time on first paint.
-        holeFor[terrain.level] = (terrain.id, nil)
+        holeFor[terrain.level] = HoleKey(layer: terrain.id, finer: nil)
         if !hadGround, let h = groundHeight(x: camera.target.x, z: camera.target.z) { camera.target.y = h }
         updateHoles()
     }
@@ -394,15 +392,36 @@ final class MapModel {
         for (index, level) in shown.enumerated() {
             guard let layer = terrains[level], let entity = entities[level] else { continue }
             let finer = index > 0 ? terrains[shown[index - 1]] : nil
-            if let done = holeFor[level], done.layer == layer.id, done.finer == finer?.id { continue }
-            let indices = finer.map {
-                layer.mesh.indices(width: layer.grid.width, height: layer.grid.height, excluding: $0.sceneRect)
-            } ?? layer.mesh.indices
-            if let mesh = try? Self.makeMesh(layer.mesh, indices: indices) {
-                entity.model?.mesh = mesh
-                holeFor[level] = (layer.id, finer?.id)
+            let key = HoleKey(layer: layer.id, finer: finer?.id)
+            if holeRequested[level] == key { continue }
+            holeTasks[level]?.cancel()
+            holeTasks[level] = nil
+            holeRequested[level] = nil
+            if holeFor[level] == key { continue }
+            holeRequested[level] = key
+            let source = layer.mesh, width = layer.grid.width, height = layer.grid.height
+            let rect = finer?.sceneRect
+            holeTasks[level] = Task {
+                let indices = await Self.holeIndices(source, width: width, height: height, excluding: rect)
+                guard !Task.isCancelled else { return }
+                let mesh = try? await Self.makeMesh(source, indices: indices)
+                guard !Task.isCancelled, self.holeRequested[level] == key,
+                      self.entities[level] === entity else { return }
+                if let mesh {
+                    entity.model?.mesh = mesh
+                    self.holeFor[level] = key
+                }
+                self.holeRequested[level] = nil
+                self.holeTasks[level] = nil
             }
         }
+    }
+
+    @concurrent
+    private static func holeIndices(_ mesh: TerrainMesh, width: Int, height: Int,
+                                    excluding rect: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?) async -> [UInt32] {
+        guard let rect else { return mesh.indices }
+        return mesh.indices(width: width, height: height, excluding: rect)
     }
 
     /// Called while zooming, to cut or close holes when a layer appears or disappears.
@@ -410,23 +429,31 @@ final class MapModel {
 
     private func loadOutlines() async -> CountryOutlines? {
         if let outlines { return outlines }
-        let loaded = await Task.detached(priority: .utility) { () -> CountryOutlines? in
+        if let outlinesTask { return await outlinesTask.value }
+        let task = Task.detached(priority: .utility) { () -> CountryOutlines? in
             guard let url = Bundle.main.url(forResource: "CountryOutlines", withExtension: "bin"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? CountryOutlines(data: data)
-        }.value
+        }
+        outlinesTask = task
+        let loaded = await task.value
         outlines = loaded
+        outlinesTask = nil
         return loaded
     }
 
     /// The shipped world relief (~5 km heights of the whole Earth), decoded once (~70 MB in memory).
     private func loadRelief() async -> WorldRelief? {
         if reliefLoaded { return relief }
-        let loaded = await Task.detached(priority: .utility) { () -> WorldRelief? in
+        if let reliefTask { return await reliefTask.value }
+        let task = Task.detached(priority: .utility) { () -> WorldRelief? in
             guard let url = Bundle.main.url(forResource: "WorldRelief", withExtension: "bin"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? WorldRelief(data: data)
-        }.value
+        }
+        reliefTask = task
+        let loaded = await task.value
+        reliefTask = nil
         if !reliefLoaded {
             relief = loaded
             reliefLoaded = true
@@ -436,14 +463,14 @@ final class MapModel {
 
     // MARK: - RealityKit
 
-    private static func makeMesh(_ mesh: TerrainMesh, indices: [UInt32]) throws -> MeshResource {
+    private static func makeMesh(_ mesh: TerrainMesh, indices: [UInt32]) async throws -> MeshResource {
         var descriptor = MeshDescriptor(name: "terrain")
         descriptor.positions = MeshBuffers.Positions(mesh.positions)
         descriptor.normals = MeshBuffers.Normals(mesh.normals)
         // RealityKit's texture coordinates start at the bottom; the texture's first row is the north edge.
         descriptor.textureCoordinates = MeshBuffers.TextureCoordinates(mesh.uvs.map { SIMD2($0.x, 1 - $0.y) })
         descriptor.primitives = .triangles(indices)
-        return try MeshResource.generate(from: [descriptor])
+        return try await MeshResource(from: [descriptor])
     }
 
     /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours,
@@ -455,7 +482,7 @@ final class MapModel {
             return try await makeEntity(mesh: terrain.mesh, texture: terrain.texture, width: size, height: size,
                                         indices: indices)
         }
-        let mesh = try makeMesh(terrain.mesh, indices: indices)
+        let mesh = try await makeMesh(terrain.mesh, indices: indices)
         let color = try await TextureResource(image: image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
@@ -548,7 +575,7 @@ final class MapModel {
 
     private static func makeEntity(mesh source: TerrainMesh, texture pixels: [UInt8], width: Int, height: Int,
                                    indices: [UInt32]?) async throws -> ModelEntity {
-        let mesh = try makeMesh(source, indices: indices ?? source.indices)
+        let mesh = try await makeMesh(source, indices: indices ?? source.indices)
         let texture = try await TextureResource(image: image(pixels, width: width, height: height),
                                                 options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         var material = UnlitMaterial()

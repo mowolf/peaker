@@ -6,7 +6,7 @@ import PackageDescription
 // macOS and Linux (`swift test`).
 let package = Package(
     name: "PeakerKit",
-    platforms: [.iOS(.v26), .macOS(.v15)],
+    platforms: [.iOS("27.0"), .macOS(.v15)],
     products: [
         .library(name: "PeakerKit", targets: ["PeakerKit"]),
     ],

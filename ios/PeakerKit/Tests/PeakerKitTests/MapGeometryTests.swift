@@ -67,6 +67,27 @@ struct MapGeometryTests {
         #expect(broken.heading == 0 && broken.pitch >= 25 && broken.project(SIMD3(0, 0, -1), width: 100, height: 100) != nil)
     }
 
+    @Test func visibilityGridRayMatchesSceneRay() {
+        let frame = MapFrame(center: center, exaggeration: 1.6)
+        let grid = HeightGrid.sample(center: GeoCoordinate(latitude: 46.1, longitude: 7.8),
+                                     size: 80_000, samples: 65) { lat, lon in
+            Float(1200 + 1000 * sin(lat * 30) * cos(lon * 40))
+        }
+        for x in stride(from: Float(-40), through: 40, by: 10) {
+            let eye = SIMD3<Float>(x, 3, 35), point = SIMD3<Float>(-x, 1.5, -30)
+            let target = point + SIMD3<Float>(0, 0.03, 0)
+            var expected = true
+            for i in 1..<96 {
+                let p = eye + (target - eye) * (Float(i) / 96)
+                if let h = grid.sceneHeight(x: p.x, z: p.z, frame: frame), h > p.y {
+                    expected = false
+                    break
+                }
+            }
+            #expect(grid.isVisible(point, from: eye, frame: frame) == expected)
+        }
+    }
+
     @Test func ridgesHidePeaksBehindThem() {
         // A west-east ridge (2 km high) across the middle of a 5×5 km grid.
         var heights = [Float](repeating: 0, count: 25)

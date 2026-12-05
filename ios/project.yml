@@ -3,7 +3,7 @@ name: Peaker
 options:
   bundleIdPrefix: com.moritzwolf
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "27.0"
   xcodeVersion: "27.0"
   createIntermediateGroups: true
   # English source; translations: Peaker/Resources/Localizable.xcstrings and <lang>.lproj/InfoPlist.strings.

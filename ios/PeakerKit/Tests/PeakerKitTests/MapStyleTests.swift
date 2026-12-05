@@ -20,6 +20,45 @@ struct MapStyleTests {
         #expect(dark < lit)
     }
 
+    @Test func normalShadingMatchesSlopeAndAspect() {
+        // Keep the original cartographic formula as an independent reference.
+        for x in stride(from: Float(-4), through: 4, by: 0.125) {
+            for y in stride(from: Float(-4), through: 4, by: 0.125) {
+                let slope = atan(hypot(x, y)), aspect = atan2(-x, -y)
+                let altitude: Float = 45 * .pi / 180, azimuth: Float = 315 * .pi / 180
+                let expected = max(0, min(1, sin(altitude) * cos(slope)
+                                         + cos(altitude) * sin(slope) * cos(azimuth - aspect)))
+                #expect(abs(MapStyle.shade(dzdx: x, dzdy: y) - expected) < 1e-6)
+            }
+        }
+    }
+
+    @Test func rollingSmoothingMatchesFullImageReference() {
+        for (w, h) in [(1, 1), (1, 9), (9, 1), (3, 4), (17, 19)] {
+            let values: [Float] = (0..<(w * h)).map { i in
+                i % 7 == 0 ? .nan : Float((i * 37) % 3000)
+            }
+            let actual = MapStyle.smoothed(values, width: w, height: h)
+            // Direct 5×5 convolution verifies edges, missing samples and ring wraparound.
+            let kernel: [Float] = [1, 4, 6, 4, 1]
+            for r in 0..<h {
+                for c in 0..<w {
+                    var sum: Float = 0, weight: Float = 0
+                    for y in 0..<5 {
+                        for x in 0..<5 {
+                            let rr = min(max(r + y - 2, 0), h - 1)
+                            let cc = min(max(c + x - 2, 0), w - 1)
+                            let v = values[rr * w + cc], k = kernel[y] * kernel[x]
+                            if !v.isNaN { sum += v * k; weight += k }
+                        }
+                    }
+                    if weight == 0 { #expect(actual[r * w + c].isNaN) }
+                    else { #expect(abs(actual[r * w + c] - sum / weight) < 0.002) }
+                }
+            }
+        }
+    }
+
     @Test func renderMarksWaterNoDataAndContours() {
         // 9×1: sea, a gentle slope 170…230 m (10 m per pixel, a 200 m contour at the fifth pixel), no data.
         let grid = HeightGrid(width: 9, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7.7),

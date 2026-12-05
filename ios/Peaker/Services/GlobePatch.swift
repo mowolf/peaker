@@ -22,6 +22,9 @@ struct GlobePatch: Sendable {
     /// Extent for a view from `altitude` km: about twice what the screen shows, so panning stays sharp.
     static func span(altitude: Float) -> Double { min(60, max(5, Double(altitude) * 1.8 / 111.32)) }
 
+    // Swift 6.2: run CPU work on the concurrent executor, inheriting cancellation
+    // from the caller rather than creating detached builds.
+    @concurrent
     static func build(_ key: Key, altitude: Float, packs: PackSnapshot, overview: OverviewTiles,
                       landCover: LandCoverLoader, outlines: CountryOutlines?, relief: WorldRelief?) async -> GlobePatch? {
         let n = textureSize

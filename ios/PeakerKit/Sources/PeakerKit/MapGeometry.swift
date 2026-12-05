@@ -45,13 +45,22 @@ public struct TerrainMesh: Sendable {
         uvs = []
         positions.reserveCapacity(w * h)
         uvs.reserveCapacity(w * h)
+        // The geographic-to-scene transform is affine across this grid. Project each
+        // column and row once instead of doing two coordinate transforms per vertex.
+        let xs = (0..<w).map { c in
+            frame.point(grid.coordinate(row: 0, col: Double(c)), height: 0).x
+        }
+        let zs = (0..<h).map { r in
+            frame.point(grid.coordinate(row: Double(r), col: 0), height: 0).z
+        }
+        let us = (0..<w).map { Float($0) / Float(w - 1) }
         for r in 0..<h {
+            let v = Float(r) / Float(h - 1)
             for c in 0..<w {
-                let v = grid[r, c]
-                var p = frame.point(grid.coordinate(row: Double(r), col: Double(c)), height: v.isNaN ? 0 : Double(v))
-                p.y -= lowered
-                positions.append(p)
-                uvs.append(SIMD2(Float(c) / Float(w - 1), Float(r) / Float(h - 1)))
+                let height = grid.heights[r * w + c]
+                let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered
+                positions.append(SIMD3(xs[c], y, zs[r]))
+                uvs.append(SIMD2(us[c], v))
             }
         }
         // Normals from the neighbouring vertices (central differences, one-sided at the edges).
@@ -77,11 +86,13 @@ public struct TerrainMesh: Sendable {
         var out: [UInt32] = []
         out.reserveCapacity((w - 1) * (h - 1) * 6)
         for r in 0..<(h - 1) {
+            if Task.isCancelled { return out }
             for c in 0..<(w - 1) {
                 if let skip, skip(r, c) { continue }
                 let i = UInt32(r * w + c), right = i + 1, below = i + UInt32(w), diagonal = below + 1
                 // Counter-clockwise seen from above (+y), so the faces point up.
-                out += [i, below, right, right, below, diagonal]
+                out.append(i); out.append(below); out.append(right)
+                out.append(right); out.append(below); out.append(diagonal)
             }
         }
         return out
@@ -206,12 +217,16 @@ public extension HeightGrid {
     /// Scene height (km, exaggerated) at a scene position (x, z), interpolated; nil outside the grid.
     func sceneHeight(x: Float, z: Float, frame: MapFrame) -> Float? {
         let p = position(of: frame.coordinate(x: x, z: z))
-        guard p.col >= 0, p.row >= 0, p.col <= Double(width - 1), p.row <= Double(height - 1) else { return nil }
-        let c = min(Int(p.col), width - 2), r = min(Int(p.row), height - 2)
-        let fc = Float(p.col - Double(c)), fr = Float(p.row - Double(r))
+        return interpolatedHeight(row: p.row, col: p.col).map { $0 / 1000 * frame.exaggeration }
+    }
+
+    private func interpolatedHeight(row: Double, col: Double) -> Float? {
+        guard col >= 0, row >= 0, col <= Double(width - 1), row <= Double(height - 1) else { return nil }
+        let c = min(Int(col), width - 2), r = min(Int(row), height - 2)
+        let fc = Float(col - Double(c)), fr = Float(row - Double(r))
         let v = self[r, c] * (1 - fr) * (1 - fc) + self[r, c + 1] * (1 - fr) * fc
             + self[r + 1, c] * fr * (1 - fc) + self[r + 1, c + 1] * fr * fc
-        return v.isNaN ? 0 : v / 1000 * frame.exaggeration
+        return v.isNaN ? 0 : v
     }
 
     /// True if nothing on the terrain blocks the straight line from `eye` to `point` (scene units). Aims a
@@ -219,10 +234,14 @@ public extension HeightGrid {
     func isVisible(_ point: SIMD3<Float>, from eye: SIMD3<Float>, frame: MapFrame,
                    clearance: Float = 0.03, steps: Int = 96) -> Bool {
         let target = point + SIMD3(0, clearance, 0)
+        let start = position(of: frame.coordinate(x: eye.x, z: eye.z))
+        let end = position(of: frame.coordinate(x: target.x, z: target.z))
         for i in 1..<steps {
-            let t = Float(i) / Float(steps)
-            let p = eye + (target - eye) * t
-            if let ground = sceneHeight(x: p.x, z: p.z, frame: frame), ground > p.y { return false }
+            let t = Double(i) / Double(steps)
+            let row = start.row + (end.row - start.row) * t
+            let col = start.col + (end.col - start.col) * t
+            if let height = interpolatedHeight(row: row, col: col),
+               height / 1000 * frame.exaggeration > eye.y + (target.y - eye.y) * Float(t) { return false }
         }
         return true
     }

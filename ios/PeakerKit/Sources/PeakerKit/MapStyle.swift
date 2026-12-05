@@ -148,11 +148,10 @@ public struct MapStyle: Sendable {
     /// Hill shading (0…1, 1 = facing the light) for a slope, lit from the north-west, 45° high (the usual
     /// cartographic convention: shadows fall to the south-east, which reads as relief rather than as valleys).
     public static func shade(dzdx: Float, dzdy: Float) -> Float {
-        let azimuth: Float = 315 * .pi / 180, altitude: Float = 45 * .pi / 180
-        // dzdx: rise to the east, dzdy: rise to the north.
-        let slope = atan(hypot(dzdx, dzdy))
-        let aspect = atan2(-dzdx, -dzdy)  // direction the slope faces, clockwise from north
-        let value = sin(altitude) * cos(slope) + cos(altitude) * sin(slope) * cos(azimuth - aspect)
+        // Dot the unit surface normal with the fixed NW light. Algebraically the same
+        // as slope/aspect shading, without atan, atan2, sin and cos for every texel.
+        let value = (Float(0.7071067811865476) + 0.5 * (dzdx - dzdy))
+            / (1 + dzdx * dzdx + dzdy * dzdy).squareRoot()
         return max(0, min(1, value))
     }
 
@@ -177,6 +176,7 @@ public struct MapStyle: Sendable {
         let smooth = lines && contourOpacity > 0 ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : nil
         let water8 = Int(LandCoverClass.water.rawValue)
         for row in 0..<grid.height {
+            if Task.isCancelled { return out }
             for col in 0..<grid.width {
                 let h = grid[row, col]
                 var c: (r: Float, g: Float, b: Float)
@@ -254,24 +254,30 @@ public struct MapStyle: Sendable {
     /// Heights smoothed with a 5×5 binomial kernel (σ ≈ 1 pixel), ignoring missing samples; NaN where all are.
     static func smoothed(_ heights: [Float], width w: Int, height h: Int) -> [Float] {
         let kernel: [Float] = [1, 4, 6, 4, 1]
-        var sumV = [Float](repeating: 0, count: w * h), sumW = sumV
-        for row in 0..<h {
-            let base = row * w
-            for col in 0..<w {
-                var sv: Float = 0, sw: Float = 0
-                for (k, weight) in kernel.enumerated() {
-                    let v = heights[base + min(max(col + k - 2, 0), w - 1)]
-                    if !v.isNaN { sv += v * weight; sw += weight }
-                }
-                sumV[base + col] = sv; sumW[base + col] = sw
-            }
-        }
+        // Only five horizontal rows feed each vertical row. A rolling buffer avoids
+        // two full-size scratch images (~128 MiB together for a 4096² texture).
+        var sumV = [Float](repeating: 0, count: 5 * w), sumW = sumV
         var out = [Float](repeating: .nan, count: w * h)
+        var nextRow = 0
         for row in 0..<h {
+            if Task.isCancelled { return out }
+            while nextRow <= min(h - 1, row + 2) {
+                let base = nextRow * w, slot = (nextRow % 5) * w
+                for col in 0..<w {
+                    var sv: Float = 0, sw: Float = 0
+                    for (k, weight) in kernel.enumerated() {
+                        let v = heights[base + min(max(col + k - 2, 0), w - 1)]
+                        if !v.isNaN { sv += v * weight; sw += weight }
+                    }
+                    sumV[slot + col] = sv
+                    sumW[slot + col] = sw
+                }
+                nextRow += 1
+            }
             for col in 0..<w {
                 var sv: Float = 0, sw: Float = 0
                 for (k, weight) in kernel.enumerated() {
-                    let j = min(max(row + k - 2, 0), h - 1) * w + col
+                    let j = (min(max(row + k - 2, 0), h - 1) % 5) * w + col
                     sv += sumV[j] * weight; sw += sumW[j] * weight
                 }
                 if sw > 0 { out[row * w + col] = sv / sw }
