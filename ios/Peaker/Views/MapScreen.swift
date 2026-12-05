@@ -31,7 +31,7 @@ struct MapScreen: View {
 
     private var mapView: some View {
         let map = model.map
-        GeometryReader { geo in
+        return GeometryReader { geo in
             let size = geo.size
             let usesGlobe = map.sceneUsesGlobe
             let entities = map.renderedEntities
