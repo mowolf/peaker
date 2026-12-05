@@ -64,9 +64,9 @@ struct MapTerrain: Sendable {
         let peaks: [PeakInfo]
         let meshSamples: Int
         if preview {
-            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 300)
+            peaks = []
             tiles = await overview.tiles(ids, files: packs.tileFiles, step: 6)
-            meshSamples = 129
+            meshSamples = 97
         } else {
             switch request.level {
             case .detail:
@@ -94,7 +94,7 @@ struct MapTerrain: Sendable {
         // Stop early when a newer request replaced this one (checked between the expensive steps).
         if Task.isCancelled { return nil }
         // Detail: ~30 m per texture pixel, the shading shows the 30 m tiles.
-        let textureSamples = preview ? 512 : request.level == .regional ? 3072 : 4096
+        let textureSamples = preview ? 384 : request.level == .regional ? 3072 : 4096
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below.
         let heightAt: (Double, Double) -> Float? = { lat, lon in
             tiles[TileID.containing(latitude: lat, longitude: lon)]?.height(latitude: lat, longitude: lon)
@@ -111,8 +111,10 @@ struct MapTerrain: Sendable {
         if Task.isCancelled { return nil }
         // Land cover cells as large as a texture pixel at most (~93 m cells; merged for large squares).
         let pixel = request.size / Double(textureSamples)
-        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-                                           highDetail: !preview && request.level == .detail, step: max(1, Int(pixel / 93)))
+        let covers = preview ? [:] : await landCover.tiles(
+            ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+            highDetail: request.level == .detail, step: max(1, Int(pixel / 93))
+        )
         if Task.isCancelled { return nil }
         let cover = covers.isEmpty ? nil : HeightGrid.sampleClasses(center: center, size: request.size,
                                                                      samples: textureSamples) { lat, lon in
@@ -126,17 +128,19 @@ struct MapTerrain: Sendable {
         } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
         if Task.isCancelled { return nil }
-        let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
-        // Rivers everywhere, streams where a texture pixel is small enough to show them (they fade out beyond
-        // ~30 m per screen pixel anyway).
-        let streams = pixel <= 60
-        let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: ids,
-                                               kinds: streams ? [.river, .stream] : [.river])
-        if Task.isCancelled { return nil }
-        let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
-        if Task.isCancelled { return nil }
-        let lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
+        // Skip line data for the short-lived unlit preview.
+        var lines: [UInt8] = []
+        if !preview {
+            let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
+            // Small streams fade out when the screen pixel is larger than the texture can represent.
+            let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: ids,
+                                                   kinds: pixel <= 60 ? [.river, .stream] : [.river])
+            if Task.isCancelled { return nil }
+            let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
+            if Task.isCancelled { return nil }
+            lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
                                      waterways: water)
+        }
         if Task.isCancelled { return nil }
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
@@ -216,6 +220,17 @@ struct MapTerrain: Sendable {
 /// country outlines).
 enum WorldImage {
     static let width = 4096
+    static let startupWidth = 512
+
+    @concurrent
+    static func startup(style: MapStyleChoice, outlines: CountryOutlines) async -> [UInt8] {
+        let count = startupWidth * (startupWidth / 2)
+        // The outline mask drops the ocean to sea level; unshaded land is grey.
+        return style.style.renderWorld(width: startupWidth, outlines: outlines,
+                                       heights: Array(repeating: 1, count: count),
+                                       known: Array(repeating: false, count: count))
+    }
+
     /// Land cover cells (~93 m) merged per globe pixel (~11 per degree): 1200 / 100 = 12 per tile.
     static let landCoverStep = 100
 

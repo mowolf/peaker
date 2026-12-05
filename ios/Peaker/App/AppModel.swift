@@ -107,8 +107,6 @@ final class AppModel {
     var bookPath: [BookRoute] = []
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
-    /// The book sheet's height collapsed to the search bar (the smallest it has been), to centre the bar in it.
-    var bookBarHeight: CGFloat?
     /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the
     /// finder's map button sits at the same place, so the two modes swap with taps on one spot.
     var finderButtonFraction: CGFloat?
@@ -190,41 +188,52 @@ final class AppModel {
     func showStartView() async {
         guard !startViewShown else { return }
         startViewShown = true
-        // The peak book must be read first, or the start view can't know your climbs.
+        defer { if Task.isCancelled && canChooseStartView { startViewShown = false } }
+        guard !Task.isCancelled, canChooseStartView else { return }
+        map.prepareStartupGlobe(style: settings.mapStyle)
+        // The peak book must be read first to know the most recent climb.
         for _ in 0..<50 where !peakBook.isLoaded {
-            try? await Task.sleep(for: .milliseconds(100))
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        let snapshot = packs.snapshot()
+        guard !Task.isCancelled, canChooseStartView else { return }
         if let peak = lastClimbedPeak() {
+            // Begin loading terrain while we look up the optional download offer.
+            map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
             let code = await map.countryCode(at: peak.coordinate)
             missingCountry = code.flatMap { c in packs.isDownloaded(c) ? nil : catalogEntry(c) }
-            map.startCinematic(around: peak, settings: settings, packs: snapshot, packVersion: packs.version)
             return
         }
         var here = currentViewpoint
-        for _ in 0..<50 where here == nil {
-            try? await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<50 {
+            if here != nil || location.isDenied { break }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             here = currentViewpoint
         }
+        guard !Task.isCancelled, canChooseStartView else { return }
         guard let here else {
-            map.showGlobe(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 6000, settings: settings,
-                          packs: snapshot, packVersion: packs.version)
+            map.showGlobe(center: map.globe.center, altitude: map.globe.altitude, settings: settings,
+                          packs: packs.snapshot(), packVersion: packs.version)
             return
         }
         var code = await map.countryCode(at: here)
         if code == nil { code = await countryLocator.countryCode(at: here) }
+        guard !Task.isCancelled, canChooseStartView else { return }
         guard let code = code?.uppercased(), packs.isDownloaded(code) else {
             missingCountry = code.flatMap(catalogEntry)
-            map.focus(on: here, distance: 300, settings: settings, packs: snapshot, packVersion: packs.version)
+            map.focus(on: here, distance: 300, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
             return
         }
+        let peak = await highestPeak(country: code, box: catalogEntry(code).flatMap(Self.box))
+        guard !Task.isCancelled, canChooseStartView else { return }
         missingCountry = nil
-        if let peak = await highestPeak(country: code, box: catalogEntry(code).flatMap(Self.box)) {
-            map.startCinematic(around: peak, settings: settings, packs: snapshot, packVersion: packs.version)
+        if let peak {
+            map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         } else {
-            map.focus(on: here, settings: settings, packs: snapshot, packVersion: packs.version)
+            map.focus(on: here, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         }
     }
+
+    private var canChooseStartView: Bool { map.frame == nil && map.mode == .flat }
 
     private func catalogEntry(_ code: String) -> Catalog.CountryEntry? {
         packs.catalog?.countries.first { $0.code.caseInsensitiveCompare(code) == .orderedSame }

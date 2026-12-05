@@ -72,7 +72,7 @@ void mapSurface(realitykit::surface_parameters params)
 
     // Line colours (linear RGB): contours black, rivers light blue, borders dark blue.
     float3 contourColor = float3(0.0, 0.0, 0.0);
-    float3 waterColor = float3(0.03, 0.32, 0.80);
+    float3 waterColor = float3(0.12, 0.29, 0.46);
     float3 borderColor = float3(0.02, 0.13, 0.69);
     float onLand = saturate(land * 4.0 - 1.0);
     int flags = int(round(custom.y));
@@ -91,17 +91,15 @@ void mapSurface(realitykit::surface_parameters params)
         color = mix(color, contourColor, alpha);
     }
 
-    // Rivers at least ~2 pixels wide (~24 m close up), streams ~1 pixel (~6 m); streams fade out from 30 m per
-    // screen pixel, rivers from 750 m.
+    // The unsigned distance field can't resolve arbitrarily narrow strokes. Keep a
+    // soft edge at close zoom so diagonal lines stay connected without a thick blue core.
     if ((flags & 2) != 0) {
-        float riverHalf = max(1.1, 12.0 / metresPerPixel);
-        float streamHalf = max(0.6, 3.0 / metresPerPixel);
-        // Unsigned distances interpolated between texel centres never reach zero for many
-        // diagonals. Keep the stroke resolvable by the source field to avoid beaded gaps.
-        float waterHalf = max(mix(riverHalf, streamHalf, stream), 0.8 / texelsPerPixel);
-        float shown = mix(saturate((1500.0 - metresPerPixel) / 750.0), saturate((60.0 - metresPerPixel) / 30.0), stream);
-        float waterPixels = water / texelsPerPixel;
-        float waterAlpha = saturate(waterHalf + 0.5 - waterPixels) * step(water, waterLimit - 0.3) * shown * 0.85 * onLand;
+        float halfWidth = mix(max(0.85, 8.0 / metresPerPixel), max(0.5, 2.0 / metresPerPixel), stream);
+        float edge = max(halfWidth * texelsPerPixel, 0.75);
+        float feather = max(0.5 * texelsPerPixel, 0.45);
+        float coverage = 1.0 - smoothstep(max(0.0, edge - feather), edge + feather, water);
+        float shown = mix(saturate((1500.0 - metresPerPixel) / 750.0), saturate((45.0 - metresPerPixel) / 25.0), stream);
+        float waterAlpha = coverage * step(water, waterLimit - 0.3) * shown * mix(0.48, 0.28, stream) * onLand;
         color = mix(color, waterColor, waterAlpha);
     }
 

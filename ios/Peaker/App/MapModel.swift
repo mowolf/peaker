@@ -31,8 +31,10 @@ final class MapModel {
     /// Flat map (terrain layers) or, zoomed out beyond the flat map's range, the globe.
     enum Mode { case flat, globe }
     private(set) var mode = Mode.flat
-    var globe = GlobeCamera(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 3000)
+    var globe = GlobeCamera(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 6000)
     private(set) var globeEntity: ModelEntity?
+    private var startupGlobe: ModelEntity?
+    @ObservationIgnored private var startupGlobeTask: Task<Void, Never>?
     /// The sharper piece of the globe around the view (zoomed in) and its model.
     private(set) var globePatchKey: GlobePatch.Key?
     private(set) var globePatchEntity: ModelEntity?
@@ -42,7 +44,7 @@ final class MapModel {
 
     /// The globe's models to show.
     var globeEntities: [ModelEntity] {
-        var out = globeEntity.map { [$0] } ?? []
+        var out = (globeEntity ?? startupGlobe).map { [$0] } ?? []
         if globe.altitude < Self.globePatchAltitude, let globePatchEntity, let key = globePatchKey,
            key.style == globeKey?.style, key.packVersion == globeKey?.packVersion {
             out.append(globePatchEntity)
@@ -227,15 +229,45 @@ final class MapModel {
 
     // MARK: - Globe
 
+    /// Keep the overview visible while the first flat terrain loads.
+    var sceneUsesGlobe: Bool {
+        mode == .globe || (startupGlobe != nil && sceneEntities.isEmpty)
+    }
+
+    var renderedEntities: [ModelEntity] {
+        sceneUsesGlobe ? globeEntities : sceneEntities
+    }
+
+    /// Start with a globe made from the bundled outlines alone, without waiting for
+    /// GPS, the peak database, elevation tiles, or full-resolution world relief.
+    func prepareStartupGlobe(style: MapStyleChoice) {
+        guard startupGlobe == nil, startupGlobeTask == nil else { return }
+        startupGlobeTask = Task {
+            defer { self.startupGlobeTask = nil }
+            guard let outlines = await self.loadOutlines(), self.sceneEntities.isEmpty, self.globeEntity == nil else { return }
+            let pixels = await WorldImage.startup(style: style, outlines: outlines)
+            guard self.sceneEntities.isEmpty, self.globeEntity == nil else { return }
+            let width = WorldImage.startupWidth
+            self.startupGlobe = try? await Self.makeEntity(mesh: Globe.mesh(columns: 48, rows: 24), texture: pixels,
+                                                         width: width, height: width / 2, indices: nil)
+        }
+    }
+
     /// What the scene's camera does: the flat map's camera, or the globe's.
     var sceneCamera: SceneCamera {
-        switch mode {
-        case .flat:
-            SceneCamera(eye: camera.eye, target: camera.target, up: camera.up, fieldOfView: camera.fieldOfView,
-                        near: 0.05, far: 8000)
-        case .globe:
-            SceneCamera(eye: globe.eye, target: globe.target, up: globe.up, fieldOfView: globe.fieldOfView,
-                        near: max(1, globe.altitude * 0.05), far: globe.altitude + 2 * Globe.radius)
+        switch sceneUsesGlobe {
+        case false:
+            return SceneCamera(eye: camera.eye, target: camera.target, up: camera.up, fieldOfView: camera.fieldOfView,
+                               near: 0.05, far: 8000)
+        case true:
+            var overview = globe
+            if mode == .flat, let frame {
+                overview.center = frame.coordinate(x: camera.target.x, z: camera.target.z)
+                overview.altitude = 6000
+            }
+            return SceneCamera(eye: overview.eye, target: overview.target, up: overview.up,
+                               fieldOfView: overview.fieldOfView, near: max(1, overview.altitude * 0.05),
+                               far: overview.altitude + 2 * Globe.radius)
         }
     }
 
@@ -346,7 +378,9 @@ final class MapModel {
                 let preview = await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
                                                      landCover: landCover, outlines: outlines, relief: relief, preview: true)
                 if var preview, !Task.isCancelled, self.requested[level] == request,
-                   let entity = try? await Self.makeEntity(preview, indices: preview.mesh.indices, lines: self.lineFlags) {
+                   let entity = try? await Self.makeEntity(mesh: preview.mesh, texture: preview.texture,
+                                                          width: preview.textureSize, height: preview.textureSize,
+                                                          indices: nil) {
                     guard !Task.isCancelled, self.requested[level] == request else { return }
                     preview.texture = []
                     preview.lines = []

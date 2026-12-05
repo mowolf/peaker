@@ -1,7 +1,6 @@
 import XCTest
 
-/// The entry editor's pickers open as sheets over the peak book (itself a sheet). They must open and close
-/// without taking the editor (or the app) down with them.
+/// The peak book's navigation and the editor's modal pickers.
 final class EntryEditorUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -42,6 +41,33 @@ final class EntryEditorUITests: XCTestCase {
         open(app, "entry.addCompanion", expecting: "Add companion")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "companions")
+    }
+
+    @MainActor
+    func testBookCollapsesToSearchAndExpandsAtFullWidth() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook"]
+        app.launch()
+        allowSystemAlerts()
+
+        let grabber = app.buttons["book.resize"]
+        XCTAssertTrue(grabber.waitForExistence(timeout: 30))
+        XCTAssertEqual(grabber.frame.width, app.frame.width, accuracy: 1)
+        let expandedY = grabber.frame.minY
+
+        // Collapse from full to peek, then from peek to the search bar.
+        for _ in 0..<2 {
+            let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 100)))
+        }
+        let search = app.buttons["Search peaks and entries"]
+        XCTAssertTrue(search.isHittable)
+        XCTAssertGreaterThan(grabber.frame.minY, app.frame.maxY - 175)
+        XCTAssertEqual(grabber.frame.width, app.frame.width, accuracy: 1)
+
+        search.tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5))
+        XCTAssertEqual(grabber.frame.minY, expandedY, accuracy: 2)
     }
 
     @MainActor

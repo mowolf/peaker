@@ -28,12 +28,19 @@ struct PeakBookView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.bookPath) {
-            list
-                .overlay { emptyState(isEmpty: shownEntries.isEmpty) }
-                .toolbar(.hidden, for: .navigationBar)
-                .safeAreaInset(edge: .top, spacing: 0) {
+            Group {
+                if model.bookDetent == .bar {
                     BookHeader(onNewEntry: newEntry)
+                        .frame(maxHeight: .infinity)
+                } else {
+                    list
+                        .overlay { emptyState(isEmpty: shownEntries.isEmpty) }
+                        .safeAreaInset(edge: .top, spacing: 0) {
+                            BookHeader(onNewEntry: newEntry)
+                        }
                 }
+            }
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: AppModel.BookRoute.self) { route in
                     switch route {
                     case .entry(let fileName): EntryView(fileName: fileName)

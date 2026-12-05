@@ -21,16 +21,28 @@ struct MapScreen: View {
     @State private var labelMemory = MapLabelMemory()
 
     var body: some View {
+        ZStack {
+            mapView
+            BookSheet()
+            FinderButton()
+        }
+        .preferredColorScheme(.light)
+    }
+
+    private var mapView: some View {
         let map = model.map
         GeometryReader { geo in
             let size = geo.size
-            let labels = layoutLabels(size: size)
+            let usesGlobe = map.sceneUsesGlobe
+            let entities = map.renderedEntities
+            let startupOverview = usesGlobe && map.mode == .flat
+            let labels = startupOverview ? [] : layoutLabels(size: size)
             ZStack {
-                MapSceneView(camera: map.sceneCamera,
-                             entities: map.mode == .globe ? map.globeEntities : map.sceneEntities,
-                             background: map.mode == .globe ? Self.space : backgroundColor)
+                MapSceneView(camera: map.sceneCamera, entities: entities,
+                             background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor)
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
+                    guard !startupOverview else { return }
                     drawLeaders(&context, labels: labels)
                     let marked = drawBookMarkers(&context, size: size)
                     drawPosition(&context, size: size)
@@ -62,9 +74,6 @@ struct MapScreen: View {
             }
             .animation(.smooth, value: model.isPickingViewpoint)
         }
-        .overlay { FinderButton() }
-        // The book sheet always lies on the map (collapsed, card or whole book); it goes when the finder opens.
-        .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
@@ -80,7 +89,6 @@ struct MapScreen: View {
         .onChange(of: model.settings.mapRivers) {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
         }
-        .preferredColorScheme(.light)
     }
 
     /// The style's sea colour, so whatever lies beyond the loaded area reads as open water.
@@ -488,8 +496,9 @@ private struct MapTopControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let loading = model.map.isBuilding || model.map.renderedEntities.isEmpty
         HStack(alignment: .top) {
-            if model.map.isBuilding {
+            if loading {
                 ProgressView()
                     .padding(12)
                     .glassEffect(.regular, in: .circle)
@@ -498,7 +507,7 @@ private struct MapTopControls: View {
             Spacer()
             viewControls
         }
-        .animation(.smooth, value: model.map.isBuilding)
+        .animation(.smooth, value: loading)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
