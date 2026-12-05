@@ -1,0 +1,7 @@
+/* Permission prompts (Info.plist); English source: project.yml. */
+"NSCameraUsageDescription" = "Peaker는 카메라 화면 위에 산 이름을 표시하고 등정 기록용 사진을 찍습니다.";
+"NSPhotoLibraryUsageDescription" = "Peaker는 등정한 날 찍은 사진을 보여 주어 등정 기록에 추가할 수 있게 합니다. 사진은 iPhone에만 남습니다.";
+"NSLocationWhenInUseUsageDescription" = "Peaker는 위치를 사용해 어떤 산이 보이는지 계산합니다.";
+"NSHealthShareUsageDescription" = "Peaker는 건강 앱에서 운동과 경로를 읽어 지난 산행을 등정 기록에 추가합니다. 데이터는 iPhone 밖으로 나가지 않습니다.";
+"NSHealthUpdateUsageDescription" = "Peaker는 건강 앱에 아무것도 쓰지 않으며, 등정 기록을 위해 운동과 경로를 읽기만 합니다.";
+"NSMotionUsageDescription" = "Peaker는 나침반과 동작 센서를 사용해 iPhone이 향하는 방향을 파악합니다.";

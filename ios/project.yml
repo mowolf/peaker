@@ -57,7 +57,7 @@ targets:
       properties:
         CFBundleDisplayName: Peaker
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [en, de, es, it, fr]
+        CFBundleLocalizations: [en, de, es, it, fr, pl, cs, ja, ko]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.navigation
