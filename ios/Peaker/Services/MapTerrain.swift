@@ -53,39 +53,45 @@ struct MapTerrain: Sendable {
 
     static func build(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
                       landCover: LandCoverLoader, outlines: CountryOutlines?,
-                      relief: WorldRelief?) async -> MapTerrain? {
+                      relief: WorldRelief?, preview: Bool = false) async -> MapTerrain? {
         let center = request.center
         let ids = TileID.covering(center: center, radius: request.size * 0.75)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
         let tiles: [TileID: ElevationTile]
         let peaks: [PeakInfo]
         let meshSamples: Int
-        switch request.level {
-        case .detail:
-            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
-            // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
-            let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
-            tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
-                                       peaks: peaks, version: request.packVersion)
-            meshSamples = 961  // ~125 m between vertices
-        case .regional where request.size <= Self.fullResolutionSize:
-            // All peaks for the summit heights burned into the tiles; labels use the important ones.
-            let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
-            tiles = await loader.tiles(ids, near: [], files: packs.tileFiles, files30: packs.tileFiles30,
-                                       peaks: all, version: request.packVersion)
-            peaks = Array(all.sorted { $0.importance > $1.importance }.prefix(1500))
-            meshSamples = 641
-        case .regional:
-            // Larger squares from smaller versions of the 90 m tiles, matched to what a texture pixel covers
-            // (~270 m up to 800 km, ~540 m beyond): the full tiles of such an area would not fit in memory.
-            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 1500)
-            tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
-            meshSamples = 641
+        if preview {
+            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 300)
+            tiles = await overview.tiles(ids, files: packs.tileFiles, step: 6)
+            meshSamples = 129
+        } else {
+            switch request.level {
+            case .detail:
+                peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
+                // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
+                let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
+                tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
+                                           peaks: peaks, version: request.packVersion)
+                meshSamples = 961  // ~125 m between vertices
+            case .regional where request.size <= Self.fullResolutionSize:
+                // All peaks for the summit heights burned into the tiles; labels use the important ones.
+                let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
+                tiles = await loader.tiles(ids, near: [], files: packs.tileFiles, files30: packs.tileFiles30,
+                                           peaks: all, version: request.packVersion)
+                peaks = Array(all.sorted { $0.importance > $1.importance }.prefix(1500))
+                meshSamples = 641
+            case .regional:
+                // Larger squares from smaller versions of the 90 m tiles, matched to what a texture pixel covers
+                // (~270 m up to 800 km, ~540 m beyond): the full tiles of such an area would not fit in memory.
+                peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 1500)
+                tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
+                meshSamples = 641
+            }
         }
         // Stop early when a newer request replaced this one (checked between the expensive steps).
         if Task.isCancelled { return nil }
         // Detail: ~30 m per texture pixel, the shading shows the 30 m tiles.
-        let textureSamples = request.level == .regional ? 3072 : 4096
+        let textureSamples = preview ? 512 : request.level == .regional ? 3072 : 4096
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below.
         let heightAt: (Double, Double) -> Float? = { lat, lon in
             tiles[TileID.containing(latitude: lat, longitude: lon)]?.height(latitude: lat, longitude: lon)
@@ -103,7 +109,7 @@ struct MapTerrain: Sendable {
         // Land cover cells as large as a texture pixel at most (~93 m cells; merged for large squares).
         let pixel = request.size / Double(textureSamples)
         let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-                                           highDetail: request.level == .detail, step: max(1, Int(pixel / 93)))
+                                           highDetail: !preview && request.level == .detail, step: max(1, Int(pixel / 93)))
         if Task.isCancelled { return nil }
         let cover = covers.isEmpty ? nil : HeightGrid.sampleClasses(center: center, size: request.size,
                                                                      samples: textureSamples) { lat, lon in
@@ -125,8 +131,10 @@ struct MapTerrain: Sendable {
                                                kinds: streams ? [.river, .stream] : [.river])
         if Task.isCancelled { return nil }
         let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
+        if Task.isCancelled { return nil }
         let lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
                                      waterways: water)
+        if Task.isCancelled { return nil }
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2

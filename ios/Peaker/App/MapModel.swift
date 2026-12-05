@@ -64,7 +64,7 @@ final class MapModel {
     private static let frameRadius: Float = 1200
 
     func shows(_ level: MapTerrain.Level) -> Bool {
-        camera.distance < Self.showDistance(level) && terrains[level] != nil
+        camera.distance < Self.showDistance(level) && entities[level] != nil
     }
 
     /// Shown layers, finest first: to label, to test visibility against, and to draw.
@@ -319,7 +319,14 @@ final class MapModel {
     /// the map.
     private func build(_ request: MapTerrain.Request) {
         let level = request.level
-        if requested[level] == request { return }  // already building (or built) exactly this
+        if let pending = requested[level], tasks[level] != nil,
+           pending.frame == request.frame, pending.style == request.style,
+           pending.packVersion == request.packVersion,
+           (0.6...1.6).contains(pending.size / request.size) {
+            let offset = pending.frame.point(request.center, height: 0) - pending.frame.point(pending.center, height: 0)
+            if max(abs(offset.x), abs(offset.z)) < Float(pending.size / 1000) * 0.2 { return }
+        }
+        if requested[level] == request, entities[level] != nil { return }
         guard let packs else { return }
         requested[level] = request
         tasks[level]?.cancel()
@@ -328,6 +335,24 @@ final class MapModel {
         tasks[level] = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
+            guard !Task.isCancelled else { return }
+            // First paint uses small overview tiles and a small mesh/texture. Refine in the same request.
+            if level == .regional, self.entities[level] == nil {
+                let previewWork = Task.detached(priority: .userInitiated) {
+                    await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
+                                           landCover: landCover, outlines: outlines, relief: relief, preview: true)
+                }
+                let preview = await withTaskCancellationHandler { await previewWork.value }
+                    onCancel: { previewWork.cancel() }
+                if var preview, !Task.isCancelled, self.requested[level] == request,
+                   let entity = try? await Self.makeEntity(preview, indices: preview.mesh.indices, lines: self.lineFlags) {
+                    guard !Task.isCancelled, self.requested[level] == request else { return }
+                    preview.texture = []
+                    preview.lines = []
+                    self.install(preview, entity: entity)
+                }
+            }
+            guard !Task.isCancelled else { return }
             let work = Task.detached(priority: level == .detail ? .userInitiated : .utility) {
                 await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
                                        landCover: landCover, outlines: outlines, relief: relief)
@@ -341,7 +366,13 @@ final class MapModel {
                 terrain?.lines = []
             }
             guard self.requested[level] == request else { return }  // superseded meanwhile
-            if let terrain, terrain.frame == self.frame { self.install(terrain, entity: entity) }
+            if !Task.isCancelled, let terrain, let entity, terrain.frame == self.frame {
+                self.install(terrain, entity: entity)
+                self.setLines(contours: self.lineFlags.contours, rivers: self.lineFlags.rivers)
+            } else {
+                // A failed upload must remain retryable and must not cut a hole in the other layer.
+                self.requested[level] = nil
+            }
             self.tasks[level] = nil
             self.isBuilding = !self.tasks.isEmpty
         }
@@ -351,7 +382,8 @@ final class MapModel {
         let hadGround = groundHeight(x: camera.target.x, z: camera.target.z) != nil
         terrains[terrain.level] = terrain
         entities[terrain.level] = entity
-        holeFor[terrain.level] = nil
+        // The uploaded mesh starts without a hole; avoid generating it a second time on first paint.
+        holeFor[terrain.level] = (terrain.id, nil)
         if !hadGround, let h = groundHeight(x: camera.target.x, z: camera.target.z) { camera.target.y = h }
         updateHoles()
     }
@@ -363,12 +395,12 @@ final class MapModel {
             guard let layer = terrains[level], let entity = entities[level] else { continue }
             let finer = index > 0 ? terrains[shown[index - 1]] : nil
             if let done = holeFor[level], done.layer == layer.id, done.finer == finer?.id { continue }
-            holeFor[level] = (layer.id, finer?.id)
             let indices = finer.map {
                 layer.mesh.indices(width: layer.grid.width, height: layer.grid.height, excluding: $0.sceneRect)
             } ?? layer.mesh.indices
             if let mesh = try? Self.makeMesh(layer.mesh, indices: indices) {
                 entity.model?.mesh = mesh
+                holeFor[level] = (layer.id, finer?.id)
             }
         }
     }

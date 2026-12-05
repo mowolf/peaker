@@ -75,7 +75,7 @@ actor TileLoader {
             var result: [(Key, ElevationTile?)] = []
             for await r in group {
                 result.append(r)
-                if let (key, url) = pending.next() {
+                if !Task.isCancelled, let (key, url) = pending.next() {
                     group.addTask { (key, load(key.id, from: url, summits: summits)) }
                 }
             }
@@ -84,7 +84,7 @@ actor TileLoader {
     }
 
     private static func load(_ id: TileID, from url: URL, summits: [SummitBurnIn.Summit]) -> ElevationTile? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+        guard !Task.isCancelled, let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               var tile = try? TileCodec.decode(data) else { return nil }
         let m = summitMargin
         let south = Double(id.lat) - m, north = Double(id.lat + 1) + m

@@ -13,6 +13,8 @@ struct BookSheet: View {
 
     var body: some View {
         PeakBookView()
+            .presentationSizing(.page)
+            .presentationCornerRadius(24)
             .presentationDetents([Self.barDetent, Self.peekDetent, .large], selection: detent)
             .presentationBackgroundInteraction(.enabled(upThrough: Self.peekDetent))
             .presentationContentInteraction(.resizes)
@@ -42,6 +44,9 @@ struct BookSheet: View {
             case .full: .large
             }
         }, set: { detent in
+            // A user collapse returns to the root header. Programmatic peek transitions
+            // (opening a peak card or showing an entry on the map) retain their destination.
+            if detent != .large, detent != self.detent.wrappedValue { model.bookPath = [] }
             model.bookDetent = detent == Self.barDetent ? .bar : detent == .large ? .full : .peek
         })
     }

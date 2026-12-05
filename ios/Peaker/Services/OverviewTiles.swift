@@ -59,7 +59,7 @@ actor OverviewTiles {
                     touch(key)
                     out[id] = tile
                 }
-                if let (next, url) = pending.next() {
+                if !Task.isCancelled, let (next, url) = pending.next() {
                     group.addTask { (next, Self.load(next, from: url, step: step, cache: directory)) }
                 }
             }
@@ -86,6 +86,7 @@ actor OverviewTiles {
 
     /// From the cache file if it matches the source file, else decoded from the 90 m tile and cached.
     nonisolated private static func load(_ id: TileID, from url: URL, step: Int, cache: URL) -> ElevationTile? {
+        guard !Task.isCancelled else { return nil }
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
         let modified = Int((attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)

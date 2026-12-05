@@ -68,6 +68,8 @@ public struct Waterway: Sendable, Equatable {
         var stream = [Bool](repeating: false, count: width * height)
         let lim = Double(limit)
         for line in lines {
+            if Task.isCancelled { return (out, stream) }
+            guard line.points.count >= 2 else { continue }
             let isStream = line.kind == .stream
             var a = pixel(line.points[0].x, line.points[0].y)
             for (index, point) in line.points.enumerated().dropFirst() {
@@ -84,7 +86,20 @@ public struct Waterway: Sendable, Equatable {
                 guard c0 <= c1, r0 <= r1 else { continue }
                 for r in r0...r1 {
                     let py = Double(r) + 0.5
-                    for c in c0...c1 {
+                    if Task.isCancelled { return (out, stream) }
+                    // Only visit the segment's strip in this row, not its whole bounding rectangle.
+                    // Any closest point within `limit` must also lie within py ± limit.
+                    var left = c0, right = c1
+                    if abs(dy) > 1e-12 {
+                        let t0 = (py - lim - a.y) / dy, t1 = (py + lim - a.y) / dy
+                        let lo = max(0, min(t0, t1)), hi = min(1, max(t0, t1))
+                        if lo > hi { continue }
+                        let x0 = a.x + lo * dx, x1 = a.x + hi * dx
+                        left = max(c0, Int((min(x0, x1) - lim).rounded(.down)))
+                        right = min(c1, Int((max(x0, x1) + lim).rounded(.up)))
+                    }
+                    guard left <= right else { continue }
+                    for c in left...right {
                         let px = Double(c) + 0.5
                         let t = ll > 1e-12 ? min(1, max(0, ((px - a.x) * dx + (py - a.y) * dy) / ll)) : 0
                         let ex = a.x + t * dx - px, ey = a.y + t * dy - py

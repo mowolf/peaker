@@ -51,6 +51,25 @@ struct WaterwaysTests {
         #expect(abs(d[0 * 20 + 3] - 4.5) < 1e-5)  // the river, 4.5 pixels below
     }
 
+    @Test func diagonalStripMatchesAnalyticDistance() {
+        // Long diagonals, both directions, crossing the image from outside it.
+        for endY in [100.0, -30.0] {
+            let a = SIMD2<Double>(-20, 5), b = SIMD2<Double>(120, endY)
+            let result = Waterway.distance([Waterway(kind: .river, points: [a, b])],
+                                          width: 96, height: 80, limit: 8) { ($0, $1) }
+            let delta = b - a, ll = (delta * delta).sum()
+            for row in 0..<80 {
+                for col in 0..<96 {
+                    let p = SIMD2<Double>(Double(col) + 0.5, Double(row) + 0.5)
+                    let t = min(1, max(0, ((p - a) * delta).sum() / ll))
+                    let e = a + t * delta - p
+                    let expected = min(8, Float((e * e).sum().squareRoot()))
+                    #expect(abs(result.distance[row * 96 + col] - expected) < 1e-5)
+                }
+            }
+        }
+    }
+
     @Test func packedInTheAlphaChannel() {
         let grid = HeightGrid(width: 3, height: 1, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7),
                               heights: [1000, 1000, 1000])

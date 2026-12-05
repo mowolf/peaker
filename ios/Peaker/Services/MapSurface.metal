@@ -96,7 +96,9 @@ void mapSurface(realitykit::surface_parameters params)
     if ((flags & 2) != 0) {
         float riverHalf = max(1.1, 12.0 / metresPerPixel);
         float streamHalf = max(0.6, 3.0 / metresPerPixel);
-        float waterHalf = mix(riverHalf, streamHalf, stream);
+        // Unsigned distances interpolated between texel centres never reach zero for many
+        // diagonals. Keep the stroke resolvable by the source field to avoid beaded gaps.
+        float waterHalf = max(mix(riverHalf, streamHalf, stream), 0.8 / texelsPerPixel);
         float shown = mix(saturate((1500.0 - metresPerPixel) / 750.0), saturate((60.0 - metresPerPixel) / 30.0), stream);
         float waterPixels = water / texelsPerPixel;
         float waterAlpha = saturate(waterHalf + 0.5 - waterPixels) * step(water, waterLimit - 0.3) * shown * 0.85 * onLand;
