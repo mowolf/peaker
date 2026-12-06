@@ -107,6 +107,8 @@ final class AppModel {
     var bookPath: [BookRoute] = []
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
+    /// The measured height of the collapsed sheet, used to centre the search bar.
+    var bookBarHeight: CGFloat?
     /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the
     /// finder's map button sits at the same place, so the two modes swap with taps on one spot.
     var finderButtonFraction: CGFloat?

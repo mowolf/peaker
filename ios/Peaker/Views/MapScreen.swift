@@ -21,17 +21,8 @@ struct MapScreen: View {
     @State private var labelMemory = MapLabelMemory()
 
     var body: some View {
-        ZStack {
-            mapView
-            BookSheet()
-            FinderButton()
-        }
-        .preferredColorScheme(.light)
-    }
-
-    private var mapView: some View {
         let map = model.map
-        return GeometryReader { geo in
+        GeometryReader { geo in
             let size = geo.size
             let usesGlobe = map.sceneUsesGlobe
             let entities = map.renderedEntities
@@ -74,6 +65,8 @@ struct MapScreen: View {
             }
             .animation(.smooth, value: model.isPickingViewpoint)
         }
+        .overlay { FinderButton() }
+        .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
@@ -89,6 +82,7 @@ struct MapScreen: View {
         .onChange(of: model.settings.mapRivers) {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
         }
+        .preferredColorScheme(.light)
     }
 
     /// The style's sea colour, so whatever lies beyond the loaded area reads as open water.

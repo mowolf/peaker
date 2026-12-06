@@ -1,88 +1,54 @@
 import PeakerKit
 import SwiftUI
 
-/// Docked to the map's bottom edge at all three heights. The grabber resizes the panel
-/// without taking vertical scrolling away from the book, the editor, or search results.
+/// The sheet that always lies on the map, holding the peak book (`PeakBookView`), peak cards and search.
+/// Three sizes: a search bar (just the map), a card with the stats (the start), the whole book. It can't be
+/// swiped away, and the map stays usable under the two smaller sizes. The peak finder's button rides on its
+/// top edge (`bookSheetTop`).
 struct BookSheet: View {
     @Environment(AppModel.self) private var model
-    @GestureState private var drag: CGFloat = 0
 
-    private static let barHeight: CGFloat = 108
+    static let barDetent = PresentationDetent.height(80)
+    static let peekDetent = PresentationDetent.fraction(0.42)
 
     var body: some View {
-        GeometryReader { geometry in
-            let full = geometry.size.height
-            let bar = min(Self.barHeight, full)
-            let peek = min(full, max(bar, full * 0.42))
-            let restingHeight = switch model.bookDetent {
-            case .bar: bar
-            case .peek: peek
-            case .full: full
-            }
-            let height = min(full, max(bar, restingHeight - drag))
-            VStack(spacing: 0) {
-                grabber
-                PeakBookView()
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: height, alignment: .top)
-            .clipped()
+        // The system floats partial sheets and attaches the large detent to the
+        // sides and bottom of the screen. Keep its default sizing and background.
+        PeakBookView()
+            .presentationDetents([Self.barDetent, Self.peekDetent, .large], selection: detent)
+            .presentationBackgroundInteraction(.enabled(upThrough: Self.peekDetent))
+            .presentationContentInteraction(.resizes)
+            .interactiveDismissDisabled()
+            .presentationDragIndicator(.visible)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bookSheetTop = $0 }
+            // The sheet's whole height (safe areas included): its smallest is the collapsed bar, in which the
+            // search field is centred.
             .background {
-                UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
-                    .fill(Color(.systemGroupedBackground))
-                    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+                Color.clear
+                    .ignoresSafeArea()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        guard height >= 50 else { return }  // not laid out yet
+                        if height < (model.bookBarHeight ?? .infinity) { model.bookBarHeight = height }
+                    }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
-                model.bookSheetTop = $0
-            }
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .animation(.smooth(duration: 0.28), value: model.bookDetent)
-            .animation(drag == 0 ? .smooth(duration: 0.28) : nil, value: drag)
-        }
-        .modifier(AppSheets())
+            .modifier(AppSheets())
     }
 
-    private var grabber: some View {
-        Button {
-            resize(up: model.bookDetent != .full)
-        } label: {
-            Capsule()
-                .fill(.secondary.opacity(0.55))
-                .frame(width: 40, height: 5)
-                .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("book.resize")
-        .accessibilityLabel(model.bookDetent == .full ? Text("Collapse peak book") : Text("Expand peak book"))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: resize(up: true)
-            case .decrement: resize(up: false)
-            @unknown default: break
+    private var detent: Binding<PresentationDetent> {
+        Binding(get: {
+            switch model.bookDetent {
+            case .bar: Self.barDetent
+            case .peek: Self.peekDetent
+            case .full: .large
             }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .updating($drag) { value, state, _ in state = value.translation.height }
-                .onEnded { value in
-                    let distance = value.predictedEndTranslation.height
-                    if abs(distance) > 32 { resize(up: distance < 0) }
-                }
-        )
-    }
-
-    private func resize(up: Bool) {
-        let next: AppModel.BookDetent
-        switch (model.bookDetent, up) {
-        case (.bar, true), (.full, false): next = .peek
-        case (.peek, true): next = .full
-        case (.peek, false): next = .bar
-        case (.full, true), (.bar, false): return
-        }
-        if !up { model.bookPath = [] }
-        model.bookDetent = next
+        }, set: { detent in
+            let next: AppModel.BookDetent = detent == Self.barDetent ? .bar : detent == .large ? .full : .peek
+            let previous = model.bookDetent
+            guard next != previous else { return }
+            // Swiping down returns to search. Programmatic peek transitions retain their destination.
+            if next == .bar || (previous == .full && next == .peek) { model.bookPath = [] }
+            model.bookDetent = next
+        })
     }
 }
 
@@ -93,6 +59,9 @@ struct BookHeader: View {
     let onNewEntry: () -> Void
 
     var body: some View {
+        // Collapsed to the bar: the same space above and below the field. Otherwise a little less below, where
+        // the list follows.
+        let barInset = max(8, ((model.bookBarHeight ?? 80) - Self.fieldHeight) / 2)
         let bar = model.bookDetent == .bar
         HStack(spacing: 10) {
             circleButton("Settings", icon: "gearshape") { model.showSettings = true }
@@ -114,8 +83,8 @@ struct BookHeader: View {
             circleButton("New Entry", icon: "plus", action: onNewEntry)
         }
         .padding(.horizontal, 16)
-        .padding(.top, bar ? 12 : 4)
-        .padding(.bottom, bar ? 12 : 6)
+        .padding(.top, bar ? barInset : 12)
+        .padding(.bottom, bar ? barInset : 6)
         .background(Color(.systemGroupedBackground))
         .animation(.smooth, value: model.bookDetent)
     }
