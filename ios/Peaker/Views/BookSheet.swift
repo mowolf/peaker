@@ -12,9 +12,10 @@ struct BookSheet: View {
     static let peekDetent = PresentationDetent.fraction(0.42)
 
     var body: some View {
-        // The system floats partial sheets and attaches the large detent to the
-        // sides and bottom of the screen. Keep its default sizing and background.
+        // Paint the content opaque while keeping the system's floating partial
+        // presentation and its edge attachment at the large detent.
         PeakBookView()
+            .background { Color(.systemGroupedBackground).ignoresSafeArea() }
             .presentationDetents([Self.barDetent, Self.peekDetent, .large], selection: detent)
             .presentationBackgroundInteraction(.enabled(upThrough: Self.peekDetent))
             .presentationContentInteraction(.resizes)
@@ -104,47 +105,6 @@ struct BookHeader: View {
             .frame(width: 44, height: 44)
             .background(Color(.tertiarySystemFill), in: .circle)
             .contentShape(.circle)
-    }
-}
-
-/// What the map is waiting for or missing, as the first row of the book: no position yet, no offline data
-/// here, or the start view's country still to download.
-struct MapStatusRow: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let map = model.map
-        if let missing = model.missingCountry, map.mode == .flat {
-            Section {
-                Button { model.showDownloads = true } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(Color.alpine)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(missing.name) isn't downloaded yet").font(.subheadline.weight(.semibold))
-                            Text("Download it to see its mountains in 3D.").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-        } else if map.mode == .flat && map.regional == nil {
-            Section {
-                Label("Waiting for your position…", systemImage: "location")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        } else if map.mode == .flat && map.regional?.hasData == false {
-            Section {
-                Button { model.showDownloads = true } label: {
-                    Label("No offline data here. Download a country…", systemImage: "square.dashed")
-                        .font(.subheadline)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 }
 

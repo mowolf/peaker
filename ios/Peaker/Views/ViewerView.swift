@@ -102,8 +102,8 @@ struct AppSheets: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var model = model
         content
-            .sheet(isPresented: $model.showDownloads) {
-                DownloadsView()
+            .sheet(isPresented: $model.showDownloads, onDismiss: { model.downloadCountryCode = nil }) {
+                DownloadsView(mapCountryCode: model.downloadCountryCode)
             }
             .sheet(isPresented: $model.showSettings) {
                 SettingsView()

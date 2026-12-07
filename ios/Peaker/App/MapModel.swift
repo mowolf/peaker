@@ -45,8 +45,9 @@ final class MapModel {
     /// The globe's models to show.
     var globeEntities: [ModelEntity] {
         var out = (globeEntity ?? startupGlobe).map { [$0] } ?? []
+        let displayedKey = globeKey ?? globeRequest
         if globe.altitude < Self.globePatchAltitude, let globePatchEntity, let key = globePatchKey,
-           key.style == globeKey?.style, key.packVersion == globeKey?.packVersion {
+           key.style == displayedKey?.style, key.packVersion == displayedKey?.packVersion {
             out.append(globePatchEntity)
         }
         return out
@@ -99,7 +100,12 @@ final class MapModel {
     @ObservationIgnored private var holeRequested: [MapTerrain.Level: HoleKey] = [:]
     @ObservationIgnored private var holeTasks: [MapTerrain.Level: Task<Void, Never>] = [:]
     @ObservationIgnored private var packs: PackSnapshot?
-    @ObservationIgnored private var globeKey: (style: MapStyleChoice, packVersion: Int)?
+    private struct GlobeKey: Equatable {
+        var style: MapStyleChoice
+        var packVersion: Int
+    }
+    private var globeKey: GlobeKey?
+    private var globeRequest: GlobeKey?
     @ObservationIgnored private var globeTask: Task<Void, Never>?
 
     // MARK: - Showing places
@@ -224,7 +230,14 @@ final class MapModel {
 
     /// The country a coordinate lies in (ISO code), from the shipped outlines; works offline.
     func countryCode(at coordinate: GeoCoordinate) async -> String? {
-        await loadOutlines()?.country(at: coordinate)
+        let outlines = await loadOutlines()
+        return await Self.resolveCountry(at: coordinate, in: outlines)
+    }
+
+    @concurrent
+    private static func resolveCountry(at coordinate: GeoCoordinate, in outlines: CountryOutlines?) async -> String? {
+        guard !Task.isCancelled else { return nil }
+        return outlines?.country(at: coordinate)
     }
 
     func peakSearchPlace(for peak: PeakInfo, locale: Locale) async -> String? {
@@ -299,32 +312,49 @@ final class MapModel {
     /// The globe's model: built once per style and set of downloads.
     func buildGlobe(style: MapStyleChoice, packs: PackSnapshot, packVersion: Int) {
         updateGlobePatch(style: style, packs: packs, packVersion: packVersion)
-        if let globeKey, globeKey.style == style, globeKey.packVersion == packVersion, globeEntity != nil || globeTask != nil {
+        let key = GlobeKey(style: style, packVersion: packVersion)
+        guard globeRequest != key else { return }
+        globeTask?.cancel()
+        if globeKey == key, globeEntity != nil {
+            globeRequest = nil
+            globeTask = nil
+            isBuilding = !tasks.isEmpty
             return
         }
-        globeKey = (style, packVersion)
-        globeTask?.cancel()
+        globeRequest = key
         isBuilding = true
         let overviewTiles = overviewTiles, landCover = landCover
         globeTask = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
+            guard !Task.isCancelled else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.globeTask = nil
+                    self.globeRequest = nil
+                    self.isBuilding = !self.tasks.isEmpty
+                }
+            }
             let image = await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
                                                outlines: outlines, relief: relief)
             guard !Task.isCancelled, let image else { return }
             let entity = try? await Self.makeEntity(mesh: Globe.mesh(), texture: image, width: WorldImage.width,
                                                     height: WorldImage.width / 2, indices: nil)
-            guard self.globeKey?.style == style, self.globeKey?.packVersion == packVersion else { return }
+            guard !Task.isCancelled, self.globeRequest == key, let entity else { return }
             self.globeEntity = entity
-            self.globeTask = nil
-            self.isBuilding = !self.tasks.isEmpty
+            self.globeKey = key
         }
     }
 
     /// Rebuild the sharp patch when the globe is zoomed in and the view left its middle or zoomed a lot.
     private func updateGlobePatch(style: MapStyleChoice, packs: PackSnapshot, packVersion: Int) {
         let altitude = globe.altitude
-        guard altitude < Self.globePatchAltitude else { return }
+        guard altitude < Self.globePatchAltitude else {
+            globePatchTask?.cancel()
+            globePatchTask = nil
+            globePatchRequest = nil
+            return
+        }
         let span = GlobePatch.span(altitude: altitude)
         func fits(_ key: GlobePatch.Key?) -> Bool {
             guard let key, key.style == style, key.packVersion == packVersion,
@@ -336,6 +366,12 @@ final class MapModel {
             return max(dLat, dLon) < key.span * 0.2
         }
         if fits(globePatchRequest) { return }
+        if fits(globePatchKey) {
+            globePatchTask?.cancel()
+            globePatchTask = nil
+            globePatchRequest = nil
+            return
+        }
         let key = GlobePatch.Key(center: globe.center, span: span, style: style, packVersion: packVersion)
         globePatchRequest = key
         globePatchTask?.cancel()
@@ -343,13 +379,20 @@ final class MapModel {
         globePatchTask = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
+            guard !Task.isCancelled else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.globePatchTask = nil
+                    self.globePatchRequest = nil
+                }
+            }
             let patch = await GlobePatch.build(key, altitude: altitude, packs: packs, overview: overviewTiles,
                                                landCover: landCover, outlines: outlines, relief: relief)
             guard !Task.isCancelled, let patch, self.globePatchRequest == key else { return }
             let entity = try? await Self.makeEntity(mesh: patch.mesh, texture: patch.texture,
                                                     width: GlobePatch.textureSize, height: GlobePatch.textureSize,
                                                     indices: nil)
-            guard self.globePatchRequest == key, let entity else { return }
+            guard !Task.isCancelled, self.globePatchRequest == key, let entity else { return }
             self.globePatchKey = patch.key
             self.globePatchEntity = entity
         }

@@ -5,21 +5,35 @@ import SwiftUI
 struct DownloadsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var search = ""
-    /// Country of the viewpoint from reverse geocoding (nil offline or until it answers).
     @State private var countryCode: String?
+    /// The country selected from the map's download hint, if any.
+    var mapCountryCode: String? = nil
 
     // Sections are separate properties: one big body took Xcode > 300 ms to type-check.
     var body: some View {
         NavigationStack {
             List {
-                suggestionSections
+                if let mapCountry {
+                    Section { CountryRow(entry: mapCountry) }
+                } else if mapCountryCode == nil {
+                    suggestionSections
+                }
                 installedSection
                 catalogSection
             }
             .task(id: viewpointKey) {
-                guard let c = model.horizonStore.observer else { return }
-                countryCode = await model.countryLocator.countryCode(at: c)
+                countryCode = nil
+                guard mapCountryCode == nil, let c = model.horizonStore.observer else { return }
+                let offline = await model.map.countryCode(at: c)
+                guard !Task.isCancelled else { return }
+                if let offline {
+                    countryCode = offline
+                } else {
+                    let online = await model.countryLocator.countryCode(at: c)
+                    if !Task.isCancelled { countryCode = online }
+                }
             }
             .searchable(text: $search, prompt: "Search countries")
             .refreshable { await model.packs.refreshCatalog() }
@@ -99,10 +113,29 @@ struct DownloadsView: View {
         }
     }
 
+    private var searchText: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var mapCountry: Catalog.CountryEntry? {
+        guard searchText.isEmpty, let mapCountryCode else { return nil }
+        return model.packs.catalog?.countries.first { $0.code == mapCountryCode }
+    }
+
     private var filtered: [Catalog.CountryEntry] {
-        let all = (model.packs.catalog?.countries ?? []).sorted { $0.name < $1.name }
-        guard !search.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(search) || $0.code.localizedCaseInsensitiveContains(search) }
+        let query = searchText
+        let pinned = mapCountry?.code
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let entries = (model.packs.catalog?.countries ?? [])
+            .filter { $0.code != pinned }
+            .map { (entry: $0, name: CountryDisplay.name(for: $0.code, fallback: $0.name, locale: locale)) }
+            .filter { row in
+                query.isEmpty || [row.name, row.entry.name, row.entry.code].contains {
+                    $0.range(of: query, options: options, locale: locale) != nil
+                }
+            }
+        return entries.sorted {
+            let order = $0.name.compare($1.name, options: options, locale: locale)
+            return order == .orderedSame ? $0.entry.code < $1.entry.code : order == .orderedAscending
+        }.map { $0.entry }
     }
 
     /// The viewpoint rounded to ~1 km: look up its country again only when it really moved.
@@ -111,7 +144,7 @@ struct DownloadsView: View {
     }
 
     private var suggestions: CountrySuggestions.Result? {
-        guard search.isEmpty, let c = model.horizonStore.observer else { return nil }
+        guard searchText.isEmpty, let c = model.horizonStore.observer else { return nil }
         return model.packs.suggestions(at: c, countryCode: countryCode,
                                        viewDistance: model.settings.maxDistanceKm * 1000)
     }
@@ -140,14 +173,16 @@ struct DownloadsView: View {
 
 private struct InstalledRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
     let pack: InstalledPack
 
     var body: some View {
+        let name = CountryDisplay.name(for: pack.code, fallback: pack.name, locale: locale)
         HStack(spacing: 12) {
             Text(flag(pack.code))
                 .font(.title2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(pack.name)
+                Text(name)
                     .font(.body.weight(.medium))
                 Text("\(pack.peakCount.formatted()) peaks · \(ByteCountFormatter.string(fromByteCount: Int64(pack.bytes), countStyle: .file))")
                     .font(.caption)
@@ -164,7 +199,7 @@ private struct InstalledRow: View {
                     packs.startInstall(entry, allowsMobileData: model.settings.allowsMobileDataDownloads)
                 }
                 .buttonStyle(.glass)
-                .accessibilityLabel("Update \(pack.name)")
+                .accessibilityLabel("Update \(name)")
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
@@ -175,6 +210,7 @@ private struct InstalledRow: View {
 
 private struct CountryRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
     let entry: Catalog.CountryEntry
 
     private var summary: String {
@@ -185,11 +221,12 @@ private struct CountryRow: View {
 
     var body: some View {
         let state = model.packs.downloads[entry.code]
+        let name = CountryDisplay.name(for: entry.code, fallback: entry.name, locale: locale)
         HStack(spacing: 12) {
             Text(flag(entry.code))
                 .font(.title2)
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.name)
+                Text(name)
                     .font(.body.weight(.medium))
                 if let state, state.error == nil {
                     ProgressView(value: state.fraction)
@@ -210,7 +247,7 @@ private struct CountryRow: View {
                 }
             }
             Spacer()
-            CountryRowAction(entry: entry, state: state)
+            CountryRowAction(entry: entry, name: name, state: state)
         }
     }
 
@@ -227,13 +264,14 @@ private struct CountryRow: View {
 private struct CountryRowAction: View {
     @Environment(AppModel.self) private var model
     let entry: Catalog.CountryEntry
+    let name: String
     let state: DownloadState?
     @State private var confirming = false
 
     var body: some View {
         let packs = model.packs
         if packs.isDownloaded(entry.code) && state == nil && packs.hasUpdate(entry.code) {
-            RoundButton(icon: "arrow.triangle.2.circlepath", label: "Update \(entry.name)") {
+            RoundButton(icon: "arrow.triangle.2.circlepath", label: "Update \(name)") {
                 packs.startInstall(entry, allowsMobileData: model.settings.allowsMobileDataDownloads)
             }
         } else if packs.isDownloaded(entry.code) && state == nil {
@@ -243,15 +281,15 @@ private struct CountryRowAction: View {
             Text(state.fraction, format: .percent.precision(.fractionLength(0)))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-            RoundButton(icon: "xmark", label: "Cancel download of \(entry.name)") {
+            RoundButton(icon: "xmark", label: "Cancel download of \(name)") {
                 packs.cancelInstall(entry.code)
             }
         } else {
             RoundButton(icon: state?.error == nil ? "arrow.down" : "arrow.clockwise",
-                        label: "Download \(entry.name)") {
+                        label: "Download \(name)") {
                 confirming = true
             }
-            .confirmationDialog("Download \(entry.name)?", isPresented: $confirming, titleVisibility: .visible) {
+            .confirmationDialog("Download \(name)?", isPresented: $confirming, titleVisibility: .visible) {
                 DownloadChoices(entry: entry)
             } message: {
                 Text(confirmationMessage)

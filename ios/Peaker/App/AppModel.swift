@@ -78,6 +78,7 @@ final class AppModel {
     /// A peak tapped in the peak finder: its details as a sheet there. (On the map, peaks open in the book sheet.)
     var selectedPeak: VisiblePeak?
     var showDownloads = false
+    var downloadCountryCode: String?
     var showSettings = false
     /// The peak finder's search.
     var showSearch = false
@@ -119,13 +120,12 @@ final class AppModel {
     /// The map is open to pick that place (a crosshair in the middle of the map).
     private(set) var isPickingViewpoint = false
 
-    /// Country of the start view whose data isn't downloaded yet (the map offers the download).
-    private(set) var missingCountry: Catalog.CountryEntry?
     @ObservationIgnored private var startViewShown = false
 
     /// Show a place on the map (a peak: highlighted). Closes the finder's sheets, switches to the map.
     func showOnMap(coordinate: GeoCoordinate, peakID: String?) {
-        if let peakID { map.highlightedPeakID = peakID }
+        map.stopCinematic()
+        map.highlightedPeakID = peakID
         selectedPeak = nil
         showSearch = false
         showSettings = false
@@ -199,10 +199,7 @@ final class AppModel {
         }
         guard !Task.isCancelled, canChooseStartView else { return }
         if let peak = lastClimbedPeak() {
-            // Begin loading terrain while we look up the optional download offer.
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
-            let code = await map.countryCode(at: peak.coordinate)
-            missingCountry = code.flatMap { c in packs.isDownloaded(c) ? nil : catalogEntry(c) }
             return
         }
         var here = currentViewpoint
@@ -221,13 +218,11 @@ final class AppModel {
         if code == nil { code = await countryLocator.countryCode(at: here) }
         guard !Task.isCancelled, canChooseStartView else { return }
         guard let code = code?.uppercased(), packs.isDownloaded(code) else {
-            missingCountry = code.flatMap(catalogEntry)
             map.focus(on: here, distance: 300, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
             return
         }
         let peak = await highestPeak(country: code, box: catalogEntry(code).flatMap(Self.box))
         guard !Task.isCancelled, canChooseStartView else { return }
-        missingCountry = nil
         if let peak {
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         } else {
@@ -282,20 +277,10 @@ final class AppModel {
         return GeoBox(south: entry.bbox[1], north: entry.bbox[3], west: entry.bbox[0], east: entry.bbox[2])
     }
 
-    /// Packs were installed or removed: recompute the view, re-match the peak book, and show the start view's
-    /// country once it is downloaded.
+    /// Packs were installed or removed: recompute the view and re-match the peak book.
     func packsChanged() {
         Task { await recompute() }
         Task { await peakBook.setDatabases(packs.snapshot().peakDatabases) }
-        countryDataChanged()
-    }
-
-    /// The missing country was downloaded: show the start view again with its data.
-    func countryDataChanged() {
-        guard let missing = missingCountry, packs.isDownloaded(missing.code) else { return }
-        missingCountry = nil
-        startViewShown = false
-        Task { await showStartView() }
     }
 
     /// The peak picked in search: highlighted in the view, with a marker at the screen edge while it is off screen.

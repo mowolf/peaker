@@ -60,7 +60,6 @@ struct PeakBookView: View {
     private var list: some View {
         let book = model.peakBook
         return List {
-            MapStatusRow()
             if filter != .wishlist && tag == nil && !book.entries.isEmpty {
                 Section {
                     StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))

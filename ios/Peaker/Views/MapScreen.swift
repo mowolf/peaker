@@ -65,7 +65,7 @@ struct MapScreen: View {
             }
             .animation(.smooth, value: model.isPickingViewpoint)
         }
-        .overlay { FinderButton() }
+        .overlay { MapBottomControls() }
         .sheet(isPresented: .constant(true)) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
@@ -160,10 +160,10 @@ struct MapScreen: View {
                 let base = pinchBase ?? (current, m)
                 if pinchBase == nil { pinchBase = base }
                 let wanted = base.value * Float(base.magnification / m)
-                let packs = model.packs.snapshot(), version = model.packs.version
                 if map.mode == .flat {
                     if wanted > MapCamera.distanceRange.upperBound {
-                        map.enterGlobe(settings: model.settings, packs: packs, packVersion: version)
+                        map.enterGlobe(settings: model.settings, packs: model.packs.snapshot(),
+                                       packVersion: model.packs.version)
                         pinchBase = (map.globe.altitude, m)
                         return
                     }
@@ -173,7 +173,8 @@ struct MapScreen: View {
                     map.cameraDidChange()
                 } else {
                     if wanted < MapModel.globeExitAltitude {
-                        map.leaveGlobe(settings: model.settings, packs: packs, packVersion: version)
+                        map.leaveGlobe(settings: model.settings, packs: model.packs.snapshot(),
+                                       packVersion: model.packs.version)
                         pinchBase = (map.camera.distance, m)
                         return
                     }
@@ -609,31 +610,82 @@ private struct MapStyleMenu: View {
     }
 }
 
-/// Switch to the peak finder: rides on the book sheet's top edge, out of the way while the sheet is large.
-private struct FinderButton: View {
+/// Keep the download hint and finder button just above the native book sheet.
+private struct MapBottomControls: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
+    @State private var countryCode: String?
+
+    private var mapCenter: GeoCoordinate? {
+        let map = model.map
+        if map.mode == .globe {
+            // A whole-world view has no single country to offer.
+            return map.globe.altitude <= 1500 ? map.globe.center : nil
+        }
+        return map.frame?.coordinate(x: map.camera.target.x, z: map.camera.target.z)
+    }
 
     var body: some View {
+        let center = mapCenter
         GeometryReader { geo in
             let frame = geo.frame(in: .global)
-            let top = model.bookSheetTop ?? frame.maxY
-            // Hidden once the sheet covers most of the screen (the whole book), and while picking a place.
-            let shown = top > frame.minY + frame.height * 0.4 && !model.isPickingViewpoint
-            let y = min(top, frame.maxY) - frame.minY - 12 - 26
-            GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
-                              action: { model.screen = .finder }) {
-                Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
+            let top = min(model.bookSheetTop ?? frame.maxY, frame.maxY) - frame.minY
+            let hasRoom = model.bookDetent != .full && top > geo.safeAreaInsets.top + 68
+            let showFinder = hasRoom && !model.isPickingViewpoint
+            VStack {
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 10) {
+                    if let countryCode, center != nil, !model.packs.isDownloaded(countryCode) {
+                        downloadPill(countryCode)
+                    }
+                    Spacer(minLength: 0)
+                    if showFinder {
+                        GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
+                                          action: { model.screen = .finder }) {
+                            Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
             }
-            .position(x: frame.width - 16 - 26, y: y)
-            .opacity(shown ? 1 : 0)
-            .allowsHitTesting(shown)
-            .animation(.smooth(duration: 0.2), value: shown)
-            // The finder's map button takes this place.
-            .onChange(of: shown && frame.height > 0 ? y / frame.height : nil, initial: true) { _, fraction in
+            .padding(.bottom, max(0, frame.height - top + 12))
+            .opacity(hasRoom ? 1 : 0)
+            .allowsHitTesting(hasRoom)
+            .accessibilityHidden(!hasRoom)
+            // The finder's map button takes the same place.
+            .onChange(of: showFinder && frame.height > 0 ? (top - 12 - 26) / frame.height : nil, initial: true) { _, fraction in
                 if let fraction { model.finderButtonFraction = fraction }
             }
         }
         .ignoresSafeArea()
+        .task(id: center) {
+            guard let center else {
+                countryCode = nil
+                return
+            }
+            // Let a drag settle briefly before testing outlines. A newer camera position cancels this lookup.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            let code = await model.map.countryCode(at: center)
+            if !Task.isCancelled { countryCode = code?.uppercased() }
+        }
+    }
+
+    private func downloadPill(_ code: String) -> some View {
+        let fallback = model.packs.catalog?.countries.first { $0.code == code }?.name
+        let name = CountryDisplay.name(for: code, fallback: fallback, locale: locale)
+        return Button {
+            model.downloadCountryCode = code
+            model.showDownloads = true
+        } label: {
+            Label("\(name) isn't downloaded yet", systemImage: "arrow.down.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
     }
 }
 
@@ -692,6 +744,7 @@ private struct PickPlaceCard: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .onChange(of: model.map.camera.target) { noData = false }
+        .onChange(of: model.map.globe.center) { noData = false }
     }
 
     /// The place under the crosshair, if its country is downloaded.

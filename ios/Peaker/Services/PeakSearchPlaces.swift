@@ -15,7 +15,7 @@ enum PeakSearchPlaces {
         let range = ranges?.name(at: peak.coordinate, language: locale.language.languageCode?.identifier,
                                  excluding: aliases)
         let code = outlines?.country(at: peak.coordinate)
-        let country = code.flatMap { locale.localizedString(forRegionCode: $0) }
+        let country = code.map { CountryDisplay.name(for: $0, locale: locale) }
         if let range, let country, range.caseInsensitiveCompare(country) != .orderedSame {
             return "\(range) · \(country)"
         }

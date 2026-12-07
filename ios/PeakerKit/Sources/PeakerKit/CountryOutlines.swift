@@ -133,7 +133,8 @@ public struct CountryOutlines: Sendable {
 
     /// The country a coordinate lies in (ISO code), by the even-odd rule over its rings; nil at sea.
     public func country(at c: GeoCoordinate) -> String? {
-        let x = Float(c.longitude), y = Float(c.latitude)
+        // A flat map can pan past ±180° while retaining the same scene frame.
+        let x = Float(Geo.normalizedLongitude(c.longitude)), y = Float(c.latitude)
         return countries.first { $0.contains(longitude: x, latitude: y) }?.code
     }
 
