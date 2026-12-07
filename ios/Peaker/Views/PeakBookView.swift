@@ -29,7 +29,6 @@ struct PeakBookView: View {
         @Bindable var model = model
         NavigationStack(path: $model.bookPath) {
             list
-                .overlay { emptyState(isEmpty: shownEntries.isEmpty) }
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     BookHeader(onNewEntry: newEntry)
@@ -59,6 +58,7 @@ struct PeakBookView: View {
 
     private var list: some View {
         let book = model.peakBook
+        let entries = shownEntries
         return List {
             if filter != .wishlist && tag == nil && !book.entries.isEmpty {
                 Section {
@@ -74,7 +74,10 @@ struct PeakBookView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            ForEach(sections(shownEntries), id: \.title) { section in
+            if book.isLoaded, entries.isEmpty, model.bookDetent != .bar {
+                Section { emptyState }
+            }
+            ForEach(sections(entries), id: \.title) { section in
                 Section(section.title) {
                     ForEach(section.entries) { stored in
                         NavigationLink(value: AppModel.BookRoute.entry(stored.fileName)) { BookRow(stored: stored) }
@@ -161,23 +164,37 @@ struct PeakBookView: View {
         return haystack.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
-    @ViewBuilder
-    private func emptyState(isEmpty: Bool) -> some View {
-        if isEmpty {
-            if let tag {
-                ContentUnavailableView("No entries with \(EntryTags.display(tag))", systemImage: "tag",
-                                       description: Text(filter == .all ? "Add the tag to an entry in its editor."
-                                                                        : "Tap “All” to see all entries."))
-            } else if filter == .all {
-                ContentUnavailableView("Your peak book is empty", systemImage: "book",
-                                       description: Text("Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: Settings › Import History."))
-            } else if filter == .climbed {
-                ContentUnavailableView("No climbs yet", systemImage: "mountain.2",
-                                       description: Text("Tap a peak in the view and choose “Mark as climbed”, or write a new entry."))
-            } else {
-                ContentUnavailableView("Wishlist is empty", systemImage: "heart",
-                                       description: Text("Tap a peak in the view and add it to your wishlist."))
+    /// Keep the message in the list so it scrolls below the header and any filter rows.
+    private var emptyState: some View {
+        let copy = emptyStateCopy
+        return VStack(alignment: .leading, spacing: 8) {
+            Label(copy.title, systemImage: copy.icon)
+                .font(.headline)
+            if model.bookDetent == .full {
+                Text(copy.description)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var emptyStateCopy: (title: LocalizedStringKey, icon: String, description: LocalizedStringKey) {
+        if let tag {
+            return ("No entries with \(EntryTags.display(tag))", "tag",
+                    filter == .all ? "Add the tag to an entry in its editor." : "Tap “All” to see all entries.")
+        }
+        switch filter {
+        case .all:
+            return ("Your peak book is empty", "book",
+                    "Tap a peak in the view to mark it as climbed or add it to your wishlist, or write a new entry. Tours from Strava, Garmin, Apple Health or GPX files: Settings › Import History.")
+        case .climbed:
+            return ("No climbs yet", "mountain.2",
+                    "Tap a peak in the view and choose “Mark as climbed”, or write a new entry.")
+        case .wishlist:
+            return ("Wishlist is empty", "heart", "Tap a peak in the view and add it to your wishlist.")
         }
     }
 
