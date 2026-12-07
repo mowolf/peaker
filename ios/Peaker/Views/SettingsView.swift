@@ -151,8 +151,14 @@ struct LicensesView: View {
               url: "https://creativecommons.org/licenses/by-sa/4.0/"),
     ]
 
+    private static let mountainRanges = Catalog.Attribution(
+        name: "GMBA Mountain Inventory v2",
+        text: "Mountain range labels from simplified boundaries by Snethlage et al., GMBA-EarthEnv, CC BY 4.0",
+        url: "https://doi.org/10.48601/earthenv-t9k2-1407"
+    )
+
     var body: some View {
-        List(model.packs.catalog?.attribution ?? Self.builtIn, id: \.name) { a in
+        List((model.packs.catalog?.attribution ?? Self.builtIn) + [Self.mountainRanges], id: \.name) { a in
             VStack(alignment: .leading, spacing: 6) {
                 Text(a.name).font(.headline)
                 Text(a.text).font(.footnote).foregroundStyle(.secondary)

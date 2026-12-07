@@ -737,6 +737,7 @@ struct PeakPickerView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(peak.displayName(language: model.settings.peakLanguage)).foregroundStyle(.primary)
+                    PeakSearchPlaceLabel(peak: peak)
                     if let e = peak.elevation {
                         Text(model.settings.elevation(e)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }

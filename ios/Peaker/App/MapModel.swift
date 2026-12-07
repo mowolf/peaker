@@ -227,6 +227,12 @@ final class MapModel {
         await loadOutlines()?.country(at: coordinate)
     }
 
+    func peakSearchPlace(for peak: PeakInfo, locale: Locale) async -> String? {
+        let outlines = await loadOutlines()
+        guard !Task.isCancelled else { return nil }
+        return await PeakSearchPlaces.label(for: peak, locale: locale, outlines: outlines)
+    }
+
     // MARK: - Globe
 
     /// Keep the overview visible while the first flat terrain loads.

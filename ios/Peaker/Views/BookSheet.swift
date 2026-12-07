@@ -217,6 +217,7 @@ private struct PeakResultRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(peak.displayName(language: settings.peakLanguage)).foregroundStyle(.primary)
+                PeakSearchPlaceLabel(peak: peak)
                 Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Spacer()

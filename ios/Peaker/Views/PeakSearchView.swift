@@ -110,6 +110,7 @@ private struct SearchRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                PeakSearchPlaceLabel(peak: v.peak)
                 Text(detail(settings: settings, v: v))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -148,8 +149,9 @@ private struct HiddenRow: View {
                 Text(peak.displayName(language: settings.peakLanguage))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text((tooFar ? String(localized: "Too far away") : String(localized: "Not visible from here")) + " · " + settings.distance(visible.distance))
-                    .font(.caption)
+                PeakSearchPlaceLabel(peak: peak)
+                Text(detail(settings: settings, tooFar: tooFar))
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -159,5 +161,43 @@ private struct HiddenRow: View {
                 .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
+    }
+
+    private func detail(settings: AppSettings, tooFar: Bool) -> String {
+        var parts: [String] = []
+        if let elevation = peak.elevation { parts.append(settings.elevation(elevation)) }
+        parts.append(settings.distance(visible.distance))
+        parts.append(tooFar ? String(localized: "Too far away") : String(localized: "Not visible from here"))
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Range and country shared by the map and the peak finder. Rows resolve their
+/// labels off the main actor as they appear, without waiting for another search.
+struct PeakSearchPlaceLabel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
+    @State private var place: String?
+    let peak: PeakInfo
+
+    private struct Request: Equatable {
+        var peak: PeakInfo
+        var locale: Locale
+    }
+
+    var body: some View {
+        let request = Request(peak: peak, locale: locale)
+        VStack(spacing: 0) {
+            if let place {
+                Text(place)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: request) {
+            place = nil
+            let label = await model.map.peakSearchPlace(for: request.peak, locale: request.locale)
+            if !Task.isCancelled { place = label }
+        }
     }
 }
