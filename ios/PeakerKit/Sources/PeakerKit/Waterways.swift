@@ -45,7 +45,8 @@ public struct Waterway: Sendable, Equatable {
             let keep = kind.map { kinds.contains($0) } ?? false
             var x = Int64(tile.lon) * 100_000, y = Int64(tile.lat) * 100_000
             var points: [SIMD2<Double>] = []
-            if keep { points.reserveCapacity(Int(n)) }
+            // Each point takes at least two bytes: a damaged count can't reserve more than the blob holds.
+            if keep { points.reserveCapacity(min(Int(n), (bytes.count - pos) / 2)) }
             var complete = true
             for _ in 0..<n {
                 guard let dx = signed(), let dy = signed() else { complete = false; break }

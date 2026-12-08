@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
-from ..http import USER_AGENT
+from ..http import USER_AGENT, write_atomic
 from .model import Peak
 
 log = logging.getLogger(__name__)
@@ -125,8 +125,7 @@ def intros(lang: str, titles: set[str], cache_dir: Path, get: Getter = _get) -> 
             final = redirect.get(rename.get(title, title), rename.get(title, title))
             cache[title] = {"t": texts.get(final, ""), "d": today}
     if missing:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(cache, ensure_ascii=False))
+        write_atomic(path, json.dumps(cache, ensure_ascii=False))
     return {t: cache[t]["t"] for t in titles if t in cache}
 
 

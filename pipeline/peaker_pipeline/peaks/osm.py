@@ -111,7 +111,7 @@ def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bo
     are ~4.5 GB each). Delete a cache file to refresh it."""
     import json
 
-    from ..http import download
+    from ..http import download, write_atomic
     from .huts import read_osm_huts
     from .waterways import read_osm_waterways, write_cache
 
@@ -127,12 +127,10 @@ def _cached_extract(url: str, cache_dir: Path, include_hills: bool, keep_pbf: bo
         download(url, path, timeout=1800)
     if not peaks_json.exists():
         found = read_osm_peaks(path, include_hills=include_hills)
-        peaks_json.parent.mkdir(parents=True, exist_ok=True)
-        peaks_json.write_text(json.dumps([p.to_dict() for p in found], ensure_ascii=False))
+        write_atomic(peaks_json, json.dumps([p.to_dict() for p in found], ensure_ascii=False))
     if not huts_json.exists():
         huts = read_osm_huts(path)
-        huts_json.parent.mkdir(parents=True, exist_ok=True)
-        huts_json.write_text(json.dumps([h.to_dict() for h in huts], ensure_ascii=False))
+        write_atomic(huts_json, json.dumps([h.to_dict() for h in huts], ensure_ascii=False))
     if not waterways_cache.exists():
         write_cache(waterways_cache, read_osm_waterways(path))
     if not keep_pbf:

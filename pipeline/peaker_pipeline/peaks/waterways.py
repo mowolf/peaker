@@ -91,9 +91,10 @@ def read_osm_waterways(path: Path | str) -> list[Waterway]:
     ids = np.unique(np.concatenate([refs for _, _, refs in ways]))
     lon = np.full(len(ids), np.nan)
     lat = np.full(len(ids), np.nan)
-    # Compact buffers: tens of millions of stream nodes in large countries.
+    # Compact buffers: tens of millions of stream nodes in large countries. The filter takes the numpy array as it
+    # is (a list of Python ints would cost ~36 bytes per node, over a GB for Germany or France).
     found_ids, found_lon, found_lat = array("q"), array("d"), array("d")
-    fp = osmium.FileProcessor(str(path), osmium.osm.NODE).with_filter(osmium.filter.IdFilter(ids.tolist()))
+    fp = osmium.FileProcessor(str(path), osmium.osm.NODE).with_filter(osmium.filter.IdFilter(ids))
     for node in fp:
         if node.location.valid():
             found_ids.append(node.id)
@@ -115,8 +116,9 @@ def read_osm_waterways(path: Path | str) -> list[Waterway]:
 
 
 def write_cache(path: Path, ways: list[Waterway]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(gzip.compress(json.dumps([w.to_list() for w in ways], separators=(",", ":")).encode()))
+    from ..http import write_atomic
+
+    write_atomic(path, gzip.compress(json.dumps([w.to_list() for w in ways], separators=(",", ":")).encode()))
 
 
 def read_cache(path: Path) -> list[Waterway]:

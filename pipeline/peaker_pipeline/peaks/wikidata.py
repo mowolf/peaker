@@ -22,7 +22,7 @@ from pathlib import Path
 
 import requests
 
-from ..http import USER_AGENT
+from ..http import USER_AGENT, write_atomic
 from ..tiles import TileId
 from .model import Peak
 
@@ -121,8 +121,7 @@ def fetch_tile_rows(tile: TileId, cache_dir: Path) -> list[dict]:
         details += query(DETAILS_QUERY.format(items=batch, langs=", ".join(f'"{l}"' for l in LANGS)))
     rows = items + details
     log.info("wikidata %s: %d items", tile, len(qids))
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps(rows))
+    write_atomic(cache, json.dumps(rows))
     return rows
 
 

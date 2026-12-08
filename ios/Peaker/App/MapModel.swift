@@ -34,6 +34,9 @@ final class MapModel {
     var globe = GlobeCamera(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 6000)
     private(set) var globeEntity: ModelEntity?
     private var startupGlobe: ModelEntity?
+    /// A flat layer was shown once: from then on an empty flat map (a new frame loading) is no reason to show the
+    /// startup overview again. The startup globe stays as the globe's placeholder until the full one is built.
+    private var showedTerrain = false
     @ObservationIgnored private var startupGlobeTask: Task<Void, Never>?
     /// The sharper piece of the globe around the view (zoomed in) and its model.
     private(set) var globePatchKey: GlobePatch.Key?
@@ -248,9 +251,10 @@ final class MapModel {
 
     // MARK: - Globe
 
-    /// Keep the overview visible while the first flat terrain loads.
+    /// Keep the overview visible while the first flat terrain loads (only the first: not after a jump, a change
+    /// of exaggeration or panning into a new frame, which would zoom the view out to the globe meanwhile).
     var sceneUsesGlobe: Bool {
-        mode == .globe || (startupGlobe != nil && sceneEntities.isEmpty)
+        mode == .globe || (!showedTerrain && startupGlobe != nil && sceneEntities.isEmpty)
     }
 
     var renderedEntities: [ModelEntity] {
@@ -260,15 +264,17 @@ final class MapModel {
     /// Start with a globe made from the bundled outlines alone, without waiting for
     /// GPS, the peak database, elevation tiles, or full-resolution world relief.
     func prepareStartupGlobe(style: MapStyleChoice) {
-        guard startupGlobe == nil, startupGlobeTask == nil else { return }
+        guard !showedTerrain, startupGlobe == nil, startupGlobeTask == nil else { return }
         startupGlobeTask = Task {
             defer { self.startupGlobeTask = nil }
             guard let outlines = await self.loadOutlines(), self.sceneEntities.isEmpty, self.globeEntity == nil else { return }
             let pixels = await WorldImage.startup(style: style, outlines: outlines)
-            guard self.sceneEntities.isEmpty, self.globeEntity == nil else { return }
+            guard !self.showedTerrain, self.globeEntity == nil else { return }
             let width = WorldImage.startupWidth
-            self.startupGlobe = try? await Self.makeEntity(mesh: Globe.mesh(columns: 48, rows: 24), texture: pixels,
-                                                         width: width, height: width / 2, indices: nil)
+            let entity = try? await Self.makeEntity(mesh: Globe.mesh(columns: 48, rows: 24), texture: pixels,
+                                                    width: width, height: width / 2, indices: nil)
+            guard self.globeEntity == nil else { return }
+            self.startupGlobe = entity
         }
     }
 
@@ -463,6 +469,7 @@ final class MapModel {
         let hadGround = groundHeight(x: camera.target.x, z: camera.target.z) != nil
         terrains[terrain.level] = terrain
         entities[terrain.level] = entity
+        if entity != nil { showedTerrain = true }
         // The uploaded mesh starts without a hole; avoid generating it a second time on first paint.
         holeFor[terrain.level] = HoleKey(layer: terrain.id, finer: nil)
         if !hadGround, let h = groundHeight(x: camera.target.x, z: camera.target.z) { camera.target.y = h }

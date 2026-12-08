@@ -99,7 +99,11 @@ void mapSurface(realitykit::surface_parameters params)
         float feather = max(0.5 * texelsPerPixel, 0.45);
         float coverage = 1.0 - smoothstep(max(0.0, edge - feather), edge + feather, water);
         float shown = mix(saturate((1500.0 - metresPerPixel) / 750.0), saturate((45.0 - metresPerPixel) / 25.0), stream);
-        float waterAlpha = coverage * step(water, waterLimit - 0.3) * shown * mix(0.48, 0.28, stream) * onLand;
+        // The distance field ends `waterLimit` texture pixels from a line. Where a screen pixel spans several of
+        // them (far away in a tilted view) the stroke would reach past that end and fill the whole band evenly:
+        // a thick, hard-edged blue ribbon. Fade the line out before its edge gets there.
+        float fits = saturate((waterLimit - 0.3 - (edge + feather)) / 2.0);
+        float waterAlpha = coverage * step(water, waterLimit - 0.3) * shown * fits * mix(0.48, 0.28, stream) * onLand;
         color = mix(color, waterColor, waterAlpha);
     }
 

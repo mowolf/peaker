@@ -3,17 +3,28 @@
 # closed is usually in there).
 set -uo pipefail
 TMP="${RUNNER_TEMP:-/tmp}"
-udid=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+# A regular iPhone of the newest runtime (e.g. "iPhone 17 Pro"), not just the first listed: some newer models
+# (iPhone19,4, 466x678 pt) float even large sheets with 8 pt margins, which the sheet layout tests don't expect.
+read -r udid name < <(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
 devices = json.load(sys.stdin)["devices"]
 for runtime in sorted(devices, reverse=True):
-    if "iOS" in runtime:
-        for d in devices[runtime]:
-            if d["name"].startswith("iPhone"):
-                print(d["udid"]); sys.exit()
+    if "iOS" not in runtime:
+        continue
+    phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+    if not phones:
+        continue
+    def rank(d):
+        n = d["name"]
+        if re.fullmatch(r"iPhone \d+ Pro", n): return 0
+        if re.fullmatch(r"iPhone \d+", n): return 1
+        if re.fullmatch(r"iPhone \d+ Pro Max", n): return 2
+        return 3
+    best = min(phones, key=rank)
+    print(best["udid"], best["name"]); sys.exit()
 ')
 if [ -z "$udid" ]; then echo "::error::No iPhone simulator found"; exit 1; fi
-echo "Simulator: $udid"
+echo "Simulator: $name ($udid)"
 xcrun simctl boot "$udid" 2>/dev/null || true
 
 xcodebuild test -project ios/Peaker.xcodeproj -scheme Peaker -destination "id=$udid" \

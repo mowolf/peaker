@@ -32,10 +32,17 @@ def download(url: str, dest: Path | str, retries: int = 4, timeout: float = 120)
                 headers["If-Range"] = validator
             try:
                 with requests.get(url, stream=True, timeout=timeout, headers=headers) as r:
+                    if r.status_code == 416 and "Range" in headers:
+                        # Nothing left to send from there (the drop came after the last byte, or the file
+                        # shrank): start over rather than give up on a client error.
+                        log.warning("range not satisfiable, downloading again: %s", url)
+                        tmp.unlink(missing_ok=True)
+                        validator = None
+                        continue
                     r.raise_for_status()
-                    resumed = have > 0 and validator is not None and r.status_code == 206
+                    resumed = "Range" in headers and r.status_code == 206 and _range_start(r) == have
                     if not resumed:
-                        validator = r.headers.get("ETag") or r.headers.get("Last-Modified")
+                        validator = _validator(r)
                     with open(tmp, "ab" if resumed else "wb") as f:
                         for chunk in r.iter_content(1 << 20):
                             f.write(chunk)
@@ -50,4 +57,37 @@ def download(url: str, dest: Path | str, retries: int = 4, timeout: float = 120)
                 delay *= 2
     finally:
         tmp.unlink(missing_ok=True)
-    raise AssertionError("unreachable")
+    raise requests.ConnectionError(f"download failed after {retries + 1} attempts: {url}")
+
+
+def _validator(r: requests.Response) -> str | None:
+    """What `If-Range` may carry: a strong ETag or Last-Modified (a weak ETag, ``W/"…"``, is not allowed there)."""
+    etag = r.headers.get("ETag")
+    if etag and not etag.startswith("W/"):
+        return etag
+    return r.headers.get("Last-Modified")
+
+
+def _range_start(r: requests.Response) -> int | None:
+    """First byte of a 206 response (``Content-Range: bytes 37-99/100``)."""
+    value = r.headers.get("Content-Range", "")
+    try:
+        return int(value.split(" ", 1)[1].split("-", 1)[0])
+    except (IndexError, ValueError):
+        return None
+
+
+def write_atomic(path: Path | str, data: bytes | str) -> None:
+    """Write a file so that it is either complete or absent: caches are trusted once they exist, and a run can be
+    stopped at any moment (the CI step's timeout)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        if isinstance(data, str):
+            tmp.write_text(data, encoding="utf-8")
+        else:
+            tmp.write_bytes(data)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
