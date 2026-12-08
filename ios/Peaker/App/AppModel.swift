@@ -136,12 +136,7 @@ final class AppModel {
     /// An entry's "Show on map": switch to the map, lower the book sheet so the map shows, and circle the peak
     /// (cinematic view). The entry stays open in the sheet.
     func circleOnMap(_ peak: PeakEntry.Peak, resolvedID: String? = nil) {
-        guard let coordinate = peak.coordinate else { return }
-        let databases = packs.snapshot().peakDatabases
-        let id = resolvedID ?? peak.id
-        let info = id.flatMap { PeakDatabase.peaks(ids: [$0], in: databases, includeWorld: true)[$0] }
-            ?? PeakInfo(id: id ?? "\(coordinate.latitude),\(coordinate.longitude)", name: peak.displayName,
-                        coordinate: coordinate, elevation: peak.elevation, importance: 1)
+        guard let info = peakInfo(peak, resolvedID: resolvedID) else { return }
         selectedPeak = nil
         showSearch = false
         screen = .map
@@ -149,12 +144,26 @@ final class AppModel {
         map.startCinematic(around: info, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
     }
 
+    /// An entry's peak as installed peak data (names, prominence, Wikipedia), else from what the entry stores.
+    func peakInfo(_ peak: PeakEntry.Peak, resolvedID: String? = nil) -> PeakInfo? {
+        guard let coordinate = peak.coordinate else { return nil }
+        let id = resolvedID ?? peak.id
+        return id.flatMap { PeakDatabase.peaks(ids: [$0], in: packs.snapshot().peakDatabases, includeWorld: true)[$0] }
+            ?? PeakInfo(id: id ?? "\(coordinate.latitude),\(coordinate.longitude)", name: peak.displayName,
+                        coordinate: coordinate, elevation: peak.elevation, importance: 1)
+    }
+
+    /// A peak as seen from where you are (direction and distance; on the horizon until the view computes it).
+    func visiblePeak(_ peak: PeakInfo) -> VisiblePeak {
+        let from = currentViewpoint ?? peak.coordinate
+        return VisiblePeak(peak: peak, azimuth: Geo.bearing(from: from, to: peak.coordinate), altitude: 0,
+                           distance: Geo.distance(from, peak.coordinate))
+    }
+
     /// A peak tapped on the map or found in its search: its card in the book sheet. Found peaks are also circled
     /// on the map (`circle`); a tapped one is already in view.
     func showPeakCard(_ peak: PeakInfo, circle: Bool) {
-        let from = currentViewpoint ?? peak.coordinate
-        let visible = VisiblePeak(peak: peak, azimuth: Geo.bearing(from: from, to: peak.coordinate), altitude: 0,
-                                  distance: Geo.distance(from, peak.coordinate))
+        let visible = visiblePeak(peak)
         while let last = bookPath.last, last.isTransient { bookPath.removeLast() }
         bookPath.append(.peak(visible))
         screen = .map

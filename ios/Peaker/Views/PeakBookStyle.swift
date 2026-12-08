@@ -20,6 +20,22 @@ extension PeakEntry.Status {
         case .planned: String(localized: "Wishlist")
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .summited: "checkmark.circle.fill"
+        case .attempted: "arrow.uturn.down.circle"
+        case .planned: "heart.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .summited: .green
+        case .attempted: .orange
+        case .planned: .pink
+        }
+    }
 }
 
 extension StoredEntry {
@@ -59,6 +75,29 @@ struct ShowOnMapButton: View {
             } label: {
                 Label("Show on Map", systemImage: "map")
             }
+        }
+    }
+}
+
+/// "Peaker": find the peak in the peak finder (camera / panorama), or a menu of the entry's peaks when it has
+/// several. Sits next to "Show on Map".
+struct PeakerButton: View {
+    let peaks: [MapPeak]
+    let find: (MapPeak) -> Void
+
+    var body: some View {
+        if peaks.count == 1 {
+            Button("Peaker", systemImage: "binoculars") { find(peaks[0]) }
+                .accessibilityLabel("Find in the peak finder")
+        } else if !peaks.isEmpty {
+            Menu {
+                ForEach(Array(peaks.enumerated()), id: \.offset) { _, item in
+                    Button(item.peak.displayName, systemImage: "mountain.2") { find(item) }
+                }
+            } label: {
+                Label("Peaker", systemImage: "binoculars")
+            }
+            .accessibilityLabel("Find in the peak finder")
         }
     }
 }

@@ -1,9 +1,10 @@
 import PeakerKit
 import SwiftUI
 
-/// One peak book entry to read: the day, the peaks, their tags and the 3D picture on top; a card with the track, the
-/// tour numbers, weather and companions, difficulty and huts; then the photos and the notes. Edit opens
-/// `EntryEditorView`, which has the same layout.
+/// One peak book entry to read: the day, the peaks, their tags and the 3D picture on top; for an entry about one
+/// peak its facts (as on the peak's page, `PeakDetailView`); a card with the track, the tour numbers, weather and
+/// companions, difficulty and huts; then the photos and the notes. Edit opens `EntryEditorView`, which has the
+/// same layout.
 struct EntryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -11,7 +12,8 @@ struct EntryView: View {
     @State private var fileName: String
     @State private var edits = false
     @State private var wasDeleted = false
-    @State private var viewedPhoto: PhotoIndex?
+    /// The peak's facts, for an entry about one peak.
+    @State private var facts: PeakInfo?
 
     init(fileName: String) {
         _fileName = State(initialValue: fileName)
@@ -42,110 +44,37 @@ struct EntryView: View {
 
     private func content(_ stored: StoredEntry) -> some View {
         let entry = stored.entry
-        let photos = EntryPhotos.paths(in: entry.body).map(model.peakBook.photoURL)
-        let notes = EntryPhotos.text(of: entry.body).trimmingCharacters(in: .whitespacesAndNewlines)
-        let summary = SummaryCard(entry: entry)
         return ScrollView {
             VStack(spacing: 0) {
-                header(stored)
-                if summary.hasContent {
-                    summary
+                DetailHeader(eyebrow: entry.eyebrow, title: title(stored),
+                             elevation: facts == nil ? entry.peaks.compactMap(\.elevation).max() : nil,
+                             tags: entry.tags, subject: PeakPortraits.subject(of: entry))
+                if let facts {
+                    PeakFactsCard(peak: facts)
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                 }
-                VStack(spacing: 20) {
-                    if !photos.isEmpty {
-                        PhotoStrip(urls: photos) { viewedPhoto = PhotoIndex(index: $0) }
-                    }
-                    if !notes.isEmpty {
-                        MarkdownPreview(text: notes)
-                            .padding(18)
-                            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-                            .padding(.horizontal, 16)
-                    }
-                    if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
-                        && entry.tags.isEmpty {
-                        Button("Add the tour, photos and notes", systemImage: "square.and.pencil") { edits = true }
-                            .padding(.top, 8)
-                    }
-                }
-                .padding(.top, 20)
-                .padding(.bottom, 32)
+                EntryStory(stored: stored) { edits = true }
+                    .padding(.bottom, 32)
             }
         }
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(stored) }
-        .fullScreenCover(item: $viewedPhoto) { viewed in
-            PhotoViewer(urls: photos, selection: viewed.index)
-        }
+        .task(id: "\(entry.peaks.first?.id ?? "")-\(entry.peaks.count)-\(model.packs.version)") { loadFacts(stored) }
     }
 
-    // MARK: Header
-
-    private func header(_ stored: StoredEntry) -> some View {
-        let entry = stored.entry
-        let subject = PeakPortraits.subject(of: entry)
-        return HStack(alignment: .bottom, spacing: 4) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(eyebrow(entry))
-                    .font(.footnote.weight(.semibold))
-                    .textCase(.uppercase)
-                    .kerning(0.6)
-                    .foregroundStyle(Color.alpine)
-                Text(title(stored))
-                    .font(.system(size: 32, weight: .heavy))
-                    .kerning(-0.8)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.7)
-                if let e = entry.peaks.compactMap(\.elevation).max() {
-                    Text(model.settings.elevation(e))
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                }
-                if !entry.tags.isEmpty {
-                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                        ForEach(entry.tags, id: \.self) { tag in
-                            Text(EntryTags.display(tag))
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color.alpine)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(Color.alpine.opacity(0.12), in: Capsule())
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 10)
-            .accessibilityElement(children: .combine)
-            if let subject, let image = model.portraits.image(for: subject) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 140, height: 140)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .frame(maxWidth: .infinity)
-        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
-            if let subject { model.portraits.request(subject) }
-        }
+    /// The peak's facts (height, prominence, place, position) for an entry about one peak.
+    private func loadFacts(_ stored: StoredEntry) {
+        let onMap = stored.mapPeaks(stored.entry.peaks)
+        guard stored.entry.peaks.count == 1, let first = onMap.first else { facts = nil; return }
+        facts = model.peakInfo(first.peak, resolvedID: first.resolvedID)
     }
 
     private func title(_ stored: StoredEntry) -> String {
         let names = stored.entry.peaks.map(\.displayName)
         if !names.isEmpty { return names.joined(separator: " · ") }
         return stored.entry.title ?? stored.stem
-    }
-
-    /// "Climbed · 14 Aug 2026".
-    private func eyebrow(_ entry: PeakEntry) -> String {
-        guard let date = entry.date?.noon else { return entry.status.title }
-        return "\(entry.status.title) · \(date.formatted(.dateTime.day().month(.abbreviated).year()))"
     }
 
     // MARK: Toolbar
@@ -157,11 +86,72 @@ struct EntryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 ShowOnMapButton(peaks: onMap) { model.circleOnMap($0.peak, resolvedID: $0.resolvedID) }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                PeakerButton(peaks: onMap) { item in
+                    if let info = model.peakInfo(item.peak, resolvedID: item.resolvedID) {
+                        model.findInPeakFinder(model.visiblePeak(info))
+                    }
+                }
+            }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("Edit") { edits = true }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("entry.edit")
+        }
+    }
+}
+
+extension PeakEntry {
+    /// "Climbed · 14 Aug 2026".
+    var eyebrow: String {
+        guard let date = date?.noon else { return status.title }
+        return "\(status.title) · \(date.formatted(.dateTime.day().month(.abbreviated).year()))"
+    }
+}
+
+// MARK: - Story
+
+/// What an entry tells: the summary card (track, tour numbers, weather, companions, difficulty, huts), the photos
+/// and the notes. On the entry's page and, for each entry of a peak, on the peak's page.
+struct EntryStory: View {
+    @Environment(AppModel.self) private var model
+    let stored: StoredEntry
+    let onEdit: () -> Void
+    @State private var viewedPhoto: PhotoIndex?
+
+    var body: some View {
+        let entry = stored.entry
+        let photos = EntryPhotos.paths(in: entry.body).map(model.peakBook.photoURL)
+        let notes = EntryPhotos.text(of: entry.body).trimmingCharacters(in: .whitespacesAndNewlines)
+        let summary = SummaryCard(entry: entry)
+        VStack(spacing: 0) {
+            if summary.hasContent {
+                summary
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+            VStack(spacing: 20) {
+                if !photos.isEmpty {
+                    PhotoStrip(urls: photos) { viewedPhoto = PhotoIndex(index: $0) }
+                }
+                if !notes.isEmpty {
+                    MarkdownPreview(text: notes)
+                        .padding(18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                        .padding(.horizontal, 16)
+                }
+                if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
+                    && entry.tags.isEmpty {
+                    Button("Add the tour, photos and notes", systemImage: "square.and.pencil", action: onEdit)
+                        .padding(.top, 8)
+                }
+            }
+            .padding(.top, 20)
+        }
+        .fullScreenCover(item: $viewedPhoto) { viewed in
+            PhotoViewer(urls: photos, selection: viewed.index)
         }
     }
 }
