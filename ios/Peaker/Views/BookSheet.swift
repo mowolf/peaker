@@ -40,6 +40,7 @@ struct BookSheet: View {
 /// (Importing history is in Settings.)
 struct BookHeader: View {
     @Environment(AppModel.self) private var model
+    var collapsed = false
     let onNewEntry: () -> Void
 
     var body: some View {
@@ -62,11 +63,12 @@ struct BookHeader: View {
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
             .accessibilityLabel("Search peaks and entries")
+            .accessibilityIdentifier(collapsed ? "book.collapsedSearch" : "book.search")
             circleButton("New Entry", icon: "plus", action: onNewEntry)
         }
         .padding(.horizontal, 16)
-
     }
 
     private static let fieldHeight: CGFloat = 44

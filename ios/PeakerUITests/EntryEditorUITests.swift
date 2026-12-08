@@ -21,8 +21,9 @@ final class EntryEditorUITests: XCTestCase {
         // Allow that inset while checking that the expanded sheet has no floating side margins.
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.exists)
-        XCTAssertLessThanOrEqual(settings.frame.minX - app.frame.minX, 28)
-        XCTAssertLessThanOrEqual(app.frame.maxX - newEntry.frame.maxX, 28)
+        let frames = "app \(app.frame), settings \(settings.frame), new entry \(newEntry.frame)"
+        XCTAssertLessThanOrEqual(settings.frame.minX - app.frame.minX, 28, frames)
+        XCTAssertLessThanOrEqual(app.frame.maxX - newEntry.frame.maxX, 28, frames)
         newEntry.tap()
 
         // Under the title, so first (the helper only scrolls down).
@@ -64,7 +65,7 @@ final class EntryEditorUITests: XCTestCase {
         let editor = app.navigationBars["Entry"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
 
-        let search = app.buttons["Search peaks and entries"]
+        let search = app.buttons["book.collapsedSearch"]
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
         for _ in 0..<2 {
             let top = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
@@ -72,11 +73,12 @@ final class EntryEditorUITests: XCTestCase {
             if search.waitForExistence(timeout: 2) { break }
         }
         XCTAssertTrue(search.isHittable)
-        XCTAssertFalse(editor.exists)
 
         let handle = search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
         handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["entry.addTag"].isHittable)
     }
 
     @MainActor

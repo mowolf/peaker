@@ -55,7 +55,7 @@ struct PeakBookView: View {
         .accessibilityHidden(collapsed)
         .overlay {
             if collapsed {
-                BookHeader(onNewEntry: newEntry)
+                BookHeader(collapsed: true, onNewEntry: newEntry)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemGroupedBackground))
             }
