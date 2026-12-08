@@ -53,9 +53,6 @@ struct EntryEditorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                titleField
-                peaksRow
-                tagsRow
                 summaryCard
                 photosRow
                 notesCard
@@ -149,45 +146,56 @@ struct EntryEditorView: View {
 
     private var settings: AppSettings { model.settings }
 
-    /// Status pills and the date on the left, the 3D picture of the highest peak on the right.
+    /// Laid out like the entry page's header (`DetailHeader`): the status pills on top, then the date where the
+    /// page has status and date, the title in big, the peaks small below it and the tags, with the peak's 3D
+    /// picture beside them, as large as on the page.
     private var header: some View {
         let subject = PeakPortraits.subject(of: entry)
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    ForEach(PeakEntry.Status.allCases, id: \.self) { status in
-                        let selected = entry.status == status
-                        Button(status.title) { statusBinding.wrappedValue = status }
-                            .font(.footnote.weight(selected ? .bold : .semibold))
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 32)
-                            .foregroundStyle(selected ? Color.white : Color.primary)
-                            .background(selected ? Color.alpine : Color(.tertiarySystemFill), in: Capsule())
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                ForEach(PeakEntry.Status.allCases, id: \.self) { status in
+                    let selected = entry.status == status
+                    Button(status.title) { statusBinding.wrappedValue = status }
+                        .font(.footnote.weight(selected ? .bold : .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .background(selected ? Color.alpine : Color(.tertiarySystemFill), in: Capsule())
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                // The date is only set when picked (no automatic "today").
-                Button {
-                    picksDate = true
-                } label: {
-                    Label(entry.date?.noon?.formatted(date: .long, time: .omitted)
-                          ?? (entry.status == .planned ? String(localized: "Set planned date") : String(localized: "Set date")),
-                          systemImage: "calendar")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .foregroundStyle(Color.alpine)
-                .accessibilityIdentifier("entry.date")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let subject, let image = model.portraits.image(for: subject) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    // No taller than the pills and the date, so the title follows at the usual spacing.
-                    .frame(width: 104, height: 76)
-                    .padding(.top, -6)
-                    .accessibilityHidden(true)
+            HStack(alignment: .bottom, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Where the page shows status and date (its eyebrow). Only set when picked (no "today").
+                    Button {
+                        picksDate = true
+                    } label: {
+                        Label(entry.date?.noon?.formatted(date: .long, time: .omitted)
+                              ?? (entry.status == .planned ? String(localized: "Set planned date") : String(localized: "Set date")),
+                              systemImage: "calendar")
+                            .font(.footnote.weight(.semibold))
+                            .textCase(.uppercase)
+                            .kerning(0.6)
+                    }
+                    .foregroundStyle(Color.alpine)
+                    .accessibilityIdentifier("entry.date")
+                    titleField
+                    peaksRow
+                    tagsRow
+                        .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 10)
+                if let subject, let image = model.portraits.image(for: subject) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 140, height: 140)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -196,17 +204,16 @@ struct EntryEditorView: View {
         }
     }
 
-    /// The entry's title (its `# ` heading): what the page and the list show in big, the peaks then small.
-    /// A tour without a peak is known by it alone ("Hike" after an import, until renamed).
+    /// The entry's title (its `# ` heading), in big as on the page. Without one the page shows the peaks there,
+    /// so they are the placeholder; a tour without a peak is known by it alone ("Hike" after an import).
     private var titleField: some View {
-        TextField(entry.peaks.isEmpty ? String(localized: "Title") : String(localized: "Title (optional)"),
-                  text: $titleText, axis: .vertical)
-            .font(.title2.weight(.heavy))
-            .kerning(-0.5)
+        let peaks = entry.peaks.map(\.displayName).joined(separator: " · ")
+        return TextField(peaks.isEmpty ? String(localized: "Title") : peaks, text: $titleText, axis: .vertical)
+            .font(.system(size: 32, weight: .heavy))
+            .kerning(-0.8)
             .lineLimit(1...3)
             .submitLabel(.done)
             .editableUnderline()
-            .padding(.horizontal, 20)
             .accessibilityIdentifier("entry.title")
             .onChange(of: titleText) { _, text in
                 // A return ends the title (vertical axis: return types a newline).
@@ -223,22 +230,21 @@ struct EntryEditorView: View {
             }
     }
 
-    /// The peaks, each with a remove button: big as the title, smaller under an own title.
+    /// The peaks, small under the title as on the page, each with a remove button.
     private var peaksRow: some View {
-        FlowLayout(spacing: 10, lineSpacing: 6) {
+        FlowLayout(spacing: 8, lineSpacing: 6) {
             ForEach(Array(entry.peaks.enumerated()), id: \.offset) { _, peak in
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text(peak.displayName)
-                        .font(titleText.trimmingCharacters(in: .whitespaces).isEmpty
-                              ? .title2.weight(.heavy) : .headline)
-                        .kerning(-0.5)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     Button {
                         entry.peaks.removeAll { $0 == peak }
                     } label: {
                         Image(systemName: "xmark")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 20)
                             .background(Color(.tertiarySystemFill), in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -247,11 +253,9 @@ struct EntryEditorView: View {
             }
             AddBubble(title: entry.peaks.isEmpty ? String(localized: "Add peak") : String(localized: "Peak")) { showsPeakPicker = true }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, -8)  // belongs to the title above
     }
 
-    /// The tags under the title, as on the entry page.
+    /// The tags, as on the page.
     private var tagsRow: some View {
         FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(Array(entry.tags.enumerated()), id: \.offset) { _, tag in
@@ -261,39 +265,32 @@ struct EntryEditorView: View {
                 .accessibilityLabel("Add tag")
                 .accessibilityIdentifier("entry.addTag")
         }
-        .padding(.horizontal, 20)
-        .padding(.top, -8)
     }
 
-    /// The tour in one card (not for wishlist entries): the track, the numbers in tiles; then weather and
-    /// companions as bubbles, the difficulty and the huts.
+    /// The tour in one card, as on the entry page: the track's profile, the numbers in one row, weather and
+    /// companions, then difficulty and huts as rows (not for wishlist entries, except companions).
     private var summaryCard: some View {
         VStack(spacing: 0) {
             if entry.status != .planned {
                 trackRow
-                    .padding(.horizontal, 16)
-                Divider()
-                // Four tiles on the card's own colour, hairlines between them, both of a row equally tall.
+                Divider().padding(.horizontal, 12)
                 HStack(spacing: 0) {
                     StatField(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit,
                               decimals: 0, value: converted($entry.tour.ascent, settings.elevationValue,
                                                             settings.metres(fromElevation:)))
-                    Divider()
+                    Divider().frame(height: 24)
                     StatField(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit,
                               decimals: 0, value: converted($entry.tour.descent, settings.elevationValue,
                                                             settings.metres(fromElevation:)))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Divider()
-                HStack(spacing: 0) {
+                    Divider().frame(height: 24)
                     StatField(title: "Distance", systemImage: "arrow.left.and.right", unit: settings.distanceUnit,
                               decimals: 2, value: converted($entry.tour.distance, settings.distanceValue,
                                                             settings.kilometres(fromDistance:)))
-                    Divider()
-                    timeTile
+                    Divider().frame(height: 24)
+                    timeField
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                Divider()
+                .padding(.horizontal, 6)
+                Divider().padding(.horizontal, 12)
             }
             FlowLayout {
                 if entry.status != .planned {
@@ -307,10 +304,10 @@ struct EntryEditorView: View {
                                 Label("Weather", systemImage: "sun.max")
                             }
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .lineLimit(1)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
+                        .frame(minHeight: 30)
                         .background(Color.orange.opacity(0.14), in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -324,54 +321,56 @@ struct EntryEditorView: View {
                 AddBubble(title: entry.companions.isEmpty ? String(localized: "Companion") : "") { showsCompanionPicker = true }
                     .accessibilityLabel("Add companion")
                     .accessibilityIdentifier("entry.addCompanion")
+                if entry.status != .planned {
+                    // The moving time, in this line as on the page.
+                    Button {
+                        tourUI.editsTime = .moving
+                    } label: {
+                        Text(entry.tour.movingTime.map { String(localized: "\(TourValues.formatMinutes($0)) moving") } ?? String(localized: "+ moving time"))
+                            .font(.footnote)
+                            .foregroundStyle(entry.tour.movingTime == nil ? Color.alpine : .secondary)
+                            .frame(minHeight: 30)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             if entry.status != .planned {
-                Divider()
+                Divider().padding(.horizontal, 12)
                 difficultyAndHuts
-                    .padding(.horizontal, 16)
             }
         }
         .editorCard()
-        .clipShape(.rect(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 6)
+        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
         .padding(.horizontal, 16)
     }
 
-    /// Total time (tap for the wheels) and, below it, the moving time.
-    private var timeTile: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                tourUI.editsTime = .total
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Time", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(verbatim: entry.tour.time.map(TourValues.formatMinutes) ?? "–")
-                            .font(.title3.weight(.bold).monospacedDigit())
-                        Text("h").font(.subheadline).foregroundStyle(.secondary)
-                    }
+    /// The total time, in the numbers' row; tap for the wheels.
+    private var timeField: some View {
+        Button {
+            tourUI.editsTime = .total
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Image(systemName: "clock")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.alpine)
+                Text(verbatim: entry.tour.time.map(TourValues.formatMinutes) ?? "–")
+                    .font(.headline.monospacedDigit())
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .editableUnderline()
-                }
-                .contentShape(Rectangle())
+                Text("h").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("tour.totalTime")
-            Button {
-                tourUI.editsTime = .moving
-            } label: {
-                Text(entry.tour.movingTime.map { String(localized: "\(TourValues.formatMinutes($0)) moving") } ?? String(localized: "+ moving time"))
-                    .font(.caption)
-                    .foregroundStyle(entry.tour.movingTime == nil ? Color.alpine : .secondary)
-            }
-            .buttonStyle(.plain)
+            .lineLimit(1)
+            .editableUnderline()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Time")
+        .accessibilityIdentifier("tour.totalTime")
     }
 
     /// "Add photos" (from the photo library) first, then the photos; tap to view, touch and hold to remove.
@@ -427,22 +426,22 @@ struct EntryEditorView: View {
         .disabled(addsPhotos)
     }
 
-    /// The track: import it, or its profile with Replace and Remove.
+    /// The track: its profile as on the page, with Replace and Remove below; or the button to import one.
     @ViewBuilder
     private var trackRow: some View {
         if let path = entry.tour.track {
-            VStack(alignment: .leading, spacing: 0) {
-                TrackRow(path: path)
-                    .padding(.vertical, 12)
+            VStack(alignment: .leading, spacing: 10) {
+                TrackRow(path: path, showsName: false)
                 HStack(spacing: 16) {
                     Button("Replace track", systemImage: "arrow.triangle.2.circlepath") { tourUI.importsTrack = true }
                     Button("Remove", systemImage: "trash", role: .destructive) { entry.tour.track = nil }
                         .foregroundStyle(.red)
                     if tourUI.importing { ProgressView() }
                 }
-                .font(.subheadline.weight(.semibold))
-                .padding(.bottom, 12)
+                .font(.footnote.weight(.semibold))
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
         } else {
             Button {
                 tourUI.importsTrack = true
@@ -457,45 +456,39 @@ struct EntryEditorView: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.alpine)
+            .padding(.horizontal, 16)
         }
     }
 
-    /// Difficulty and huts, each a row of bubbles.
+    /// Difficulty and huts as the page's rows (with a remove button), then buttons to add more.
     private var difficultyAndHuts: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            labelledBubbles("Difficulty") {
-                ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { _, text in
-                    TagBubble(text: Difficulty(text).localizedText) { entry.tour.difficulty.removeAll { $0 == text } }
+        VStack(spacing: 0) {
+            ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { index, text in
+                if index > 0 { Divider().padding(.leading, 44) }
+                RouteRow(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
+                         title: Difficulty(text).localizedText, subtitle: String(localized: "Difficulty")) {
+                    entry.tour.difficulty.removeAll { $0 == text }
                 }
-                AddBubble(title: entry.tour.difficulty.isEmpty ? String(localized: "Add") : "") { tourUI.showsDifficulty = true }
+            }
+            ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { index, hut in
+                if index > 0 || !entry.tour.difficulty.isEmpty { Divider().padding(.leading, 44) }
+                RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
+                         subtitle: hut.elevation.map { String(localized: "Hut · \(settings.elevation($0))") } ?? String(localized: "Hut")) {
+                    entry.tour.huts.removeAll { $0 == hut }
+                }
+            }
+            FlowLayout {
+                AddBubble(title: String(localized: "Difficulty")) { tourUI.showsDifficulty = true }
                     .accessibilityLabel("Add difficulty")
                     .accessibilityIdentifier("tour.addDifficulty")
-            }
-            Divider()
-            labelledBubbles("Huts") {
-                ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { _, hut in
-                    TagBubble(text: hut.displayName, systemImage: "house.lodge") {
-                        entry.tour.huts.removeAll { $0 == hut }
-                    }
-                }
-                AddBubble(title: entry.tour.huts.isEmpty ? String(localized: "Hut or place to eat") : "") { tourUI.showsHutPicker = true }
+                AddBubble(title: String(localized: "Hut or place to eat")) { tourUI.showsHutPicker = true }
                     .accessibilityLabel("Add hut or place to eat")
                     .accessibilityIdentifier("tour.addHut")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
         }
-    }
-
-    private func labelledBubbles<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        // The title above the bubbles, like the tiles' titles (a column beside them broke long words).
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            FlowLayout { content() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
     }
 
     /// The notes as they read; tap to write (full screen).

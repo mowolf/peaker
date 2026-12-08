@@ -345,7 +345,7 @@ struct DetailHeader: View {
 }
 
 /// A peak's facts in one card, like the peak book's summary: range and country (as in search), then height,
-/// prominence and the distance and direction from where you are side by side, then the position.
+/// prominence and the distance and direction from where you are side by side.
 struct PeakFactsCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.locale) private var locale
@@ -367,7 +367,7 @@ struct PeakFactsCard: View {
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Divider()
+                if !metrics.isEmpty { Divider() }
             }
             if !metrics.isEmpty {
                 HStack(spacing: 0) {
@@ -387,19 +387,6 @@ struct PeakFactsCard: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Divider()
-            }
-            row(icon: "location") {
-                Text("Position").font(.subheadline).foregroundStyle(.secondary)
-                Text(verbatim: coordinates)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .textSelection(.enabled)
-            }
-            .contextMenu {
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = coordinates }
             }
         }
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
@@ -421,10 +408,6 @@ struct PeakFactsCard: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
-    }
-
-    private var coordinates: String {
-        String(format: "%.5f°, %.5f°", peak.coordinate.latitude, peak.coordinate.longitude)
     }
 
     private var metrics: [(title: String, value: String)] {

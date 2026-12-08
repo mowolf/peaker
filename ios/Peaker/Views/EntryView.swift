@@ -352,6 +352,20 @@ private struct RouteRows: View {
     }
 
     private func row(systemImage: String, tint: Color, title: String, subtitle: String) -> some View {
+        RouteRow(systemImage: systemImage, tint: tint, title: title, subtitle: subtitle)
+    }
+}
+
+/// One route row (difficulty, a hut): the symbol in a small box, the name and what it is. The editor adds a
+/// remove button, so both pages look the same.
+struct RouteRow: View {
+    let systemImage: String
+    let tint: Color
+    let title: String
+    let subtitle: String
+    var onRemove: (() -> Void)?
+
+    var body: some View {
         HStack(spacing: 14) {
             Image(systemName: systemImage)
                 .font(.subheadline.weight(.semibold))
@@ -363,8 +377,19 @@ private struct RouteRows: View {
                 Text(subtitle).font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if let onRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .background(Color(.tertiarySystemFill), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(title)")
+            }
         }
         .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
     }
 }

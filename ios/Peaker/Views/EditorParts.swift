@@ -171,7 +171,7 @@ extension View {
     }
 }
 
-/// A number with its unit, typed in place in a tile of the stats card; empty = not recorded.
+/// A number with its unit, typed in place in the tour card's row of numbers; empty = not recorded.
 struct StatField: View {
     let title: LocalizedStringKey
     let systemImage: String
@@ -182,23 +182,23 @@ struct StatField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: systemImage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                TextField("–", text: $text)
-                    .keyboardType(decimals == 0 ? .numberPad : .decimalPad)
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .focused($focused)
-                Text(unit).font(.subheadline).foregroundStyle(.secondary)
-            }
-            .editableUnderline()
+        // As the entry page shows the number: symbol, value, unit in one line (the title for VoiceOver).
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Image(systemName: systemImage)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Color.alpine)
+            TextField("–", text: $text)
+                .keyboardType(decimals == 0 ? .numberPad : .decimalPad)
+                .font(.headline.monospacedDigit())
+                .focused($focused)
+                .accessibilityLabel(Text(title))
+            Text(unit).font(.caption.weight(.medium)).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        // On the card itself (no own background), as tall as its neighbour in the row.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .lineLimit(1)
+        .editableUnderline()
+        .padding(.horizontal, 8)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .onAppear { text = Self.format(value, decimals) }
