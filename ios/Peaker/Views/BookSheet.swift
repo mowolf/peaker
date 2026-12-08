@@ -12,26 +12,14 @@ struct BookSheet: View {
     static let peekDetent = PresentationDetent.fraction(0.42)
 
     var body: some View {
-        // Paint the content opaque while keeping the system's floating partial
-        // presentation and its edge attachment at the large detent.
         PeakBookView()
-            .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+            .presentationBackground(Color(.systemGroupedBackground))
             .presentationDetents([Self.barDetent, Self.peekDetent, .large], selection: detent)
             .presentationBackgroundInteraction(.enabled(upThrough: Self.peekDetent))
             .presentationContentInteraction(.resizes)
             .interactiveDismissDisabled()
             .presentationDragIndicator(.visible)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bookSheetTop = $0 }
-            // The sheet's whole height (safe areas included): its smallest is the collapsed bar, in which the
-            // search field is centred.
-            .background {
-                Color.clear
-                    .ignoresSafeArea()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        guard height >= 50 else { return }  // not laid out yet
-                        if height < (model.bookBarHeight ?? .infinity) { model.bookBarHeight = height }
-                    }
-            }
             .modifier(AppSheets())
     }
 
@@ -43,12 +31,7 @@ struct BookSheet: View {
             case .full: .large
             }
         }, set: { detent in
-            let next: AppModel.BookDetent = detent == Self.barDetent ? .bar : detent == .large ? .full : .peek
-            let previous = model.bookDetent
-            guard next != previous else { return }
-            // Swiping down returns to search. Programmatic peek transitions retain their destination.
-            if next == .bar || (previous == .full && next == .peek) { model.bookPath = [] }
-            model.bookDetent = next
+            model.bookDetent = detent == Self.barDetent ? .bar : detent == .large ? .full : .peek
         })
     }
 }
@@ -60,13 +43,12 @@ struct BookHeader: View {
     let onNewEntry: () -> Void
 
     var body: some View {
-        // Collapsed to the bar: the same space above and below the field. Otherwise a little less below, where
-        // the list follows.
-        let barInset = max(8, ((model.bookBarHeight ?? 80) - Self.fieldHeight) / 2)
-        let bar = model.bookDetent == .bar
         HStack(spacing: 10) {
             circleButton("Settings", icon: "gearshape") { model.showSettings = true }
-            Button { model.bookPath.append(.search); model.bookDetent = .full } label: {
+            Button {
+                if model.bookPath.last != .search { model.bookPath.append(.search) }
+                model.bookDetent = .full
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                     Text("Peaks and entries").lineLimit(1)
@@ -84,10 +66,7 @@ struct BookHeader: View {
             circleButton("New Entry", icon: "plus", action: onNewEntry)
         }
         .padding(.horizontal, 16)
-        .padding(.top, bar ? barInset : 12)
-        .padding(.bottom, bar ? barInset : 6)
-        .background(Color(.systemGroupedBackground))
-        .animation(.smooth, value: model.bookDetent)
+
     }
 
     private static let fieldHeight: CGFloat = 44
@@ -149,7 +128,8 @@ struct BookSearchView: View {
         .searchFocused($focused)
         .autocorrectionDisabled()
         .task(id: query) { await search() }
-        .onAppear { focused = true }
+        .onAppear { focused = model.bookDetent != .bar }
+        .onChange(of: model.bookDetent) { _, detent in focused = detent == .full }
     }
 
     /// Peaks in all installed peak data (debounced while typing).

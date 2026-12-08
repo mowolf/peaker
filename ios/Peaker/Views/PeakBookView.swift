@@ -27,11 +27,15 @@ struct PeakBookView: View {
 
     var body: some View {
         @Bindable var model = model
+        let collapsed = model.bookDetent == .bar
         NavigationStack(path: $model.bookPath) {
             list
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     BookHeader(onNewEntry: newEntry)
+                        .padding(.top, 12)
+                        .padding(.bottom, 6)
+                        .background(Color(.systemGroupedBackground))
                 }
                 .navigationDestination(for: AppModel.BookRoute.self) { route in
                     switch route {
@@ -44,11 +48,16 @@ struct PeakBookView: View {
                 .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
                 .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
-        // An entry opened (from the list or search): the map behind the sheet goes to its peak.
-        .onChange(of: model.bookPath) { old, new in
-            guard new.count > old.count, case .entry(let fileName)? = new.last,
-                  let stored = model.peakBook.entries.first(where: { $0.fileName == fileName }) else { return }
-            model.previewOnMap(stored)
+        // Keep destination views mounted so a swipe preserves the entry, draft and search query.
+        .opacity(collapsed ? 0 : 1)
+        .allowsHitTesting(!collapsed)
+        .accessibilityHidden(collapsed)
+        .overlay {
+            if collapsed {
+                BookHeader(onNewEntry: newEntry)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+            }
         }
     }
 

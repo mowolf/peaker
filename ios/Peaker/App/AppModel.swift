@@ -108,8 +108,6 @@ final class AppModel {
     var bookPath: [BookRoute] = []
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
-    /// The measured height of the collapsed sheet, used to centre the search bar.
-    var bookBarHeight: CGFloat?
     /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the
     /// finder's map button sits at the same place, so the two modes swap with taps on one spot.
     var finderButtonFraction: CGFloat?
@@ -166,14 +164,6 @@ final class AppModel {
         } else {
             map.highlightedPeakID = peak.id
         }
-    }
-
-    /// An entry opened in the book: the map behind the sheet moves to its first peak.
-    func previewOnMap(_ stored: StoredEntry) {
-        guard let peak = stored.entry.peaks.first, let coordinate = peak.coordinate else { return }
-        map.stopCinematic()
-        map.highlightedPeakID = stored.resolvedIDs.first.flatMap { $0 } ?? peak.id
-        map.focus(on: coordinate, distance: 9, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
     }
 
     /// The map around your position (or the start view, the first time).

@@ -52,6 +52,34 @@ final class EntryEditorUITests: XCTestCase {
     }
 
     @MainActor
+    func testCollapsingBookKeepsOpenEditor() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook"]
+        app.launch()
+        allowSystemAlerts()
+
+        let newEntry = app.buttons["New Entry"]
+        XCTAssertTrue(newEntry.waitForExistence(timeout: 30))
+        newEntry.tap()
+        let editor = app.navigationBars["Entry"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+
+        let search = app.buttons["Search peaks and entries"]
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))
+        for _ in 0..<2 {
+            let top = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: bottom)
+            if search.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(search.isHittable)
+        XCTAssertFalse(editor.exists)
+
+        let handle = search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func open(_ app: XCUIApplication, _ identifier: String, expecting title: String,
                       file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
