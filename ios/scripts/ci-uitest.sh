@@ -32,12 +32,15 @@ for r in runtimes:
     print("iOS", r["version"], r.get("buildversion", "?"), "-", len(phones), "iPhone types, e.g.",
           ", ".join(phones[:4]), file=sys.stderr)
 seen = set()
-for r in runtimes:
-    for name, ident in regular(r.get("supportedDeviceTypes", [])) + regular(known):
-        if (r["identifier"], ident) not in seen:
-            seen.add((r["identifier"], ident))
-            print(r["identifier"], ident, name.replace(" ", "_"))
-' | head -8)
+# Runtimes that list regular iPhones first: some runners also carry device-specific runtimes
+# (e.g. com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4) that run only the iPhone Duo.
+pairs = [(r, name, ident) for r in runtimes for name, ident in regular(r.get("supportedDeviceTypes", []))]
+pairs += [(r, name, ident) for r in runtimes for name, ident in regular(known)]
+for r, name, ident in pairs:
+    if (r["identifier"], ident) not in seen:
+        seen.add((r["identifier"], ident))
+        print(r["identifier"], ident, name.replace(" ", "_"))
+')
 udid="" name=""
 while read -r runtime type candidate; do
   [ -n "$runtime" ] || continue
