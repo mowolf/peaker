@@ -274,3 +274,42 @@ struct EntryTitleTests {
         #expect(e.body == "Notes\n## Later\n")
     }
 }
+
+struct WrittenNotesTests {
+    @Test func hidesTitleAndPhotos() {
+        let e = PeakEntry(date: nil, status: .summited, peaks: [],
+                          body: "# Ackerlspitze\n\nGreat view.\n\n![](Photos/Ackerlspitze.heic)\n")
+        #expect(e.writtenNotes == "Great view.")
+    }
+
+    @Test func editingKeepsTitleAndPhotos() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [],
+                          body: "# Ackerlspitze\n\nGreat view.\n\n![](Photos/Ackerlspitze.heic)\n")
+        e.writtenNotes = "Great view.\n\n- windy"
+        #expect(e.body == "# Ackerlspitze\n\nGreat view.\n\n- windy\n\n![](Photos/Ackerlspitze.heic)\n")
+        #expect(e.title == "Ackerlspitze")
+        #expect(EntryPhotos.paths(in: e.body) == ["Photos/Ackerlspitze.heic"])
+    }
+
+    @Test func roundTripsWhileTyping() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [],
+                          body: "# T\n\nText\n\n![](Photos/a.heic)\n![](Photos/b.heic)\n")
+        for typed in ["Text ", "Text\n", "Text\n\n", "\nText", "", " ", "- a\n- "] {
+            e.writtenNotes = typed
+            #expect(e.writtenNotes == typed)
+            #expect(e.title == "T")
+            #expect(EntryPhotos.paths(in: e.body) == ["Photos/a.heic", "Photos/b.heic"])
+        }
+        var plain = PeakEntry(date: nil, status: .summited, peaks: [])
+        for typed in ["Hi ", "Hi\n", ""] {
+            plain.writtenNotes = typed
+            #expect(plain.writtenNotes == typed)
+        }
+    }
+
+    @Test func photosAmidTextAreHidden() {
+        let e = PeakEntry(date: nil, status: .summited, peaks: [],
+                          body: "Up.\n![](Photos/a.heic)\nDown.\n")
+        #expect(e.writtenNotes == "Up.\nDown.\n")
+    }
+}

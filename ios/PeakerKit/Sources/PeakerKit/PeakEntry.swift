@@ -151,6 +151,36 @@ public struct PeakEntry: Sendable, Equatable {
         return lines.joined(separator: "\n")
     }
 
+    /// What the notes editor shows and edits: the text alone, without the title (it has its own field) and without
+    /// the lines linking photos (they show as pictures above; Markdown image syntax would only confuse). Setting it
+    /// writes the title back on top and the photo lines after the text, so the file still links them.
+    ///
+    /// Exact both ways once written (typing a space or a new line at the end must come back as typed): the body is
+    /// then `# title`, a blank line, the text, a blank line and the photo lines.
+    public var writtenNotes: String {
+        get {
+            var lines = notes.components(separatedBy: "\n")
+            // The photo block at the end, and the blank line before it.
+            let end = lines.last == "" ? lines.count - 2 : lines.count - 1
+            if end >= 0, EntryPhotos.isPhotoLine(lines[end]) {
+                lines.removeSubrange((end + 1)...)
+                while let last = lines.last, EntryPhotos.isPhotoLine(last) { lines.removeLast() }
+                if lines.last == "" { lines.removeLast() }
+            }
+            // Photos amid the text (files written elsewhere) aren't shown either.
+            return lines.filter { !EntryPhotos.isPhotoLine($0) }.joined(separator: "\n")
+        }
+        set {
+            let photoLines = notes.components(separatedBy: "\n").filter(EntryPhotos.isPhotoLine)
+            var body = title.map { "# \($0)\n\n" } ?? ""
+            body += newValue
+            if !photoLines.isEmpty {
+                body += (newValue.isEmpty ? "" : "\n\n") + photoLines.joined(separator: "\n") + "\n"
+            }
+            self.body = body
+        }
+    }
+
     private var lines: [String] { body.components(separatedBy: "\n") }
 
     private static func titleLine(in lines: [String]) -> Int? {

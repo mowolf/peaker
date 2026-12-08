@@ -87,7 +87,7 @@ struct EntryEditorView: View {
         }
         .fullScreenCover(isPresented: $editsNotes) {
             // The page isn't on screen meanwhile (its save task is paused): the notes editor saves as you type.
-            NotesEditorView(text: $entry.body, title: navigationTitle) { _ = save(rename: false) }
+            NotesEditorView(text: $entry.writtenNotes, title: navigationTitle) { _ = save(rename: false) }
         }
         .sheet(isPresented: $showsCompanionPicker) {
             CompanionPickerView(companions: $entry.companions)
