@@ -568,23 +568,12 @@ final class MapModel {
     private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], lines flags: LineFlags) async throws
         -> ModelEntity {
         let size = terrain.textureSize
-        guard let shader = surfaceShader else {
-            return try await makeEntity(mesh: terrain.mesh, texture: terrain.texture, width: size, height: size,
-                                        indices: indices)
-        }
         let mesh = try await makeMesh(terrain.mesh, indices: indices)
         let color = try await TextureResource(image: image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
-        let lines: TextureResource
-        if let raw = try? await rawTexture(terrain.lines, width: size, height: size) {
-            lines = raw
-        } else {
-            lines = try await TextureResource(image: image(terrain.lines, width: size, height: size,
-                                                           space: CGColorSpace(name: CGColorSpace.linearSRGB)!),
-                                              options: .init(semantic: .raw, mipmapsMode: .none))
-        }
-        var material = try CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
+        let lines = try await rawTexture(terrain.lines, width: size, height: size)
+        var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
         material.custom = .init(value: lineParameters(terrain, flags: flags), texture: .init(lines))
         return ModelEntity(mesh: mesh, materials: [material])
@@ -605,11 +594,11 @@ final class MapModel {
                      Float(terrain.size / Double(terrain.textureSize)))
     }
 
-    /// The map's surface shader (`MapSurface.metal`); nil if it can't be loaded (then lines are left out).
-    private static let surfaceShader: CustomMaterial.SurfaceShader? = {
-        guard let device = MTLCreateSystemDefaultDevice(), let library = device.makeDefaultLibrary() else { return nil }
-        return CustomMaterial.SurfaceShader(named: "mapSurface", in: library)
-    }()
+    /// Every device that runs the app has Metal (iOS 27; RealityKit needs it anyway).
+    private static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
+
+    /// The map's surface shader (`MapSurface.metal`, compiled into the app's default library).
+    private static let surfaceShader = CustomMaterial.SurfaceShader(named: "mapSurface", in: device.makeDefaultLibrary()!)
 
     /// Lines shown on the terrain layers.
     @ObservationIgnored private(set) var lineFlags = LineFlags()
@@ -636,9 +625,8 @@ final class MapModel {
         descriptor.mipmapLevelCount = 1
         descriptor.textureUsage = [.shaderRead]
         let texture = try LowLevelTexture(descriptor: descriptor)
-        guard let queue = commandQueue,
-              let buffer = pixels.withUnsafeBytes({ queue.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
-              let commands = queue.makeCommandBuffer()
+        guard let buffer = pixels.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
+              let commands = commandQueue.makeCommandBuffer()
         else { throw CocoaError(.coderInvalidValue) }
         let target = texture.replace(using: commands)
         guard let blit = commands.makeBlitCommandEncoder() else { throw CocoaError(.coderInvalidValue) }
@@ -650,10 +638,10 @@ final class MapModel {
         return try await TextureResource(from: texture)
     }
 
-    private static let commandQueue: MTLCommandQueue? = MTLCreateSystemDefaultDevice()?.makeCommandQueue()
+    private static let commandQueue: MTLCommandQueue = device.makeCommandQueue()!
 
-    private static func image(_ pixels: [UInt8], width: Int, height: Int,
-                              space: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!) throws -> CGImage {
+    private static func image(_ pixels: [UInt8], width: Int, height: Int) throws -> CGImage {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
                                   bytesPerRow: width * 4, space: space,
