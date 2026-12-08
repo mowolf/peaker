@@ -3,33 +3,52 @@
 # closed is usually in there).
 set -uo pipefail
 TMP="${RUNNER_TEMP:-/tmp}"
-# A regular iPhone (e.g. "iPhone 17 Pro") on the newest iOS runtime. The runner's runtime may only come with an
-# "iPhone Duo" simulator (466x678 pt), which floats even large sheets with 8 pt margins and so fails the sheet layout
-# tests: create the device from the runtime's supported device types instead of taking what is installed.
-pick=$(xcrun simctl list runtimes available -j | python3 -c '
-import json, re, sys
-runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable", True)]
-if not runtimes:
-    sys.exit()
-runtime = max(runtimes, key=lambda r: [int(p) for p in r["version"].split(".")])
+# A regular iPhone (e.g. "iPhone 18 Pro") on an iOS 27+ runtime. Runners differ: on some, the iOS 27.2 runtime
+# supports only the "iPhone Duo" (466x678 pt), which floats even large sheets with 8 pt margins and so fails the
+# sheet layout tests. Try every iOS 27+ runtime, newest first, with its regular iPhone types, then the regular
+# types Xcode knows of (a runtime's list may leave some out); create the first that works.
+xcrun simctl list devicetypes -j > "$TMP/devicetypes.json" 2>/dev/null || echo '{"devicetypes": []}' > "$TMP/devicetypes.json"
+candidates=$(xcrun simctl list runtimes available -j | DEVICETYPES="$TMP/devicetypes.json" python3 -c '
+import json, os, re, sys
+def version(r): return [int(p) for p in r["version"].split(".")]
+runtimes = sorted((r for r in json.load(sys.stdin)["runtimes"]
+                   if r.get("platform") == "iOS" and r.get("isAvailable", True) and version(r)[0] >= 27),
+                  key=version, reverse=True)
 def rank(name):
     if re.fullmatch(r"iPhone \d+ Pro", name): return 0
     if re.fullmatch(r"iPhone \d+", name): return 1
     if re.fullmatch(r"iPhone \d+ Pro Max", name): return 2
     return None
-types = [(rank(t["name"]), t["name"], t["identifier"]) for t in runtime.get("supportedDeviceTypes", [])]
-types = sorted((t for t in types if t[0] is not None), key=lambda t: (t[0], [-int(n) for n in re.findall(r"\d+", t[1])]))
-print("iPhone types:", ", ".join(t["name"] for t in runtime.get("supportedDeviceTypes", []) if t["name"].startswith("iPhone")),
-      file=sys.stderr)
-if types:
-    print(runtime["identifier"], types[0][2], types[0][1].replace(" ", "_"))
-')
+def regular(types):
+    found = [(rank(t["name"]), [-int(n) for n in re.findall(r"\d+", t["name"])], t["name"], t["identifier"])
+             for t in types if rank(t["name"]) is not None]
+    return [(name, ident) for _, _, name, ident in sorted(found)]
+try:
+    known = json.load(open(os.environ["DEVICETYPES"])).get("devicetypes", [])
+except Exception:
+    known = []
+for r in runtimes:
+    phones = [t["name"] for t in r.get("supportedDeviceTypes", []) if t["name"].startswith("iPhone")]
+    print("iOS", r["version"], r.get("buildversion", "?"), "-", len(phones), "iPhone types, e.g.",
+          ", ".join(phones[:4]), file=sys.stderr)
+seen = set()
+for r in runtimes:
+    for name, ident in regular(r.get("supportedDeviceTypes", [])) + regular(known):
+        if (r["identifier"], ident) not in seen:
+            seen.add((r["identifier"], ident))
+            print(r["identifier"], ident, name.replace(" ", "_"))
+' | head -8)
 udid="" name=""
-if [ -n "$pick" ]; then
-  read -r runtime type name <<<"$pick"
-  name=${name//_/ }
-  udid=$(xcrun simctl create "Peaker UI ($name)" "$type" "$runtime") || udid=""
-fi
+while read -r runtime type candidate; do
+  [ -n "$runtime" ] || continue
+  candidate=${candidate//_/ }
+  if udid=$(xcrun simctl create "Peaker UI ($candidate)" "$type" "$runtime" 2>/dev/null) && [ -n "$udid" ]; then
+    name=$candidate
+    break
+  fi
+  echo "Could not create $candidate on $runtime"
+  udid=""
+done <<<"$candidates"
 if [ -z "$udid" ]; then
   # Fallback: any installed iPhone of the newest runtime.
   read -r udid name < <(xcrun simctl list devices available -j | python3 -c '
@@ -43,6 +62,9 @@ for runtime in sorted(devices, reverse=True):
 ')
 fi
 if [ -z "$udid" ]; then echo "::error::No iPhone simulator found"; exit 1; fi
+case "$name" in
+  *Duo*|*Fold*) echo "::warning::Only $name is available: its sheets float with margins, the expanded-book width test will fail";;
+esac
 echo "Simulator: $name ($udid)"
 xcrun simctl boot "$udid" 2>/dev/null || true
 
