@@ -29,24 +29,25 @@ struct PeakBookView: View {
         @Bindable var model = model
         let collapsed = model.bookDetent == .bar
         NavigationStack(path: $model.bookPath) {
-            list
-                .toolbar(.hidden, for: .navigationBar)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    BookHeader(onNewEntry: newEntry)
-                        .padding(.top, 12)
-                        .padding(.bottom, 6)
-                        .background(Color(.systemGroupedBackground))
+            VStack(spacing: 0) {
+                BookHeader(onNewEntry: newEntry)
+                    .padding(.top, 12)
+                    .padding(.bottom, 6)
+                list
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: AppModel.BookRoute.self) { route in
+                switch route {
+                case .entry(let fileName): EntryView(fileName: fileName)
+                case .editor(let fileName): editor(for: fileName)
+                case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
+                case .search: BookSearchView()
                 }
-                .navigationDestination(for: AppModel.BookRoute.self) { route in
-                    switch route {
-                    case .entry(let fileName): EntryView(fileName: fileName)
-                    case .editor(let fileName): editor(for: fileName)
-                    case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
-                    case .search: BookSearchView()
-                    }
-                }
-                .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
-                .task { await model.peakBook.reload() }  // pick up edits made in the Files app
+            }
+            .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
+            .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
         // Keep destination views mounted so a swipe preserves the entry, draft and search query.
         .opacity(collapsed ? 0 : 1)
