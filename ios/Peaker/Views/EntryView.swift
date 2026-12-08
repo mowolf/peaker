@@ -144,8 +144,17 @@ struct EntryStory: View {
                 }
                 if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
                     && entry.tags.isEmpty {
-                    Button("Add the tour, photos and notes", systemImage: "square.and.pencil", action: onEdit)
-                        .padding(.top, 8)
+                    // Like the peak page's "Add to your peak book": full width, centred.
+                    Button(action: onEdit) {
+                        Label("Add the tour, photos and notes", systemImage: "plus")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.alpine)
+                    .controlSize(.large)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("entry.addDetails")
                 }
             }
             .padding(.top, 20)

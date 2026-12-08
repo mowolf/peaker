@@ -195,9 +195,10 @@ struct StatField: View {
             }
             .editableUnderline()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        // On the card itself (no own background), as tall as its neighbour in the row.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .onAppear { text = Self.format(value, decimals) }

@@ -188,8 +188,9 @@ struct EntryEditorView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 96, height: 96)
-                    .padding(.top, -8)
+                    // No taller than the pills and the date, so the title follows at the usual spacing.
+                    .frame(width: 104, height: 76)
+                    .padding(.top, -6)
                     .accessibilityHidden(true)
             }
         }
@@ -245,25 +246,28 @@ struct EntryEditorView: View {
         VStack(spacing: 0) {
             if entry.status != .planned {
                 trackRow
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                 Divider()
-                Grid(horizontalSpacing: 1, verticalSpacing: 1) {
-                    GridRow {
-                        StatField(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit,
-                                  decimals: 0, value: converted($entry.tour.ascent, settings.elevationValue,
-                                                                settings.metres(fromElevation:)))
-                        StatField(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit,
-                                  decimals: 0, value: converted($entry.tour.descent, settings.elevationValue,
-                                                                settings.metres(fromElevation:)))
-                    }
-                    GridRow {
-                        StatField(title: "Distance", systemImage: "arrow.left.and.right", unit: settings.distanceUnit,
-                                  decimals: 2, value: converted($entry.tour.distance, settings.distanceValue,
-                                                                settings.kilometres(fromDistance:)))
-                        timeTile
-                    }
+                // Four tiles on the card's own colour, hairlines between them, both of a row equally tall.
+                HStack(spacing: 0) {
+                    StatField(title: "Ascent", systemImage: "arrow.up.right", unit: settings.elevationUnit,
+                              decimals: 0, value: converted($entry.tour.ascent, settings.elevationValue,
+                                                            settings.metres(fromElevation:)))
+                    Divider()
+                    StatField(title: "Descent", systemImage: "arrow.down.right", unit: settings.elevationUnit,
+                              decimals: 0, value: converted($entry.tour.descent, settings.elevationValue,
+                                                            settings.metres(fromElevation:)))
                 }
-                .background(Color(.separator))
+                .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                HStack(spacing: 0) {
+                    StatField(title: "Distance", systemImage: "arrow.left.and.right", unit: settings.distanceUnit,
+                              decimals: 2, value: converted($entry.tour.distance, settings.distanceValue,
+                                                            settings.kilometres(fromDistance:)))
+                    Divider()
+                    timeTile
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
             FlowLayout {
@@ -296,12 +300,13 @@ struct EntryEditorView: View {
                     .accessibilityLabel("Add companion")
                     .accessibilityIdentifier("entry.addCompanion")
             }
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             if entry.status != .planned {
                 Divider()
                 difficultyAndHuts
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
             }
         }
         .editorCard()
@@ -339,9 +344,9 @@ struct EntryEditorView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground))
     }
 
     /// "Add photos" (and the camera) first, then the photos; tap to view, touch and hold to remove.
@@ -459,14 +464,15 @@ struct EntryEditorView: View {
     }
 
     private func labelledBubbles<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // The title above the bubbles, like the tiles' titles (a column beside them broke long words).
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.subheadline)
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .leading)
             FlowLayout { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
     }
 
