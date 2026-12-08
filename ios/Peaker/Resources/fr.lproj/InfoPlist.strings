@@ -1,5 +1,5 @@
 /* Permission prompts (Info.plist); English source: project.yml. */
-"NSCameraUsageDescription" = "Peaker affiche le nom des montagnes sur l’image de l’appareil photo et prend des photos pour votre carnet de sommets.";
+"NSCameraUsageDescription" = "Peaker affiche le nom des montagnes sur l’image de l’appareil photo.";
 "NSPhotoLibraryUsageDescription" = "Peaker affiche les photos prises le jour d’une ascension, pour que vous puissiez les ajouter à son entrée du carnet de sommets. Elles restent sur votre iPhone.";
 "NSLocationWhenInUseUsageDescription" = "Peaker utilise votre position pour déterminer quelles montagnes vous voyez.";
 "NSHealthShareUsageDescription" = "Peaker lit vos entraînements et leurs itinéraires dans Apple Santé pour ajouter vos sorties passées à votre carnet de sommets. Rien ne quitte votre iPhone.";

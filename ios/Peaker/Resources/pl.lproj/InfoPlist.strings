@@ -1,5 +1,5 @@
 /* Permission prompts (Info.plist); English source: project.yml. */
-"NSCameraUsageDescription" = "Peaker pokazuje nazwy gór na obrazie z aparatu i robi zdjęcia do Twojego dziennika szczytów.";
+"NSCameraUsageDescription" = "Peaker pokazuje nazwy gór na obrazie z aparatu.";
 "NSPhotoLibraryUsageDescription" = "Peaker pokazuje zdjęcia zrobione w dniu wejścia, aby można było dodać je do wpisu w dzienniku szczytów. Pozostają na Twoim iPhonie.";
 "NSLocationWhenInUseUsageDescription" = "Peaker używa Twojej lokalizacji, aby ustalić, które góry widzisz.";
 "NSHealthShareUsageDescription" = "Peaker odczytuje treningi i ich trasy z aplikacji Zdrowie, aby dodać Twoje dawne wycieczki do dziennika szczytów. Nic nie opuszcza Twojego iPhone’a.";

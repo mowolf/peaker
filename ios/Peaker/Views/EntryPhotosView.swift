@@ -2,7 +2,7 @@ import PeakerKit
 import SwiftUI
 import UIKit
 
-// Photos of a peak book entry (TODO.md, milestone 14): thumbnails, a full-screen viewer and the camera. The files
+// Photos of a peak book entry (TODO.md, milestone 14): thumbnails and a full-screen viewer. The files
 // live in the peak book's Photos folder and are linked from the entry's Markdown (`EntryPhotos`).
 
 /// Which photo of an entry is open full screen.
@@ -96,49 +96,6 @@ private struct FullPhoto: View {
             image = await Task.detached(priority: .userInitiated) {
                 PhotoEncoder.thumbnail(of: url, maxPixels: PhotoEncoder.maxPixels).map { UIImage(cgImage: $0) }
             }.value
-        }
-    }
-}
-
-/// The system camera, for a photo of the day straight into the entry.
-struct CameraPicker: UIViewControllerRepresentable {
-    let onImage: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraCaptureMode = .photo
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onImage: onImage, dismiss: { dismiss() })
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onImage: (UIImage) -> Void
-        let dismiss: () -> Void
-
-        init(onImage: @escaping (UIImage) -> Void, dismiss: @escaping () -> Void) {
-            self.onImage = onImage
-            self.dismiss = dismiss
-        }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage { onImage(image) }
-            dismiss()
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            dismiss()
         }
     }
 }

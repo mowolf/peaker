@@ -33,7 +33,6 @@ struct EntryEditorView: View {
     @State private var showsDayPhotos = false
     @State private var wantsAllPhotos = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
-    @State private var showsCamera = false
     @State private var addsPhotos = false
     @State private var viewedPhoto: PhotoIndex?
     /// Presented from `EntryView`: called with the entry as saved (maybe renamed) when the editor closes, and when
@@ -114,13 +113,6 @@ struct EntryEditorView: View {
             pickedPhotos = []
             addPhotos(items)
         }
-        .fullScreenCover(isPresented: $showsCamera) {
-            CameraPicker { image in
-                guard let data = image.jpegData(compressionQuality: 0.95) else { return }
-                storePhotos([data])
-            }
-            .ignoresSafeArea()
-        }
         .fullScreenCover(item: $viewedPhoto) { viewed in
             PhotoViewer(urls: photoURLs, selection: viewed.index)
         }
@@ -142,8 +134,8 @@ struct EntryEditorView: View {
             save(rename: false)
         }
         .onDisappear {
-            // Covered by the notes editor, the camera or a photo: still open, so keep the file name.
-            let closes = !editsNotes && !showsCamera && viewedPhoto == nil
+            // Covered by the notes editor or a photo: still open, so keep the file name.
+            let closes = !editsNotes && viewedPhoto == nil
             let saved = save(rename: closes)
             if closes, !isDeleted { onClose?(saved) }
         }
@@ -382,7 +374,7 @@ struct EntryEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// "Add photos" (and the camera) first, then the photos; tap to view, touch and hold to remove.
+    /// "Add photos" (from the photo library) first, then the photos; tap to view, touch and hold to remove.
     private var photosRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
@@ -390,9 +382,6 @@ struct EntryEditorView: View {
                     if entry.date != nil { showsDayPhotos = true } else { showsPhotoPicker = true }
                 }
                     .accessibilityIdentifier("entry.addPhotos")
-                if CameraPicker.isAvailable {
-                    photoButton("Camera", systemImage: "camera") { showsCamera = true }
-                }
                 ForEach(Array(photoURLs.enumerated()), id: \.offset) { index, url in
                     Button {
                         viewedPhoto = PhotoIndex(index: index)

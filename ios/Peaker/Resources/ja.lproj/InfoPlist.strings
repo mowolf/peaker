@@ -1,5 +1,5 @@
 /* Permission prompts (Info.plist); English source: project.yml. */
-"NSCameraUsageDescription" = "Peaker はカメラ映像に山の名前を重ねて表示し、登頂記録用の写真を撮影します。";
+"NSCameraUsageDescription" = "Peaker はカメラ映像に山の名前を重ねて表示します。";
 "NSPhotoLibraryUsageDescription" = "Peaker は登頂した日に撮った写真を表示し、登頂記録に追加できるようにします。写真は iPhone から出ません。";
 "NSLocationWhenInUseUsageDescription" = "Peaker は現在地を使って、見えている山を割り出します。";
 "NSHealthShareUsageDescription" = "Peaker はヘルスケアからワークアウトとそのルートを読み取り、過去の山行を登頂記録に追加します。データは iPhone から出ません。";

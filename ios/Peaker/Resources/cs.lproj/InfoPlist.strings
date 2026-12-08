@@ -1,5 +1,5 @@
 /* Permission prompts (Info.plist); English source: project.yml. */
-"NSCameraUsageDescription" = "Peaker zobrazuje názvy hor přes obraz z fotoaparátu a fotí do tvé vrcholové knihy.";
+"NSCameraUsageDescription" = "Peaker zobrazuje názvy hor přes obraz z fotoaparátu.";
 "NSPhotoLibraryUsageDescription" = "Peaker ukazuje fotky pořízené v den výstupu, abys je mohl přidat k záznamu ve vrcholové knize. Zůstávají v tvém iPhonu.";
 "NSLocationWhenInUseUsageDescription" = "Peaker používá tvou polohu, aby zjistil, které hory vidíš.";
 "NSHealthShareUsageDescription" = "Peaker čte tvé tréninky a jejich trasy z aplikace Zdraví, aby přidal tvé dřívější túry do vrcholové knihy. Nic neopustí tvůj iPhone.";
