@@ -4,7 +4,7 @@ import UIKit
 
 /// A peak's page, laid out like an entry's (`EntryView`): its name and 3D picture on top, its facts (place, height,
 /// prominence, distance, position), then its entries in the peak book, or a button to add one. Top right: the
-/// peak finder, and the peak's state in the peak book (+ to add it, a green tick once climbed, a heart on the
+/// map, the peak finder, and the peak's state in the peak book (+ to add it, a green tick once climbed, a heart on the
 /// wishlist) with the actions for it.
 struct PeakDetailView: View {
     @Environment(AppModel.self) private var model
@@ -154,6 +154,13 @@ struct PeakDetailView: View {
         if !inSheet {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close", systemImage: "xmark", role: .close) { dismiss() }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // On the map, and in the finder: switch to the map with this page in the book sheet.
+            Button("Show on Map", systemImage: "map") {
+                if !inSheet { dismiss() }
+                model.showPeakCard(peak, circle: true)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
