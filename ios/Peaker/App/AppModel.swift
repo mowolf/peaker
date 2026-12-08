@@ -301,12 +301,12 @@ final class AppModel {
 
     func clearSearchTarget() { searchTarget = nil }
 
-    /// Peak details → binoculars: switch to the peak finder with the peak as search target, as if found by
-    /// search. Uses the peak as seen from here when it is visible (its true direction and height).
-    func findInPeakFinder(_ peak: VisiblePeak) {
+    /// The peak finder from the summit of `peak` (the peak page's and the entry page's binoculars): its panorama,
+    /// drawn (the camera doesn't show that place), as on a place picked on the map. Turn the phone or drag to look
+    /// around; the viewpoint chip goes back to your position.
+    func viewFromSummit(_ peak: PeakInfo) {
         selectedPeak = nil
-        screen = .finder
-        find(horizonStore.visiblePeaks.first { $0.id == peak.id } ?? peak)
+        pickViewpoint(peak.coordinate)
     }
 
     /// After a recompute: the target's new direction, or no target if it is no longer visible from here.

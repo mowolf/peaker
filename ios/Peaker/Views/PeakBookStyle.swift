@@ -88,7 +88,7 @@ struct PeakerButton: View {
     var body: some View {
         if peaks.count == 1 {
             Button("Peaker", systemImage: "binoculars") { find(peaks[0]) }
-                .accessibilityLabel("Find in the peak finder")
+                .accessibilityLabel("View from the summit")
         } else if !peaks.isEmpty {
             Menu {
                 ForEach(Array(peaks.enumerated()), id: \.offset) { _, item in
@@ -97,7 +97,7 @@ struct PeakerButton: View {
             } label: {
                 Label("Peaker", systemImage: "binoculars")
             }
-            .accessibilityLabel("Find in the peak finder")
+            .accessibilityLabel("View from the summit")
         }
     }
 }

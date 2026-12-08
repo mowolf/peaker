@@ -165,10 +165,10 @@ struct PeakDetailView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("Peaker", systemImage: "binoculars") {
-                model.findInPeakFinder(visible)
+                model.viewFromSummit(peak)
                 if !inSheet { dismiss() }  // in the book sheet, the card stays for when you come back
             }
-            .accessibilityLabel("Find in the peak finder")
+            .accessibilityLabel("View from the summit")
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {

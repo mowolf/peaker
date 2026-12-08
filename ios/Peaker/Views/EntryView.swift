@@ -89,7 +89,7 @@ struct EntryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 PeakerButton(peaks: onMap) { item in
                     if let info = model.peakInfo(item.peak, resolvedID: item.resolvedID) {
-                        model.findInPeakFinder(model.visiblePeak(info))
+                        model.viewFromSummit(info)
                     }
                 }
             }
