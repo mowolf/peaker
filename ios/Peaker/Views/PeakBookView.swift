@@ -325,9 +325,11 @@ struct BookRow: View {
         }
     }
 
+    /// The entry's own title when it has one, else the peaks (the peaks then go small in the line below).
     private var peaksText: String {
+        if let title = stored.entry.title { return title }
         let names = stored.entry.peaks.map(\.displayName)
-        if names.isEmpty { return stored.entry.title ?? stored.fileName.replacingOccurrences(of: ".md", with: "") }
+        if names.isEmpty { return stored.fileName.replacingOccurrences(of: ".md", with: "") }
         return names.joined(separator: " · ")
     }
 
@@ -339,7 +341,9 @@ struct BookRow: View {
             parts.append(String(localized: "No date"))
         }
         if stored.entry.status == .attempted { parts.append(String(localized: "Attempted")) }
-        if let title = stored.entry.title, title != peaksText { parts.append(title) }
+        if stored.entry.title != nil, !stored.entry.peaks.isEmpty {
+            parts.append(stored.entry.peaks.map(\.displayName).joined(separator: " · "))
+        }
         return parts.isEmpty ? (stored.entry.isLinked ? String(localized: "No notes yet") : String(localized: "Not linked to a peak")) : parts.joined(separator: " · ")
     }
 

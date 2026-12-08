@@ -246,3 +246,31 @@ struct EntryTagsTests {
         #expect(EntryTags.suggestions(["skitour", "sunset"], matching: "#sun", excluding: []) == ["sunset"])
     }
 }
+
+struct EntryTitleTests {
+    @Test func setTitleAddsHeading() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [], body: "Long day.\n")
+        e.title = "Around the lake"
+        #expect(e.body == "# Around the lake\n\nLong day.\n")
+        #expect(e.title == "Around the lake")
+        #expect(e.notes == "Long day.\n")
+    }
+
+    @Test func setTitleOnEmptyBody() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [])
+        e.title = "Hike"
+        #expect(e.body == "# Hike\n")
+        #expect(e.notes == "")
+    }
+
+    @Test func renameAndRemove() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [], body: "# Hike\n\nNotes\n## Later\n")
+        e.title = "Zugspitze via Höllental"
+        #expect(e.body == "# Zugspitze via Höllental\n\nNotes\n## Later\n")
+        e.title = "  "
+        #expect(e.title == nil)
+        #expect(e.body == "Notes\n## Later\n")
+        e.title = nil
+        #expect(e.body == "Notes\n## Later\n")
+    }
+}

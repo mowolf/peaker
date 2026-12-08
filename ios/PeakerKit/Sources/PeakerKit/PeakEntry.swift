@@ -116,16 +116,45 @@ public struct PeakEntry: Sendable, Equatable {
     /// Linked to at least one peak (files without front matter, or without peaks, are not).
     public var isLinked: Bool { !peaks.isEmpty }
 
-    /// The first `# ` heading of the body, if any ("Matterhorn via the Hörnli ridge").
+    /// The first `# ` heading of the body, if any ("Matterhorn via the Hörnli ridge"). Setting it rewrites that
+    /// heading, adds one on top, or (nil, empty) removes it.
     public var title: String? {
-        for line in body.split(separator: "\n", omittingEmptySubsequences: true) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("# ") {
-                let title = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
-                return title.isEmpty ? nil : title
+        get {
+            guard let i = Self.titleLine(in: lines) else { return nil }
+            let title = lines[i].trimmingCharacters(in: .whitespaces).dropFirst(2).trimmingCharacters(in: .whitespaces)
+            return title.isEmpty ? nil : title
+        }
+        set {
+            let text = newValue?.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces) ?? ""
+            var lines = self.lines
+            if let i = Self.titleLine(in: lines) {
+                if text.isEmpty {
+                    lines.remove(at: i)
+                    if i < lines.count, lines[i].trimmingCharacters(in: .whitespaces).isEmpty { lines.remove(at: i) }
+                } else {
+                    lines[i] = "# " + text
+                }
+                body = lines.joined(separator: "\n")
+            } else if !text.isEmpty {
+                body = body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? "# \(text)\n" : "# \(text)\n\n" + body
             }
         }
-        return nil
+    }
+
+    /// The body without the title heading (and the blank line after it): the notes as they read below the title.
+    public var notes: String {
+        var lines = self.lines
+        guard let i = Self.titleLine(in: lines) else { return body }
+        lines.remove(at: i)
+        if i < lines.count, lines[i].trimmingCharacters(in: .whitespaces).isEmpty { lines.remove(at: i) }
+        return lines.joined(separator: "\n")
+    }
+
+    private var lines: [String] { body.components(separatedBy: "\n") }
+
+    private static func titleLine(in lines: [String]) -> Int? {
+        lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("# ") }
     }
 
     // MARK: - File names

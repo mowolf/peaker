@@ -46,7 +46,7 @@ struct EntryView: View {
         let entry = stored.entry
         return ScrollView {
             VStack(spacing: 0) {
-                DetailHeader(eyebrow: entry.eyebrow, title: title(stored),
+                DetailHeader(eyebrow: entry.eyebrow, title: title(stored), subtitle: subtitle(stored),
                              elevation: facts == nil ? entry.peaks.compactMap(\.elevation).max() : nil,
                              tags: entry.tags, subject: PeakPortraits.subject(of: entry))
                 if let facts {
@@ -71,10 +71,18 @@ struct EntryView: View {
         facts = model.peakInfo(first.peak, resolvedID: first.resolvedID)
     }
 
+    /// The entry's own title when it has one ("Zugspitze via Höllental", an imported "Hike" renamed), else the
+    /// peaks.
     private func title(_ stored: StoredEntry) -> String {
+        if let title = stored.entry.title { return title }
         let names = stored.entry.peaks.map(\.displayName)
-        if !names.isEmpty { return names.joined(separator: " · ") }
-        return stored.entry.title ?? stored.stem
+        return names.isEmpty ? stored.stem : names.joined(separator: " · ")
+    }
+
+    /// The peaks, small under the title, when the title is the entry's own.
+    private func subtitle(_ stored: StoredEntry) -> String? {
+        guard stored.entry.title != nil, !stored.entry.peaks.isEmpty else { return nil }
+        return stored.entry.peaks.map(\.displayName).joined(separator: " · ")
     }
 
     // MARK: Toolbar
@@ -123,7 +131,8 @@ struct EntryStory: View {
     var body: some View {
         let entry = stored.entry
         let photos = EntryPhotos.paths(in: entry.body).map(model.peakBook.photoURL)
-        let notes = EntryPhotos.text(of: entry.body).trimmingCharacters(in: .whitespacesAndNewlines)
+        // The title is the page's heading: not again above the notes.
+        let notes = EntryPhotos.text(of: entry.notes).trimmingCharacters(in: .whitespacesAndNewlines)
         let summary = SummaryCard(entry: entry)
         VStack(spacing: 0) {
             if summary.hasContent {

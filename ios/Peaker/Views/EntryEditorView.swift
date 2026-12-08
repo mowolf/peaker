@@ -17,6 +17,8 @@ struct EntryEditorView: View {
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
     @State private var editsNotes = false
+    /// The title as typed (trailing spaces kept while typing); written to the entry's `# ` heading.
+    @State private var titleText: String
     @State private var picksDate = false
     /// Sheets of the Tour section, presented from the form (see `TourUI`).
     @State private var tourUI = TourUI()
@@ -45,12 +47,14 @@ struct EntryEditorView: View {
         opened = stored
         _stored = State(initialValue: stored)
         _entry = State(initialValue: stored.entry)
+        _titleText = State(initialValue: stored.entry.title ?? "")
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                titleField
                 peaksRow
                 tagsRow
                 summaryCard
@@ -146,7 +150,7 @@ struct EntryEditorView: View {
     }
 
     private var navigationTitle: String {
-        entry.peaks.first?.displayName ?? (entry.status == .planned ? String(localized: "Wishlist") : String(localized: "Entry"))
+        entry.title ?? entry.peaks.first?.displayName ?? (entry.status == .planned ? String(localized: "Wishlist") : String(localized: "Entry"))
     }
 
     // MARK: Parts
@@ -200,13 +204,41 @@ struct EntryEditorView: View {
         }
     }
 
-    /// The peaks as the title, each with a remove button.
+    /// The entry's title (its `# ` heading): what the page and the list show in big, the peaks then small.
+    /// A tour without a peak is known by it alone ("Hike" after an import, until renamed).
+    private var titleField: some View {
+        TextField(entry.peaks.isEmpty ? String(localized: "Title") : String(localized: "Title (optional)"),
+                  text: $titleText, axis: .vertical)
+            .font(.title2.weight(.heavy))
+            .kerning(-0.5)
+            .lineLimit(1...3)
+            .submitLabel(.done)
+            .editableUnderline()
+            .padding(.horizontal, 20)
+            .accessibilityIdentifier("entry.title")
+            .onChange(of: titleText) { _, text in
+                // A return ends the title (vertical axis: return types a newline).
+                if text.contains("\n") {
+                    titleText = text.replacingOccurrences(of: "\n", with: "")
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    return
+                }
+                entry.title = text
+            }
+            // Changed in the notes editor (the heading is the first line there).
+            .onChange(of: entry.title) { _, title in
+                if (title ?? "") != titleText.trimmingCharacters(in: .whitespaces) { titleText = title ?? "" }
+            }
+    }
+
+    /// The peaks, each with a remove button: big as the title, smaller under an own title.
     private var peaksRow: some View {
         FlowLayout(spacing: 10, lineSpacing: 6) {
             ForEach(Array(entry.peaks.enumerated()), id: \.offset) { _, peak in
                 HStack(spacing: 6) {
                     Text(peak.displayName)
-                        .font(.title2.weight(.heavy))
+                        .font(titleText.trimmingCharacters(in: .whitespaces).isEmpty
+                              ? .title2.weight(.heavy) : .headline)
                         .kerning(-0.5)
                     Button {
                         entry.peaks.removeAll { $0 == peak }
@@ -224,6 +256,7 @@ struct EntryEditorView: View {
             AddBubble(title: entry.peaks.isEmpty ? String(localized: "Add peak") : String(localized: "Peak")) { showsPeakPicker = true }
         }
         .padding(.horizontal, 20)
+        .padding(.top, -8)  // belongs to the title above
     }
 
     /// The tags under the title, as on the entry page.
@@ -485,7 +518,7 @@ struct EntryEditorView: View {
                 HStack(alignment: .top, spacing: 12) {
                     Group {
                         // Photos show above; their links stay in the text, for other Markdown apps.
-                        let notes = EntryPhotos.text(of: entry.body)
+                        let notes = EntryPhotos.text(of: entry.notes)
                         if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text("Write about the day…").foregroundStyle(.secondary)
                         } else {
