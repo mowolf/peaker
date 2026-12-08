@@ -61,8 +61,10 @@ final class EntryEditorUITests: XCTestCase {
             let bounds = window.frame
             return !book.isEmpty && abs(book.minX - bounds.minX) <= 1 && abs(book.maxX - bounds.maxX) <= 1
         }
+        // The sheet opens small (floating, with side margins) and then expands: on a busy CI runner that can take
+        // well over 5 s. Only the final, expanded state must fill the width.
         let settled = XCTNSPredicateExpectation(predicate: fillsWidth, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed,
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 30), .completed,
                        "Expanded book \(overview.frame), presenting window \(window.frame)")
     }
 
