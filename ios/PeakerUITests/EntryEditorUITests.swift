@@ -17,16 +17,6 @@ final class EntryEditorUITests: XCTestCase {
         let newEntry = app.buttons["New Entry"]
         XCTAssertTrue(newEntry.waitForExistence(timeout: 30), "peak book didn't open")
 
-        // The system may report the icon's accessibility frame inside its button.
-        // Allow that inset while checking that the expanded sheet has no floating side margins.
-        let settings = app.buttons["Settings"]
-        XCTAssertTrue(settings.exists)
-        let window = app.windows.containing(.button, identifier: "New Entry").firstMatch
-        XCTAssertTrue(window.exists, "Could not locate the window presenting the book")
-        let bounds = window.frame
-        let frames = "window \(bounds), app \(app.frame), settings \(settings.frame), new entry \(newEntry.frame)"
-        XCTAssertLessThanOrEqual(settings.frame.minX - bounds.minX, 28, frames)
-        XCTAssertLessThanOrEqual(bounds.maxX - newEntry.frame.maxX, 28, frames)
         newEntry.tap()
 
         // Under the title, so first (the helper only scrolls down).
@@ -53,6 +43,27 @@ final class EntryEditorUITests: XCTestCase {
         open(app, "entry.addCompanion", expecting: "Add companion")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "companions")
+    }
+
+    @MainActor
+    func testExpandedBookFillsWindowWidth() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook"]
+        app.launch()
+        allowSystemAlerts()
+
+        let overview = app.descendants(matching: .any)["book.overview"].firstMatch
+        XCTAssertTrue(overview.waitForExistence(timeout: 30))
+        let window = app.windows.containing(.button, identifier: "New Entry").firstMatch
+        XCTAssertTrue(window.exists)
+        let fillsWidth = NSPredicate { _, _ in
+            let book = overview.frame
+            let bounds = window.frame
+            return !book.isEmpty && abs(book.minX - bounds.minX) <= 1 && abs(book.maxX - bounds.maxX) <= 1
+        }
+        let settled = XCTNSPredicateExpectation(predicate: fillsWidth, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed,
+                       "Expanded book \(overview.frame), presenting window \(window.frame)")
     }
 
     @MainActor

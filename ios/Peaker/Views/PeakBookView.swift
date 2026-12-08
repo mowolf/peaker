@@ -37,6 +37,8 @@ struct PeakBookView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.systemGroupedBackground))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("book.overview")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppModel.BookRoute.self) { route in
                 switch route {
