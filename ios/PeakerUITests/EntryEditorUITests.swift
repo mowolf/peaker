@@ -21,9 +21,12 @@ final class EntryEditorUITests: XCTestCase {
         // Allow that inset while checking that the expanded sheet has no floating side margins.
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.exists)
-        let frames = "app \(app.frame), settings \(settings.frame), new entry \(newEntry.frame)"
-        XCTAssertLessThanOrEqual(settings.frame.minX - app.frame.minX, 28, frames)
-        XCTAssertLessThanOrEqual(app.frame.maxX - newEntry.frame.maxX, 28, frames)
+        let window = app.windows.containing(.button, identifier: "New Entry").firstMatch
+        XCTAssertTrue(window.exists, "Could not locate the window presenting the book")
+        let bounds = window.frame
+        let frames = "window \(bounds), app \(app.frame), settings \(settings.frame), new entry \(newEntry.frame)"
+        XCTAssertLessThanOrEqual(settings.frame.minX - bounds.minX, 28, frames)
+        XCTAssertLessThanOrEqual(bounds.maxX - newEntry.frame.maxX, 28, frames)
         newEntry.tap()
 
         // Under the title, so first (the helper only scrolls down).
