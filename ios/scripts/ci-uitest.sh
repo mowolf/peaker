@@ -70,6 +70,9 @@ case "$name" in
 esac
 echo "Simulator: $name ($udid)"
 xcrun simctl boot "$udid" 2>/dev/null || true
+# A newly created simulator sets itself up on its first boot: wait for that to finish before testing (testing
+# during it crashed SpringBoard on a slow runner, and the next app launch hung until the step's timeout).
+xcrun simctl bootstatus "$udid" -b >/dev/null || echo "::warning::Couldn't confirm that the simulator booted"
 
 xcodebuild test -project ios/Peaker.xcodeproj -scheme Peaker -destination "id=$udid" \
   -derivedDataPath "$TMP/dd-uitest" -resultBundlePath "$TMP/uitests.xcresult" \
