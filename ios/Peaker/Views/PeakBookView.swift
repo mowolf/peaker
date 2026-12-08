@@ -345,7 +345,8 @@ struct BookRow: View {
 
     private var icon: String {
         switch stored.entry.status {
-        case .summited: "checkmark.circle.fill"
+        // A tour without a summit (an imported hike): the tour book side of the peak book.
+        case .summited: stored.entry.isLinked ? "checkmark.circle.fill" : "figure.hiking"
         case .attempted: "arrow.uturn.down.circle"
         case .planned: stored.entry.isLinked ? "heart.fill" : "doc.text"
         }

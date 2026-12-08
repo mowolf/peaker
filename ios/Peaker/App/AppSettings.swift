@@ -70,6 +70,10 @@ final class AppSettings {
     var mapRivers: Bool { didSet { defaults.set(mapRivers, forKey: "mapRivers") } }
     /// Peaks labelled on the map: all, or only those in the peak book.
     var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
+    /// The peak book's tracks on the map.
+    var mapTracks: Bool { didSet { defaults.set(mapTracks, forKey: "mapTracks") } }
+    /// Look for new Apple Health workouts when the app opens, and offer them for import.
+    var autoImportHealth: Bool { didSet { defaults.set(autoImportHealth, forKey: "autoImportHealth") } }
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
@@ -84,6 +88,8 @@ final class AppSettings {
         mapContours = defaults.object(forKey: "mapContours") as? Bool ?? false
         mapRivers = defaults.object(forKey: "mapRivers") as? Bool ?? true
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
+        mapTracks = defaults.object(forKey: "mapTracks") as? Bool ?? true
+        autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
     }
 
     /// Language for peak names: the device's language (OSM/Wikidata `name:<code>`).

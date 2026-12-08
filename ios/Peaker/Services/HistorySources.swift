@@ -15,6 +15,8 @@ struct OriginalFile: Sendable {
 }
 
 typealias FoundActivity = @Sendable (Activity, OriginalFile?) async -> Void
+/// True for source keys read in an earlier import (`ImportLog.seen`): not read again.
+typealias SkipActivity = @Sendable (String) -> Bool
 
 /// What a source couldn't hand over.
 struct ScanCounts: Sendable {
@@ -22,6 +24,8 @@ struct ScanCounts: Sendable {
     var failed = 0
     /// Read fine but without a track: indoor activities, empty routes.
     var empty = 0
+    /// Read in an earlier import, so not read again.
+    var skipped = 0
 
     mutating func count(_ error: Error) {
         if ActivityFile.isEmpty(error) { empty += 1 } else { failed += 1 }
@@ -30,6 +34,7 @@ struct ScanCounts: Sendable {
     mutating func add(_ other: ScanCounts) {
         failed += other.failed
         empty += other.empty
+        skipped += other.skipped
     }
 }
 
@@ -44,7 +49,7 @@ enum HistoryFiles {
 
     /// Read every track in `urls`: files, folders (recursively) and ZIPs (also ZIPs inside ZIPs, as Garmin's export
     /// has them). Strava's `activities.csv` (in a ZIP or an unzipped folder) gives names and kinds.
-    nonisolated static func scan(_ urls: [URL], found: FoundActivity) async -> ScanCounts {
+    nonisolated static func scan(_ urls: [URL], skip: SkipActivity, found: FoundActivity) async -> ScanCounts {
         var counts = ScanCounts()
         for url in urls {
             if Task.isCancelled { break }
@@ -52,12 +57,16 @@ enum HistoryFiles {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             if isFolder {
-                counts.add(await scanFolder(url, found: found))
+                counts.add(await scanFolder(url, skip: skip, found: found))
             } else if url.pathExtension.lowercased() == "zip" {
-                counts.add(await scanZip(url, found: found))
+                counts.add(await scanZip(url, skip: skip, found: found))
             } else {
+                // A single file: its name and size, wherever it lies.
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                let key = "file:\(url.lastPathComponent)#\(size)"
+                if skip(key) { counts.skipped += 1; continue }
                 do {
-                    try await read(try contents(of: url), fileName: url.lastPathComponent, source: url.path,
+                    try await read(try contents(of: url), fileName: url.lastPathComponent, source: key,
                                    info: nil, origin: nil, found: found)
                 } catch {
                     counts.count(error)
@@ -67,7 +76,7 @@ enum HistoryFiles {
         return counts
     }
 
-    private static func scanFolder(_ folder: URL, found: FoundActivity) async -> ScanCounts {
+    private static func scanFolder(_ folder: URL, skip: SkipActivity, found: FoundActivity) async -> ScanCounts {
         let files = filesIn(folder)
         // An unzipped Strava archive: the list next to the activities folder.
         var info: [String: StravaArchive.Info] = [:]
@@ -84,13 +93,18 @@ enum HistoryFiles {
             if Task.isCancelled { break }
             let name = url.lastPathComponent
             if name.lowercased().hasSuffix(".zip") {
-                counts.add(await scanZip(url, found: found))
+                counts.add(await scanZip(url, skip: skip, found: found))
             } else if ActivityFile.isTrackFile(name) {
                 let path = url.standardizedFileURL.path
+                // The path inside the picked folder: the same wherever the folder is.
+                let root = folder.standardizedFileURL.path
+                let relative = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : "/" + name
+                let key = "\(origin)\(relative)"
+                if skip(key) { counts.skipped += 1; continue }
                 // The user may have unpacked the ".gz" files.
                 let meta = info[path] ?? info[path + ".gz"]
                 do {
-                    try await read(try contents(of: url), fileName: name, source: path, info: meta, origin: origin,
+                    try await read(try contents(of: url), fileName: name, source: key, info: meta, origin: origin,
                                    found: found)
                 } catch {
                     counts.count(error)
@@ -135,14 +149,15 @@ enum HistoryFiles {
         return try result.get()
     }
 
-    private static func scanZip(_ url: URL, found: FoundActivity) async -> ScanCounts {
+    private static func scanZip(_ url: URL, skip: SkipActivity, found: FoundActivity) async -> ScanCounts {
         guard let data = try? contents(of: url, mapped: true), let zip = try? ZipArchive(data) else {
             return ScanCounts(failed: 1)
         }
-        return await scanZip(zip, label: url.lastPathComponent, depth: 0, found: found)
+        return await scanZip(zip, label: url.lastPathComponent, depth: 0, skip: skip, found: found)
     }
 
-    private static func scanZip(_ zip: ZipArchive, label: String, depth: Int, found: FoundActivity) async -> ScanCounts {
+    private static func scanZip(_ zip: ZipArchive, label: String, depth: Int, skip: SkipActivity,
+                                found: FoundActivity) async -> ScanCounts {
         let entries = zip.entries.filter { !$0.isDirectory && !$0.path.hasPrefix("__MACOSX/") }
         var info: [String: StravaArchive.Info] = [:]
         for entry in entries where entry.fileName == "activities.csv" {
@@ -159,13 +174,16 @@ enum HistoryFiles {
             let name = entry.fileName
             if name.lowercased().hasSuffix(".zip"), depth < 3 {
                 if let data = try? zip.contents(of: entry), let inner = try? ZipArchive(data) {
-                    counts.add(await scanZip(inner, label: label, depth: depth + 1, found: found))
+                    counts.add(await scanZip(inner, label: label, depth: depth + 1, skip: skip, found: found))
                 } else {
                     counts.failed += 1
                 }
             } else if ActivityFile.isTrackFile(name) {
+                // Strava's archive: "Strava/activities/123.gpx.gz", the same in every archive of the account.
+                let key = "\(origin)/\(entry.path)"
+                if skip(key) { counts.skipped += 1; continue }
                 do {
-                    try await read(try zip.contents(of: entry), fileName: name, source: "\(label)/\(entry.path)",
+                    try await read(try zip.contents(of: entry), fileName: name, source: key,
                                    info: info[entry.path] ?? info[entry.path + ".gz"], origin: origin, found: found)
                 } catch {
                     counts.count(error)
@@ -203,17 +221,30 @@ enum HealthHistory {
         var errorDescription: String? { String(localized: "Apple Health isn't available on this device.") }
     }
 
-    /// Asks for read access to workouts and routes, then hands over every workout that has a route, newest first.
-    nonisolated static func scan(found: FoundActivity) async throws -> ScanCounts {
+    /// Asks for read access to workouts and routes.
+    nonisolated static func authorize() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { throw Failure.unavailable }
+        try await HKHealthStore().requestAuthorization(toShare: [],
+                                                       read: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()])
+    }
+
+    /// Asks for read access, then hands over every workout with a route that was added to Health after `anchor`
+    /// (all of them without one) and isn't skipped, newest first. Returns the counts and the new anchor (archived),
+    /// to store once the user has reviewed what was found.
+    nonisolated static func scan(after anchor: Data?, skip: SkipActivity,
+                                 found: FoundActivity) async throws -> (ScanCounts, Data?) {
+        try await authorize()
         let store = HKHealthStore()
-        try await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()])
-        let workouts = try await HKSampleQueryDescriptor(predicates: [.workout()],
-                                                         sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)])
+        let previous = anchor.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0) }
+        let changes = try await HKAnchoredObjectQueryDescriptor(predicates: [.workout()], anchor: previous)
             .result(for: store)
+        let newAnchor = try? NSKeyedArchiver.archivedData(withRootObject: changes.newAnchor, requiringSecureCoding: true)
+        let workouts = changes.addedSamples.sorted { $0.startDate > $1.startDate }
         var counts = ScanCounts()
         for workout in workouts {
             if Task.isCancelled { break }
+            let key = "health:\(workout.uuid.uuidString)"
+            if skip(key) { counts.skipped += 1; continue }
             do {
                 let routes = try await HKSampleQueryDescriptor(
                     predicates: [.sample(type: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: workout))],
@@ -231,8 +262,7 @@ enum HealthHistory {
                 // No route: indoor, or the app that wrote the workout didn't save one. Not counted: most workouts
                 // of most people are like this.
                 guard !track.isEmpty else { continue }
-                let activity = Activity(source: "health:\(workout.uuid.uuidString)", name: nil,
-                                        kind: kind(workout.workoutActivityType), track: track,
+                let activity = Activity(source: key, name: nil, kind: kind(workout.workoutActivityType), track: track,
                                         origin: workout.sourceRevision.source.name)
                 await found(activity, nil)
             } catch {
@@ -240,7 +270,7 @@ enum HealthHistory {
                 counts.failed += 1
             }
         }
-        return counts
+        return (counts, newAnchor)
     }
 
     private static func point(_ l: CLLocation) -> Track.Point {

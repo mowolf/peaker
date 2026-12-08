@@ -16,13 +16,20 @@ struct HistoryCandidate: Identifiable, Sendable {
     /// Peaks the track passes, highest first.
     var peaks: [PeakInfo]
     var fingerprint: HistoryImport.Fingerprint
+    /// Source keys of the activity and of copies dropped for it (`ImportLog.seen`).
+    var keys: [String]
     var file: URL
     var fileExtension: String
     /// Already in the peak book (same day and peak, or same day and distance).
     var isKnown = false
 
-    /// Picked unless already in the peak book, without a date (a planned route), or not about a summit.
-    var isPickedByDefault: Bool { !isKnown && day != nil && !peaks.isEmpty && kind.isPickedByDefault }
+    /// Picked unless already in the peak book, without a date (a planned route), or neither a summit nor a tour.
+    var isPickedByDefault: Bool {
+        HistoryImport.isPickedByDefault(kind: kind, hasPeaks: !peaks.isEmpty, hasDate: day != nil, isKnown: isKnown)
+    }
+
+    /// Summits and tours; runs, rides and walks without a summit only with "Show all activities".
+    var isShownByDefault: Bool { HistoryImport.isShownByDefault(kind: kind, hasPeaks: !peaks.isEmpty) }
 
     func title(language: String?) -> String {
         if !peaks.isEmpty {
@@ -57,7 +64,8 @@ struct HistoryCandidate: Identifiable, Sendable {
         try (original?.data ?? GPXWriter.gpx(track, name: activity.name)).write(to: file)
         return HistoryCandidate(id: id, name: activity.name, kind: activity.kind, origin: activity.origin,
                                 day: TrackStats.day(of: track), start: activity.start, stats: stats, peaks: peaks,
-                                fingerprint: HistoryImport.Fingerprint(track), file: file, fileExtension: ext)
+                                fingerprint: HistoryImport.Fingerprint(track), keys: [activity.source], file: file,
+                                fileExtension: ext)
     }
 }
 
@@ -76,23 +84,64 @@ final class HistoryImporter {
     private(set) var failed = 0
     /// Files without a track (indoor activities).
     private(set) var empty = 0
+    /// Read in an earlier import and skipped.
+    private(set) var skipped = 0
     private(set) var processed = 0
     private(set) var imported = 0
     private(set) var importTotal = 0
     private(set) var error: String?
+    /// Skip what earlier imports read (`ImportLog`); off reads everything again.
+    var skipsSeen = true
+    /// Started by the automatic check for new Apple Health workouts, not by the user.
+    let isAutomatic: Bool
+    /// Called when reading ends (found tours to review, or nothing, or an error).
+    @ObservationIgnored var onScanFinished: (@MainActor (HistoryImporter) -> Void)?
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var known: [HistoryImport.Known] = []
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("HistoryImport", isDirectory: true)
+    @ObservationIgnored private weak var record: TourImports?
+    /// Apple Health's anchor after a complete read, stored once the user has reviewed what was found.
+    @ObservationIgnored private var healthAnchor: Data?
+    @ObservationIgnored private var scanCompleted = false
+    /// Each importer its own folder: the automatic check may run next to an import the user started.
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("HistoryImport-\(UUID().uuidString)", isDirectory: true)
+
+    init(isAutomatic: Bool = false) {
+        self.isAutomatic = isAutomatic
+    }
 
     func scanFiles(_ urls: [URL], app: AppModel) {
         source = .files
-        scan(app: app) { found in await HistoryFiles.scan(urls, found: found) }
+        let seen = skipsSeen ? app.imports.log.seen : []
+        scan(app: app) { found in
+            await HistoryFiles.scan(urls, skip: { seen.contains($0) }, found: found)
+        }
     }
 
     func scanHealth(app: AppModel) {
         source = .health
-        scan(app: app) { found in try await HealthHistory.scan(found: found) }
+        let seen = skipsSeen ? app.imports.log.seen : []
+        let anchor = skipsSeen ? app.imports.log.healthAnchor : nil
+        scan(app: app) { [self] found in
+            let (counts, newAnchor) = try await HealthHistory.scan(after: anchor, skip: { seen.contains($0) }, found: found)
+            await self.setHealthAnchor(newAnchor)
+            return counts
+        }
+    }
+
+    private func setHealthAnchor(_ anchor: Data?) { healthAnchor = anchor }
+
+    /// Remember every tour of this review (imported or left out) and, after a complete read of Apple Health, where
+    /// it ended: the next import reads only what is new.
+    func finishReview() {
+        guard let record else { return }
+        let newest = candidates.compactMap(\.start).max()
+        record.update { log in
+            log.record(keys: candidates.flatMap(\.keys), newest: newest, source: source == .health ? "health" : "files")
+            if source == .health, scanCompleted, let healthAnchor { log.healthAnchor = healthAnchor }
+        }
+        self.record = nil  // once
     }
 
     /// Stop reading and review what was found so far (or stop importing).
@@ -113,7 +162,11 @@ final class HistoryImporter {
         selected = []
         failed = 0
         empty = 0
+        skipped = 0
         error = nil
+        healthAnchor = nil
+        scanCompleted = false
+        record = app.imports
         known = app.peakBook.entries.map { stored in
             HistoryImport.Known(date: stored.entry.date, peakIDs: Set(stored.peakIDs), distance: stored.entry.tour.distance)
         }
@@ -150,12 +203,14 @@ final class HistoryImporter {
         // The same tour from two sources: keep the copy with more points.
         if let i = candidates.firstIndex(where: { $0.fingerprint.isSameTour(as: c.fingerprint) }) {
             guard c.fingerprint.points > candidates[i].fingerprint.points else {
+                candidates[i].keys += c.keys
                 try? FileManager.default.removeItem(at: c.file)
                 return
             }
             let old = candidates[i]
             selected.remove(old.id)
             try? FileManager.default.removeItem(at: old.file)
+            c.keys += old.keys
             candidates[i] = c
         } else {
             let at = candidates.firstIndex { ($0.start ?? .distantPast) < (c.start ?? .distantPast) } ?? candidates.endIndex
@@ -170,18 +225,26 @@ final class HistoryImporter {
         guard phase == .scanning else { return }  // cancelled and closed meanwhile
         failed += counts.failed
         empty += counts.empty
+        skipped += counts.skipped
+        // "Stop and Review" leaves the rest unread: Apple Health's anchor would skip it next time.
+        scanCompleted = !(task?.isCancelled ?? false)
         phase = .review
+        // Nothing new: remember where Apple Health's read ended all the same.
+        if candidates.isEmpty, scanCompleted { finishReview() }
+        onScanFinished?(self)
     }
 
     private func fail(_ message: String) {
         guard phase == .scanning else { return }
         error = message
         phase = candidates.isEmpty ? .start : .review
+        onScanFinished?(self)
     }
 
     // MARK: Writing entries
 
     func importSelected(into book: PeakBook, language: String?) {
+        finishReview()
         let chosen = candidates.filter { selected.contains($0.id) }
             .sorted { ($0.start ?? .distantPast) < ($1.start ?? .distantPast) }
         importTotal = chosen.count
@@ -269,13 +332,18 @@ final class HistoryImporter {
 struct HistoryImportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var importer = HistoryImporter()
+    @State private var importer: HistoryImporter
     @State private var pickingFiles = false
+
+    /// - Parameter importer: one that already read something (the automatic check's new tours); nil starts afresh.
+    init(importer: HistoryImporter? = nil) {
+        _importer = State(initialValue: importer ?? HistoryImporter())
+    }
 
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Import History")
+                .navigationTitle(importer.isAutomatic ? "New Tours" : "Import History")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -283,7 +351,8 @@ struct HistoryImportView: View {
                             // Closing now would leave the entries written so far without saying how many.
                             Button("Stop", systemImage: "stop.fill") { importer.stop() }
                         } else {
-                            Button(importer.phase == .done ? "Done" : "Cancel", systemImage: "xmark") {
+                            Button(importer.phase == .done ? "Done" : importer.isAutomatic ? "Later" : "Cancel",
+                                   systemImage: "xmark") {
                                 importer.cancel()
                                 dismiss()
                             }
@@ -308,7 +377,8 @@ struct HistoryImportView: View {
     private var content: some View {
         switch importer.phase {
         case .start:
-            HistorySourceList(pickFiles: { pickingFiles = true }, readHealth: { importer.scanHealth(app: model) })
+            HistorySourceList(importer: importer, pickFiles: { pickingFiles = true },
+                              readHealth: { importer.scanHealth(app: model) })
         case .scanning:
             HistoryScanProgress(importer: importer)
         case .review:
@@ -338,10 +408,14 @@ struct HistoryImportView: View {
 
 /// Where the history comes from, with how to get each service's data out.
 private struct HistorySourceList: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var importer: HistoryImporter
     let pickFiles: () -> Void
     let readHealth: () -> Void
 
     var body: some View {
+        @Bindable var settings = model.settings
+        let log = model.imports.log
         List {
             Section {
                 Button(action: pickFiles) {
@@ -365,7 +439,28 @@ private struct HistorySourceList: View {
                     }
                 }
             } footer: {
-                Text("Every tour becomes a peak book entry with its track, ascent, distance and times, and the peaks it passes (in the countries you downloaded). You review the list first; tours already in your peak book are left out.")
+                Text("Every tour becomes a peak book entry with its track, ascent, distance and times, and the peaks it passes (in the countries you downloaded). Hikes and ski tours without a summit come in too. You review the list first; tours already in your peak book are left out.")
+            }
+
+            if !log.isEmpty {
+                Section {
+                    Toggle("Only new tours", isOn: $importer.skipsSeen)
+                } footer: {
+                    if let last = log.lastImport {
+                        Text("Last import: \(last.formatted(date: .abbreviated, time: .shortened)). Tours you reviewed before (imported or not) are skipped, so reading is quick. Turn off to read everything again.")
+                    }
+                }
+            }
+
+            if HealthHistory.isAvailable {
+                Section {
+                    Toggle("Check Apple Health for new tours", isOn: $settings.autoImportHealth)
+                        .onChange(of: settings.autoImportHealth) { _, on in
+                            if on { Task { await model.imports.enableAutomatic(app: model) } }
+                        }
+                } footer: {
+                    Text("When you open Peaker, it looks for new workouts with a route and shows what it would import, so you choose.")
+                }
             }
 
             Section("From other apps") {
@@ -420,11 +515,12 @@ private struct HistoryScanProgress: View {
 
 private struct HistoryReview: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @Bindable var importer: HistoryImporter
-    @State private var onlySummits = true
+    @State private var showsAll = false
 
     private var shown: [HistoryCandidate] {
-        onlySummits ? importer.candidates.filter { !$0.peaks.isEmpty } : importer.candidates
+        showsAll ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
     }
 
     var body: some View {
@@ -434,7 +530,7 @@ private struct HistoryReview: View {
         let years = byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
         List {
             Section {
-                Toggle("Only tours with a summit", isOn: $onlySummits.animation())
+                Toggle("Show all activities", isOn: $showsAll.animation())
             } footer: {
                 Text(summary)
             }
@@ -465,25 +561,41 @@ private struct HistoryReview: View {
         .safeAreaInset(edge: .bottom) {
             let count = importer.selected.count
             Button {
-                importer.importSelected(into: model.peakBook, language: model.settings.peakLanguage)
+                if count == 0 {
+                    // Nothing wanted: remember these as reviewed, so they aren't offered again.
+                    importer.finishReview()
+                    importer.cancel()
+                    dismiss()
+                } else {
+                    importer.importSelected(into: model.peakBook, language: model.settings.peakLanguage)
+                }
             } label: {
-                Text("Import ^[\(count) Tour](inflect: true)")
-                    .frame(maxWidth: .infinity)
+                Group {
+                    if count == 0 {
+                        Text("Don't Import These")
+                    } else {
+                        Text("Import ^[\(count) Tour](inflect: true)")
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
             // The accent colour is white in dark mode: a prominent button needs its own colour, or its white label
             // disappears on a white button.
-            .tint(.green)
+            .tint(count == 0 ? .gray : .green)
             .controlSize(.large)
-            .disabled(count == 0)
+            .disabled(importer.candidates.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
     }
 
     private var emptyMessage: String {
-        if onlySummits && !importer.candidates.isEmpty {
-            return String(localized: "None of the tours passes a peak of the countries you downloaded.")
+        if !showsAll && !importer.candidates.isEmpty {
+            return String(localized: "No hikes or tours, and none of the activities passes a peak of the countries you downloaded.")
+        }
+        if importer.skipped > 0 {
+            return String(localized: "Nothing new since your last import.")
         }
         if importer.source == .health {
             return String(localized: "Apple Health has no workouts with a route, or Peaker may not read them: Settings › Health › Data Access & Devices › Peaker.")
@@ -499,6 +611,7 @@ private struct HistoryReview: View {
         if known > 0 { parts.append(String(localized: "\(known) are already in your peak book.")) }
         if importer.failed > 0 { parts.append(String(localized: "\(importer.failed) couldn't be read.")) }
         if importer.empty > 0 { parts.append(String(localized: "\(importer.empty) had no track (indoor activities).")) }
+        if importer.skipped > 0 { parts.append(String(localized: "\(importer.skipped) read before were skipped.")) }
         if model.packs.installed.isEmpty { parts.append(String(localized: "Download countries to find the peaks on your tours.")) }
         return parts.joined(separator: " ")
     }

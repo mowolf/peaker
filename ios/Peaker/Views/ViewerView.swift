@@ -90,7 +90,7 @@ private struct ViewerSheets: ViewModifier {
                 PeakSearchView()
                     .presentationDetents([.medium, .large])
             }
-            .modifier(AppSheets())
+            .modifier(AppSheets(screen: .finder))
     }
 }
 
@@ -98,10 +98,20 @@ private struct ViewerSheets: ViewModifier {
 /// presented from a view, and the book sheet always is); in the finder from the finder itself.
 struct AppSheets: ViewModifier {
     @Environment(AppModel.self) private var model
+    /// The screen this is presented from: the new tours' sheet shows on the current one only.
+    let screen: AppModel.Screen
 
     func body(content: Content) -> some View {
         @Bindable var model = model
         content
+            // New Apple Health tours found by the automatic check, to pick from.
+            .sheet(isPresented: Binding(get: {
+                model.imports.pending != nil && model.screen == screen && !model.showSettings && !model.showDownloads
+            }, set: { shown in
+                if !shown { model.imports.pending = nil }
+            })) {
+                if let importer = model.imports.pending { HistoryImportView(importer: importer) }
+            }
             .sheet(isPresented: $model.showDownloads, onDismiss: { model.downloadCountryCode = nil }) {
                 DownloadsView(mapCountryCode: model.downloadCountryCode)
             }
@@ -150,7 +160,10 @@ private struct SensorLifecycle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scenePhase) { _, phase in model.setActive(phase == .active && model.screen == .finder) }
+            .onChange(of: scenePhase) { _, phase in
+                model.setActive(phase == .active && model.screen == .finder)
+                if phase == .active { model.imports.checkAutomatically(app: model) }
+            }
             .onChange(of: model.screen) { _, screen in model.setActive(screen == .finder) }
             .onAppear { model.setActive(model.screen == .finder) }
     }

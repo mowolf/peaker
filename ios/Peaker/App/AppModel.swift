@@ -18,8 +18,12 @@ final class AppModel {
     let horizonStore = HorizonStore()
     /// Climbed peaks, wishlist and diary entries (Markdown files in Documents).
     let peakBook = PeakBook()
+    /// What earlier imports read, and the automatic check for new Apple Health workouts.
+    let imports = TourImports()
     /// The 3D map (kept while closed, so reopening shows the same place at once).
     let map = MapModel()
+    /// The peak book's tracks, simplified for the map.
+    let mapTracks = MapTracks()
     /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data.
     @ObservationIgnored private(set) lazy var portraits = PeakPortraits(tileLoader: horizonStore.tileLoader,
                                                                          packs: packs)
@@ -453,6 +457,7 @@ final class AppModel {
         await recompute(force: true)
         await catalog
         await book
+        imports.checkAutomatically(app: self)
     }
 
     /// Turn automatic direction (gyro + compass) on or off. Turning it off keeps the current view.

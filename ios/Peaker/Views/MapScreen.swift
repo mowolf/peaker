@@ -19,6 +19,7 @@ struct MapScreen: View {
     /// Drag translation when panning resumed after a tilt, so the map doesn't jump.
     @State private var dragOrigin: CGSize = .zero
     @State private var labelMemory = MapLabelMemory()
+    @State private var trackMemory = MapTrackMemory()
 
     var body: some View {
         let map = model.map
@@ -34,6 +35,7 @@ struct MapScreen: View {
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
                     guard !startupOverview else { return }
+                    drawTracks(&context, size: size)
                     drawLeaders(&context, labels: labels)
                     let marked = drawBookMarkers(&context, size: size)
                     drawPosition(&context, size: size)
@@ -48,6 +50,10 @@ struct MapScreen: View {
                     model.map.stopCinematic()
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
                         select(hit.peak)
+                    } else if !startupOverview, let entry = trackHit(at: point, size: size) {
+                        // A track: its entry in the book sheet.
+                        model.bookPath = [.entry(entry)]
+                        if model.bookDetent == .bar { model.bookDetent = .peek }
                     }
                 }
             }
@@ -82,6 +88,8 @@ struct MapScreen: View {
         .onChange(of: model.settings.mapRivers) {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
         }
+        .task { model.mapTracks.update(from: model.peakBook) }
+        .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
         .preferredColorScheme(.light)
     }
 
@@ -328,6 +336,96 @@ struct MapScreen: View {
             context.draw(Text("\(title)\(detail)"), at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY),
                          anchor: .leading)
         }
+    }
+
+    // MARK: - Tracks
+
+    /// The peak book's tracks on the flat map, on the ground: red for tours done, pink dashes for planned routes.
+    /// Drawn over the terrain (a ridge in front doesn't hide them), under the labels and markers.
+    private func drawTracks(_ context: inout GraphicsContext, size: CGSize) {
+        let map = model.map
+        guard model.settings.mapTracks, map.mode == .flat else { return }
+        var done = Path(), planned = Path()
+        for line in visibleTrackLines(size: size) {
+            for segment in line.screen {
+                guard let first = segment.first else { continue }
+                if line.isPlanned {
+                    planned.move(to: first)
+                    for p in segment.dropFirst() { planned.addLine(to: p) }
+                } else {
+                    done.move(to: first)
+                    for p in segment.dropFirst() { done.addLine(to: p) }
+                }
+            }
+        }
+        let halo = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
+        let line = StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
+        context.stroke(done, with: .color(.white.opacity(0.85)), style: halo)
+        context.stroke(done, with: .color(Color(red: 0.86, green: 0.16, blue: 0.12)), style: line)
+        context.stroke(planned, with: .color(.white.opacity(0.85)), style: halo)
+        context.stroke(planned, with: .color(.pink), style: StrokeStyle(lineWidth: 2.5, lineCap: .round,
+                                                                        lineJoin: .round, dash: [6, 5]))
+    }
+
+    private struct ScreenTrack {
+        var id: String
+        var isPlanned: Bool
+        /// Runs of points in front of the camera.
+        var screen: [[CGPoint]]
+    }
+
+    /// Tracks in view, projected: whole lines off screen are skipped by their bounding sphere.
+    private func visibleTrackLines(size: CGSize) -> [ScreenTrack] {
+        let map = model.map
+        guard map.mode == .flat else { return [] }
+        let camera = map.camera
+        let w = Float(size.width), h = Float(size.height)
+        let focal = h / 2 / tan(camera.fieldOfView * .pi / 360)
+        var out: [ScreenTrack] = []
+        for line in trackMemory.lines(map: map, tracks: model.mapTracks) {
+            if let c = camera.project(line.center, width: w, height: h) {
+                let r = line.radius / c.depth * focal + 6
+                if c.x + r < 0 || c.x - r > w || c.y + r < 0 || c.y - r > h { continue }
+            }
+            var runs: [[CGPoint]] = []
+            for segment in line.points {
+                var run: [CGPoint] = []
+                for p in segment {
+                    if let s = camera.project(p, width: w, height: h) {
+                        run.append(CGPoint(x: CGFloat(s.x), y: CGFloat(s.y)))
+                    } else if !run.isEmpty {
+                        runs.append(run)
+                        run = []
+                    }
+                }
+                if run.count > 1 { runs.append(run) }
+            }
+            if !runs.isEmpty { out.append(ScreenTrack(id: line.id, isPlanned: line.isPlanned, screen: runs)) }
+        }
+        return out
+    }
+
+    /// The entry of the track nearest a tap, within a finger's width.
+    private func trackHit(at point: CGPoint, size: CGSize) -> String? {
+        guard model.settings.mapTracks else { return nil }
+        var best: (id: String, distance: CGFloat)?
+        for track in visibleTrackLines(size: size) {
+            for run in track.screen {
+                for (a, b) in zip(run, run.dropFirst()) {
+                    let d = Self.distance(point, a, b)
+                    if d < 16, d < (best?.distance ?? .infinity) { best = (track.id, d) }
+                }
+            }
+        }
+        return best?.id
+    }
+
+    private static func distance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let len2 = dx * dx + dy * dy
+        let t = len2 == 0 ? 0 : max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+        let x = a.x + t * dx - p.x, y = a.y + t * dy - p.y
+        return (x * x + y * y).squareRoot()
     }
 
     /// Climbed peaks (green, with a tick) and wishlist peaks (pink heart) from the peak book, wherever they are in
@@ -588,6 +686,7 @@ private struct MapStyleMenu: View {
             }
             Toggle("Height lines", isOn: $settings.mapContours)
             Toggle("Rivers", isOn: $settings.mapRivers)
+            Toggle("Tracks", isOn: $settings.mapTracks)
             Picker("Height exaggeration", selection: exaggeration) {
                 ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
             }
@@ -822,5 +921,60 @@ extension CGRect {
         let r = height / 2
         let dx = x < minX + r ? minX + r - x : x > maxX - r ? x - (maxX - r) : 0
         return midY + (r * r - min(dx * dx, r * r)).squareRoot()
+    }
+}
+
+/// The tracks' points in the scene, on the ground of the built layers: computed once per frame, layers and set of
+/// tracks, not every time the map moves.
+@MainActor
+final class MapTrackMemory {
+    struct Line {
+        var id: String
+        var isPlanned: Bool
+        var points: [[SIMD3<Float>]]
+        /// Bounding sphere, to skip lines off screen.
+        var center: SIMD3<Float>
+        var radius: Float
+    }
+
+    private struct Key: Equatable {
+        var frame: MapFrame
+        var layers: [UUID]
+        var version: Int
+    }
+
+    private var key: Key?
+    private var cached: [Line] = []
+
+    /// Farther than this (km) from the frame's centre there is no terrain to put a track on.
+    private static let reach: Float = 1000
+
+    func lines(map: MapModel, tracks: MapTracks) -> [Line] {
+        guard let frame = map.frame else { return [] }
+        let key = Key(frame: frame, layers: MapTerrain.Level.allCases.compactMap { map.terrains[$0]?.id },
+                      version: tracks.version)
+        if key == self.key { return cached }
+        self.key = key
+        cached = tracks.lines.compactMap { track -> Line? in
+            let b = track.line.bounds
+            let middle = frame.point(GeoCoordinate(latitude: (b.south + b.north) / 2, longitude: (b.west + b.east) / 2),
+                                     height: 0)
+            guard (middle.x * middle.x + middle.z * middle.z).squareRoot() < Self.reach else { return nil }
+            var low = SIMD3<Float>(repeating: .infinity), high = SIMD3<Float>(repeating: -.infinity)
+            let points = track.line.segments.map { segment in
+                segment.map { c -> SIMD3<Float> in
+                    var p = frame.point(c, height: 0)
+                    p.y = map.groundHeight(x: p.x, z: p.z) ?? 0
+                    low = pointwiseMin(low, p)
+                    high = pointwiseMax(high, p)
+                    return p
+                }
+            }
+            let center = (low + high) / 2
+            let d = high - low
+            return Line(id: track.id, isPlanned: track.isPlanned, points: points, center: center,
+                        radius: (d * d).sum().squareRoot() / 2)
+        }
+        return cached
     }
 }

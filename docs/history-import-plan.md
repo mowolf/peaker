@@ -72,3 +72,14 @@ files, the same as hand-written ones, so the import adds no new storage.
       ID (`source: strava:123`) as a front-matter key.
 - [ ] **H-11** "Open in Peaker" for GPX/FIT shared from other apps (also L-8).
 - [ ] **H-12** Planned routes (GPX without times) as wishlist entries instead of being left unpicked.
+- [x] **H-13** Tours without a summit: hikes, mountaineering, climbing, ski and snowshoe tours are shown and picked
+      even when they pass no peak (the peak book is a tour book too); runs, rides and walks only with *Show all
+      activities*. Such entries have no peaks and a hiking icon in the book.
+- [x] **H-14** Import record (`ImportLog`, Application Support `import-log.json`): the source key of every activity
+      in a finished review (imported or left out: `health:<uuid>`, `Strava/activities/123.gpx.gz`, the path in a
+      picked folder, `file:<name>#<size>`), and Apple Health's `HKQueryAnchor`. The next import skips those keys
+      before reading the file or the route, and Health only returns workouts added since the anchor (stored only
+      after a complete read, not after *Stop and Review*). *Only new tours* (on by default) turns it off.
+- [x] **H-15** Automatic check (*Check Apple Health for new tours*, off by default): when the app opens (at most
+      every 10 minutes) new workouts are read; if one would be picked, a *New Tours* sheet shows the review, where
+      the user picks, imports, skips them (*Don't Import These*) or leaves them for *Later*.

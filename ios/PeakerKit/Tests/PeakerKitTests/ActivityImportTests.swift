@@ -221,3 +221,37 @@ struct HistoryImportTests {
 private extension Int {
     var bitPatternUInt32: Int { Int(UInt32(truncatingIfNeeded: self)) }
 }
+
+struct TourBookImportTests {
+    @Test func toursWithoutSummitArePicked() {
+        #expect(HistoryImport.isPickedByDefault(kind: .hike, hasPeaks: false, hasDate: true, isKnown: false))
+        #expect(HistoryImport.isPickedByDefault(kind: .skiTour, hasPeaks: false, hasDate: true, isKnown: false))
+        #expect(!HistoryImport.isPickedByDefault(kind: .run, hasPeaks: false, hasDate: true, isKnown: false))
+        #expect(HistoryImport.isPickedByDefault(kind: .run, hasPeaks: true, hasDate: true, isKnown: false))
+        #expect(!HistoryImport.isPickedByDefault(kind: .ride, hasPeaks: true, hasDate: true, isKnown: false))
+        #expect(!HistoryImport.isPickedByDefault(kind: .hike, hasPeaks: true, hasDate: true, isKnown: true))
+        #expect(!HistoryImport.isPickedByDefault(kind: .hike, hasPeaks: true, hasDate: false, isKnown: false))
+    }
+
+    @Test func shown() {
+        #expect(HistoryImport.isShownByDefault(kind: .hike, hasPeaks: false))
+        #expect(HistoryImport.isShownByDefault(kind: .ride, hasPeaks: true))
+        #expect(!HistoryImport.isShownByDefault(kind: .walk, hasPeaks: false))
+    }
+
+    @Test func importLogRoundTrip() throws {
+        var log = ImportLog()
+        #expect(log.isEmpty)
+        let early = Date(timeIntervalSince1970: 1_000), late = Date(timeIntervalSince1970: 2_000)
+        log.record(keys: ["health:A", "health:B"], newest: late, source: "health")
+        log.record(keys: ["health:C"], newest: early, source: "health")
+        #expect(log.seen == ["health:A", "health:B", "health:C"])
+        #expect(log.newest["health"] == late)
+        log.healthAnchor = Data([1, 2, 3])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("log.json")
+        try log.save(to: url)
+        #expect(ImportLog.load(from: url) == log)
+        #expect(ImportLog.load(from: url.appendingPathExtension("missing")).isEmpty)
+    }
+}

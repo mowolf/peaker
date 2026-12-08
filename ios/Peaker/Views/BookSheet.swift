@@ -20,7 +20,7 @@ struct BookSheet: View {
             .interactiveDismissDisabled()
             .presentationDragIndicator(.visible)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { model.bookSheetTop = $0 }
-            .modifier(AppSheets())
+            .modifier(AppSheets(screen: .map))
     }
 
     private var detent: Binding<PresentationDetent> {

@@ -92,13 +92,22 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
     /// Picked by default when it reaches a summit. Rides and lift-served skiing pass peaks too, but are rarely
     /// what a peak book is about.
     public var isPickedByDefault: Bool { self != .ride && self != .ski }
+
+    /// A tour on foot or skins in the mountains: belongs in the tour book even without a summit.
+    public var isTour: Bool {
+        switch self {
+        case .hike, .mountaineering, .climbing, .skiTour, .snowshoe: true
+        case .walk, .run, .ski, .ride, .other: false
+        }
+    }
 }
 
 // MARK: - Files
 
 /// One activity read from a file or another service.
 public struct Activity: Sendable {
-    /// Unique within one import ("strava/activities/123.gpx.gz", "health:<uuid>").
+    /// Stable key of the activity in its source, the same in every import ("Strava/activities/123.gpx.gz",
+    /// "health:<uuid>"): `ImportLog` skips the ones seen before.
     public var source: String
     public var name: String?
     public var kind: ActivityKind
@@ -282,6 +291,18 @@ public enum CSV {
 // MARK: - Not twice
 
 public enum HistoryImport {
+    /// Shown in the review without "Show all activities": tours that reach a summit, and tours (hikes, ski tours,
+    /// …) without one, since the peak book is a tour book too.
+    public static func isShownByDefault(kind: ActivityKind, hasPeaks: Bool) -> Bool {
+        hasPeaks || kind.isTour
+    }
+
+    /// Picked in the review: dated, not in the peak book yet, and a summit (not by bike or lift) or a tour.
+    public static func isPickedByDefault(kind: ActivityKind, hasPeaks: Bool, hasDate: Bool, isKnown: Bool) -> Bool {
+        guard hasDate, !isKnown else { return false }
+        return (hasPeaks && kind.isPickedByDefault) || kind.isTour
+    }
+
     /// What an existing peak book entry tells about a tour.
     public struct Known: Sendable {
         public var date: DayDate?
@@ -361,5 +382,40 @@ public enum HistoryImport {
         track.segments.reduce(0) { sum, seg in
             sum + zip(seg, seg.dropFirst()).reduce(0) { $0 + Geo.distance($1.0.coordinate, $1.1.coordinate) }
         }
+    }
+}
+
+// MARK: - What was read before
+
+/// The record of earlier imports, so the next one reads only what is new: every activity reviewed before (imported
+/// or left out) by its source key, and Apple Health's anchor (its "changes since" marker).
+public struct ImportLog: Codable, Sendable, Equatable {
+    /// Source keys (`Activity.source`) of every activity that was in a review the user finished.
+    public var seen: Set<String> = []
+    /// Apple Health's `HKQueryAnchor`, archived: workouts added after it are new.
+    public var healthAnchor: Data?
+    /// When tours were last imported (or the review was finished).
+    public var lastImport: Date?
+    /// Start of the newest activity seen, per source ("health", "files").
+    public var newest: [String: Date] = [:]
+
+    public init() {}
+
+    public var isEmpty: Bool { seen.isEmpty && healthAnchor == nil }
+
+    /// A finished review: remember its activities, and the newest start.
+    public mutating func record(keys: some Sequence<String>, newest start: Date?, source: String, at date: Date = Date()) {
+        seen.formUnion(keys)
+        if let start, start > (newest[source] ?? .distantPast) { newest[source] = start }
+        lastImport = date
+    }
+
+    public static func load(from url: URL) -> ImportLog {
+        (try? JSONDecoder().decode(ImportLog.self, from: Data(contentsOf: url))) ?? ImportLog()
+    }
+
+    public func save(to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 }
