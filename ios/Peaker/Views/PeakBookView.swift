@@ -41,12 +41,18 @@ struct PeakBookView: View {
             .accessibilityIdentifier("book.overview")
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppModel.BookRoute.self) { route in
-                switch route {
-                case .entry(let fileName): EntryView(fileName: fileName)
-                case .editor(let fileName): editor(for: fileName)
-                case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
-                case .search: BookSearchView()
+                Group {
+                    switch route {
+                    case .entry(let fileName): EntryView(fileName: fileName)
+                    case .editor(let fileName): editor(for: fileName)
+                    case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
+                    case .search: BookSearchView()
+                    }
                 }
+                // The overview hides the bar; saying the pushed pages show it makes it part of the push, so it
+                // is laid out under the sheet's grabber at once instead of first at the very top and then
+                // jumping down.
+                .toolbar(.visible, for: .navigationBar)
             }
             .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
             .task { await model.peakBook.reload() }  // pick up edits made in the Files app
