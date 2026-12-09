@@ -2,9 +2,8 @@ import PeakerKit
 import SwiftUI
 
 /// One peak book entry to read: the day, the peaks, their tags and the 3D picture on top; for an entry about one
-/// peak its facts (as on the peak's page, `PeakDetailView`); a card with the track, the tour numbers, weather and
-/// companions, difficulty and huts; then the photos and the notes. Edit opens `EntryEditorView`, which has the
-/// same layout.
+/// peak its facts (as on the peak's page, `PeakDetailView`); then the sections of `EntryStory` (tour, weather and
+/// company, route, photos, notes). Edit opens `EntryEditorView`, which has the same layout.
 struct EntryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -120,8 +119,9 @@ extension PeakEntry {
 
 // MARK: - Story
 
-/// What an entry tells: the summary card (track, tour numbers, weather, companions, difficulty, huts), the photos
-/// and the notes. On the entry's page and, for each entry of a peak, on the peak's page.
+/// What an entry tells, in sections: the tour (track, numbers), weather and company, the route (difficulty,
+/// huts), the photos and the notes. On the entry's page and, for each entry of a peak, on the peak's page. The
+/// editor (`EntryEditorView`) has the same sections and cards, so editing doesn't move things around.
 struct EntryStory: View {
     @Environment(AppModel.self) private var model
     let stored: StoredEntry
@@ -130,150 +130,134 @@ struct EntryStory: View {
 
     var body: some View {
         let entry = stored.entry
+        let tour = entry.tour
+        let settings = model.settings
         let photos = EntryPhotos.paths(in: entry.body).map(model.peakBook.photoURL)
         // The title is the page's heading: not again above the notes.
         let notes = EntryPhotos.text(of: entry.notes).trimmingCharacters(in: .whitespacesAndNewlines)
-        let summary = SummaryCard(entry: entry)
-        VStack(spacing: 0) {
-            if summary.hasContent {
-                summary
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+        let stats = TourStats.numbers(tour, settings: settings)
+        let moving = TourStats.separateMovingTime(tour)
+        let weather = TourSummary.weather(tour, settings: settings, names: true)
+        VStack(spacing: EntryLayout.sectionSpacing) {
+            if tour.track != nil || !stats.isEmpty {
+                EntrySection(String(localized: "Tour")) {
+                    VStack(spacing: 0) {
+                        if let path = tour.track {
+                            TrackRow(path: path, showsName: false)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 14)
+                            if !stats.isEmpty { Divider().padding(.horizontal, 12) }
+                        }
+                        if !stats.isEmpty { TourStatsRow(stats: stats) }
+                        if let moving {
+                            Divider().padding(.horizontal, 12)
+                            Label("\(moving) moving", systemImage: "figure.walk")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    .entryCard()
+                }
             }
-            VStack(spacing: 20) {
-                if !photos.isEmpty {
+            if weather != nil || !entry.companions.isEmpty {
+                EntrySection(String(localized: "Weather & company")) {
+                    VStack(spacing: 0) {
+                        if let weather {
+                            IconRow(systemImage: "sun.max", tint: .orange) {
+                                EntryLayout.valueLabel(weather, subtitle: String(localized: "Weather"))
+                            }
+                        }
+                        if weather != nil && !entry.companions.isEmpty { Divider().padding(.leading, 44) }
+                        if !entry.companions.isEmpty {
+                            IconRow(systemImage: "person.2", tint: Color.alpine) {
+                                FlowLayout(spacing: 6, lineSpacing: 6) {
+                                    ForEach(Array(entry.companions.enumerated()), id: \.offset) { _, name in
+                                        TagBubble(text: name, person: TagBubble.color(for: name))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .entryCard()
+                }
+            }
+            if !tour.difficulty.isEmpty || !tour.huts.isEmpty {
+                EntrySection(String(localized: "Route")) {
+                    RouteRows(tour: tour).entryCard()
+                }
+            }
+            if !photos.isEmpty {
+                EntrySection(String(localized: "Photos")) {
                     PhotoStrip(urls: photos) { viewedPhoto = PhotoIndex(index: $0) }
                 }
-                if !notes.isEmpty {
+            }
+            if !notes.isEmpty {
+                EntrySection(String(localized: "Notes")) {
                     MarkdownPreview(text: notes)
                         .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-                        .padding(.horizontal, 16)
-                }
-                if entry.tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
-                    && entry.tags.isEmpty {
-                    // Like the peak page's "Add to your peak book": full width, centred.
-                    Button(action: onEdit) {
-                        Label("Add the tour, photos and notes", systemImage: "plus")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(Color.alpine)
-                    .controlSize(.large)
-                    .padding(.horizontal, 16)
-                    .accessibilityIdentifier("entry.addDetails")
+                        .entryCard()
                 }
             }
-            .padding(.top, 20)
+            if tour.isEmpty && photos.isEmpty && notes.isEmpty && entry.companions.isEmpty
+                && entry.tags.isEmpty {
+                // Like the peak page's "Add to your peak book": full width, centred.
+                Button(action: onEdit) {
+                    Label("Add the tour, photos and notes", systemImage: "plus")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Color.alpine)
+                .controlSize(.large)
+                .padding(.horizontal, 16)
+                .accessibilityIdentifier("entry.addDetails")
+            }
         }
+        .padding(.top, EntryLayout.sectionSpacing)
         .fullScreenCover(item: $viewedPhoto) { viewed in
             PhotoViewer(urls: photos, selection: viewed.index)
         }
     }
 }
 
-// MARK: - Summary card
+/// Measures shared by the entry page and the editor, so both line up.
+enum EntryLayout {
+    static let sectionSpacing: CGFloat = 24
 
-/// The track's profile on top, the tour numbers side by side, weather and companions in a smaller line, then the
-/// difficulty and huts as rows.
-private struct SummaryCard: View {
-    @Environment(AppModel.self) private var model
-    let entry: PeakEntry
-
-    var hasContent: Bool {
-        let t = entry.tour
-        return t.ascent != nil || t.descent != nil || t.distance != nil || t.time != nil || t.movingTime != nil
-            || !t.weather.isEmpty || t.temperature != nil || !entry.companions.isEmpty
-            || t.track != nil || !t.difficulty.isEmpty || !t.huts.isEmpty
-    }
-
-    var body: some View {
-        let settings = model.settings
-        let stats = numbers(settings)
-        let weather = TourSummary.weather(entry.tour, settings: settings)
-        let hasLine = weather != nil || !entry.companions.isEmpty || movingTime != nil
-        VStack(spacing: 0) {
-            // As in the editor: the track on top, the numbers, weather and companions, then difficulty and huts.
-            if let path = entry.tour.track {
-                TrackRow(path: path, showsName: false)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                if !stats.isEmpty || hasLine { Divider().padding(.horizontal, 12) }
-            }
-            if !stats.isEmpty {
-                HStack(spacing: 0) {
-                    ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
-                        if index > 0 { Divider().frame(height: 24) }
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Image(systemName: stat.icon)
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.alpine)
-                            Text(stat.value)
-                                .font(.headline.monospacedDigit())
-                            Text(stat.unit)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(stat.accessibility)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 14)
-            }
-            if hasLine {
-                if !stats.isEmpty { Divider().padding(.horizontal, 12) }
-                HStack(spacing: 14) {
-                    if let weather {
-                        Text(weather).monospacedDigit().lineLimit(1)
-                    }
-                    if let moving = movingTime {
-                        Label("\(moving) moving", systemImage: "figure.walk")
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if !entry.companions.isEmpty {
-                        Label(entry.companions.joined(separator: ", "), systemImage: "person.2")
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: weather == nil ? .leading : .trailing)
-                    } else {
-                        Spacer(minLength: 0)
-                    }
-                }
-                .font(.footnote)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-            }
-            if !entry.tour.difficulty.isEmpty || !entry.tour.huts.isEmpty {
-                if !stats.isEmpty || hasLine || entry.tour.track != nil { Divider().padding(.horizontal, 12) }
-                RouteRows(tour: entry.tour)
-            }
+    /// A value with what it is below it, small (in an `IconRow`).
+    @MainActor
+    static func valueLabel(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+            Text(subtitle).font(.footnote).foregroundStyle(.secondary)
         }
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+        .accessibilityElement(children: .combine)
     }
+}
 
-    private struct Stat {
+// MARK: - Tour numbers
+
+/// The tour's numbers (ascent, descent, distance, time) for the row on the entry page.
+enum TourStats {
+    struct Stat {
         var icon: String
         var value: String
         var unit: String
         var accessibility: String
     }
 
-    /// Shown in the small line when the total time is there too and differs from it.
-    private var movingTime: String? {
-        guard let m = entry.tour.movingTime, let t = entry.tour.time, m != t else { return nil }
+    /// The moving time, for its own line, when the total time is there too and differs from it.
+    static func separateMovingTime(_ tour: PeakEntry.Tour) -> String? {
+        guard let m = tour.movingTime, let t = tour.time, m != t else { return nil }
         return TourValues.formatMinutes(m)
     }
 
-    private func numbers(_ settings: AppSettings) -> [Stat] {
-        let tour = entry.tour
+    @MainActor
+    static func numbers(_ tour: PeakEntry.Tour, settings: AppSettings) -> [Stat] {
         var stats: [Stat] = []
         let unit = settings.elevationUnit
         if let a = tour.ascent {
@@ -299,12 +283,46 @@ private struct SummaryCard: View {
     }
 }
 
+/// The numbers side by side, as the editor's fields (`StatField`) lay them out.
+private struct TourStatsRow: View {
+    let stats: [TourStats.Stat]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
+                if index > 0 { Divider().frame(height: 24) }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: stat.icon)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.alpine)
+                    Text(stat.value)
+                        .font(.headline.monospacedDigit())
+                    Text(stat.unit)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(stat.accessibility)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
 // MARK: - Photos
 
-/// The photos in a row that scrolls sideways; tap to view full screen.
-private struct PhotoStrip: View {
+/// The photos in a row that scrolls sideways; tap to view full screen. In the editor, touch and hold to remove.
+struct PhotoStrip: View {
     let urls: [URL]
+    var onRemove: ((Int) -> Void)? = nil
     let onOpen: (Int) -> Void
+
+    static let height: CGFloat = 195
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -314,10 +332,15 @@ private struct PhotoStrip: View {
                         onOpen(index)
                     } label: {
                         PhotoThumbnail(url: url, maxPixels: 800)
-                            .frame(width: urls.count == 1 ? 358 : 260, height: urls.count == 1 ? 268 : 195)
+                            .frame(width: urls.count == 1 ? 358 : 260, height: Self.height)
                             .clipShape(.rect(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if let onRemove {
+                            Button("Remove Photo", systemImage: "trash", role: .destructive) { onRemove(index) }
+                        }
+                    }
                     .accessibilityLabel("Photo \(index + 1) of \(urls.count)")
                 }
             }
@@ -329,7 +352,7 @@ private struct PhotoStrip: View {
 
 // MARK: - Route
 
-/// Difficulty and huts as rows, at the end of the stats card.
+/// Difficulty and huts as rows, in the Route section.
 private struct RouteRows: View {
     @Environment(AppModel.self) private var model
     let tour: PeakEntry.Tour
@@ -337,22 +360,18 @@ private struct RouteRows: View {
     var body: some View {
         VStack(spacing: 0) {
             if !tour.difficulty.isEmpty {
-                row(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
-                    title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
-                    subtitle: String(localized: "Difficulty"))
+                RouteRow(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
+                         title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
+                         subtitle: String(localized: "Difficulty"))
                 if !tour.huts.isEmpty { Divider().padding(.leading, 44) }
             }
             ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
                 if index > 0 { Divider().padding(.leading, 44) }
-                row(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
-                    subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
+                RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
+                         subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
             }
         }
         .padding(.horizontal, 16)
-    }
-
-    private func row(systemImage: String, tint: Color, title: String, subtitle: String) -> some View {
-        RouteRow(systemImage: systemImage, tint: tint, title: title, subtitle: subtitle)
     }
 }
 
@@ -366,30 +385,22 @@ struct RouteRow: View {
     var onRemove: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 30, height: 30)
-                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                Text(subtitle).font(.footnote).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            if let onRemove {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 26)
-                        .background(Color(.tertiarySystemFill), in: Circle())
+        IconRow(systemImage: systemImage, tint: tint) {
+            HStack(spacing: 14) {
+                EntryLayout.valueLabel(title, subtitle: subtitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let onRemove {
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .background(Color(.tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(title)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(title)")
             }
         }
-        .padding(.vertical, 10)
     }
 }

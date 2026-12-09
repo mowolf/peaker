@@ -61,7 +61,8 @@ struct TagBubble: View {
     var person: Color? = nil
     /// Tags: text and bubble in this colour (as on the entry page).
     var tint: Color? = nil
-    let onRemove: () -> Void
+    /// Nil on the entry page: the bubble only shows the value.
+    var onRemove: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 6) {
@@ -80,22 +81,24 @@ struct TagBubble: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(tint ?? .primary)
                 .lineLimit(1)
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                    .background(Color(.tertiarySystemFill), in: Circle())
-                    // A bigger target than the drawn circle.
-                    .padding(4)
-                    .contentShape(Rectangle())
+            if let onRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .background(Color(.tertiarySystemFill), in: Circle())
+                        // A bigger target than the drawn circle.
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(-4)
+                .accessibilityLabel("Remove \(text)")
             }
-            .buttonStyle(.plain)
-            .padding(-4)
-            .accessibilityLabel("Remove \(text)")
         }
         .padding(.leading, person == nil ? 12 : 4)
-        .padding(.trailing, 6)
+        .padding(.trailing, onRemove == nil ? 12 : 6)
         .frame(minHeight: 32)
         .background((person ?? tint).map { $0.opacity(0.14) } ?? Color(.tertiarySystemFill), in: Capsule())
     }
@@ -168,6 +171,76 @@ extension View {
     /// A white rounded card on the grouped background.
     func editorCard(cornerRadius: CGFloat = 18) -> some View {
         background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: cornerRadius))
+    }
+
+    /// A section's card on the entry page and in the editor: full width, inset from the screen's edges.
+    func entryCard() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .editorCard()
+            .padding(.horizontal, 16)
+    }
+}
+
+/// A titled part of an entry (Tour, Route, Photos, Notes…), the same on the entry page and in the editor, so the
+/// two line up: a small caps title, maybe an action on its right (the editor's), then the content.
+struct EntrySection<Content: View, Accessory: View>: View {
+    let title: String
+    let content: Content
+    let accessory: Accessory
+
+    init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title
+        self.content = content()
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .textCase(.uppercase)
+                    .kerning(0.5)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                accessory
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.alpine)
+                    .buttonStyle(.plain)
+            }
+            // The same height with or without an action, so the editor and the page line up.
+            .frame(height: 24)
+            .padding(.horizontal, 20)
+            content
+        }
+    }
+}
+
+extension EntrySection where Accessory == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(title, content: content, accessory: { EmptyView() })
+    }
+}
+
+/// A row in an entry's card: the symbol in a small box, then the content (a value and what it is, bubbles).
+struct IconRow<Content: View>: View {
+    let systemImage: String
+    let tint: Color
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+                .accessibilityHidden(true)
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
     }
 }
 
