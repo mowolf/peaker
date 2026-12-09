@@ -41,9 +41,10 @@ struct MapScreen: View {
                     guard !startupOverview else { return }
                     drawTracks(&context, size: size)
                     drawLeaders(&context, labels: labels)
-                    let marked = drawBookMarkers(&context, size: size)
+                    // Labelled peaks show their peak book symbol in the label; the rest get a marker at the summit.
+                    drawBookMarkers(&context, size: size, skipping: Set(labels.filter { $0.mark != nil }.map(\.peak.id)))
                     drawPosition(&context, size: size)
-                    drawLabels(&context, labels: labels, markedAtSummit: marked)
+                    drawLabels(&context, labels: labels)
                 }
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
@@ -323,14 +324,14 @@ struct MapScreen: View {
         }
     }
 
-    /// - Parameter markedAtSummit: peaks with a peak book marker at their summit: their label needs no symbol.
-    private func drawLabels(_ context: inout GraphicsContext, labels: [MapLabel], markedAtSummit: Set<String>) {
+    /// Peak book peaks start their label with a tick (climbed) or heart (wishlist).
+    private func drawLabels(_ context: inout GraphicsContext, labels: [MapLabel]) {
         for label in labels {
             let background = Path(roundedRect: label.frame, cornerRadius: label.frame.height / 2)
             // The selected peak (search result, "Show on map"): blue.
             context.fill(background, with: .color(label.isHighlighted ? .blue : .black.opacity(0.55)))
             var title = Text(label.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-            if let mark = label.mark, !markedAtSummit.contains(label.peak.id) {
+            if let mark = label.mark {
                 let symbol = Text(Image(systemName: mark == .climbed ? "checkmark.circle.fill" : "heart.fill"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(mark == .climbed ? Color.green : Color.pink)
@@ -434,12 +435,12 @@ struct MapScreen: View {
 
     /// Climbed peaks (green, with a tick) and wishlist peaks (pink heart) from the peak book, wherever they are in
     /// view, on the flat map and on the globe: from the entries' own coordinates, so they show even where no
-    /// peak data is loaded and when there is no room for their label. Returns the peaks it drew a marker for.
-    private func drawBookMarkers(_ context: inout GraphicsContext, size: CGSize) -> Set<String> {
+    /// peak data is loaded and when there is no room for their label.
+    /// - Parameter skipping: peaks whose label already carries the symbol: they keep the plain leader and dot.
+    private func drawBookMarkers(_ context: inout GraphicsContext, size: CGSize, skipping: Set<String> = []) {
         let map = model.map
         let w = Float(size.width), h = Float(size.height)
-        var seen = Set<String>()
-        var drawn = Set<String>()
+        var seen = skipping
         // Climbed first: a peak both climbed and on an old wishlist entry shows as climbed.
         let entries = model.peakBook.entries.filter { $0.entry.status == .summited }
             + model.peakBook.entries.filter { $0.entry.status == .planned }
@@ -462,10 +463,8 @@ struct MapScreen: View {
                 guard let s = screen, s.x > -20, s.x < w + 20, s.y > -20, s.y < h + 20 else { continue }
                 drawMarker(&context, at: CGPoint(x: CGFloat(s.x), y: CGFloat(s.y)), climbed: climbed,
                            small: map.mode == .globe)
-                drawn.insert(key)
             }
         }
-        return drawn
     }
 
     private func drawMarker(_ context: inout GraphicsContext, at p: CGPoint, climbed: Bool, small: Bool) {
