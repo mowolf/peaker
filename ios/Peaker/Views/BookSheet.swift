@@ -36,7 +36,57 @@ struct BookSheet: View {
     }
 }
 
-/// Top of the book sheet, at every size: settings on the left, the search field, a new entry on the right.
+/// The book overview's navigation bar: settings on the left, the search field in the middle, a new entry on the
+/// right, as `BookHeader` shows them when the sheet is collapsed.
+struct BookToolbar: ToolbarContent {
+    let onSettings: () -> Void
+    let onNewEntry: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Settings", systemImage: "gearshape", action: onSettings)
+        }
+        ToolbarItem(placement: .principal) {
+            BookSearchField(identifier: "book.search")
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("New Entry", systemImage: "plus", action: onNewEntry)
+        }
+    }
+}
+
+/// The search field of the book sheet (a button: search opens as its own page).
+struct BookSearchField: View {
+    @Environment(AppModel.self) private var model
+    let identifier: String
+
+    var body: some View {
+        Button {
+            if model.bookPath.last != .search { model.bookPath.append(.search) }
+            model.bookDetent = .full
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                Text("Peaks and entries").lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.body)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .frame(maxWidth: .infinity)
+            .background(Color(.tertiarySystemFill), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Search peaks and entries")
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Top of the book sheet when it is collapsed to a bar: settings on the left, the search field, a new entry on the right.
 /// (Importing history is in Settings.)
 struct BookHeader: View {
     @Environment(AppModel.self) private var model
@@ -46,32 +96,11 @@ struct BookHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             circleButton("Settings", icon: "gearshape") { model.showSettings = true }
-            Button {
-                if model.bookPath.last != .search { model.bookPath.append(.search) }
-                model.bookDetent = .full
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                    Text("Peaks and entries").lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
-                .frame(height: Self.fieldHeight)
-                .background(Color(.tertiarySystemFill), in: .capsule)
-                .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("Search peaks and entries")
-            .accessibilityIdentifier(collapsed ? "book.collapsedSearch" : "book.search")
+            BookSearchField(identifier: collapsed ? "book.collapsedSearch" : "book.search")
             circleButton("New Entry", icon: "plus", action: onNewEntry)
         }
         .padding(.horizontal, 16)
     }
-
-    private static let fieldHeight: CGFloat = 44
 
     private func circleButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { circleIcon(icon) }

@@ -89,6 +89,12 @@ struct EntryView: View {
     @ToolbarContentBuilder
     private func toolbar(_ stored: StoredEntry) -> some ToolbarContent {
         let onMap = stored.mapPeaks(stored.entry.peaks)
+        if onMap.isEmpty, let track = stored.entry.tour.track {
+            // A tour without a peak: its track on the map, from the start.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Show on Map", systemImage: "map") { model.showTrackOnMap(track) }
+            }
+        }
         if !onMap.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 ShowOnMapButton(peaks: onMap) { model.circleOnMap($0.peak, resolvedID: $0.resolvedID) }

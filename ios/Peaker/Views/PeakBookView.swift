@@ -29,30 +29,23 @@ struct PeakBookView: View {
         @Bindable var model = model
         let collapsed = model.bookDetent == .bar
         NavigationStack(path: $model.bookPath) {
-            VStack(spacing: 0) {
-                BookHeader(onNewEntry: newEntry)
-                    .padding(.top, 12)
-                    .padding(.bottom, 6)
-                list
-            }
+            list
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.systemGroupedBackground))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("book.overview")
-            .toolbar(.hidden, for: .navigationBar)
+            // The header (settings, search, new entry) is the overview's navigation bar, not a view above the
+            // list: with the bar hidden here, every push brought it in afresh, first at the very top of the sheet
+            // and then jumping down under the grabber. Now a push only swaps its buttons.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { BookToolbar(onSettings: { model.showSettings = true }, onNewEntry: newEntry) }
             .navigationDestination(for: AppModel.BookRoute.self) { route in
-                Group {
-                    switch route {
-                    case .entry(let fileName): EntryView(fileName: fileName)
-                    case .editor(let fileName): editor(for: fileName)
-                    case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
-                    case .search: BookSearchView()
-                    }
+                switch route {
+                case .entry(let fileName): EntryView(fileName: fileName)
+                case .editor(let fileName): editor(for: fileName)
+                case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
+                case .search: BookSearchView()
                 }
-                // The overview hides the bar; saying the pushed pages show it makes it part of the push, so it
-                // is laid out under the sheet's grabber at once instead of first at the very top and then
-                // jumping down.
-                .toolbar(.visible, for: .navigationBar)
             }
             .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
             .task { await model.peakBook.reload() }  // pick up edits made in the Files app

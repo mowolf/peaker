@@ -14,6 +14,7 @@ public struct TrackLine: Sendable, Equatable {
     ///   - tolerance: metres a dropped point may lie off the line.
     ///   - maxPoints: at most this many points in all; the tolerance doubles until the line fits.
     public init?(_ track: Track, tolerance: Double = 10, maxPoints: Int = 600) {
+        let track = track.withoutJumps()
         guard let bounds = track.bounds else { return nil }
         let raw = track.segments.map { $0.map(\.coordinate) }
         var t = tolerance

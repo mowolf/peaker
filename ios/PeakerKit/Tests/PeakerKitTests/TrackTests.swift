@@ -169,6 +169,31 @@ struct TrackStatsTests {
         #expect(abs(stats.distance - 1.0) < 0.03)
     }
 
+    @Test func staleFirstFixIsLeftOut() {
+        // A fix 8.5 km away, 19 minutes before the recording starts: not 8.5 km of the tour, nor its time.
+        let start = GeoCoordinate(latitude: 47, longitude: 12)
+        var points = (0...100).map { i in
+            Track.Point(coordinate: Geo.destination(from: start, bearing: 0, distance: Double(i) * 10),
+                        elevation: 1000, time: Date(timeIntervalSince1970: 10_000 + Double(i) * 10))
+        }
+        points.insert(Track.Point(coordinate: Geo.destination(from: start, bearing: 180, distance: 8500),
+                                  elevation: 500, time: Date(timeIntervalSince1970: 10_000 - 19 * 60)), at: 0)
+        let track = Track(segments: [points])
+        let stats = TrackStats(track)
+        #expect(abs(stats.distance - 1.0) < 0.03)
+        #expect(stats.totalTime == 17)
+        #expect(stats.start?.coordinate == start)
+        #expect(track.withoutJumps().points.count == 101)
+        #expect(TrackLine(track)?.bounds.south ?? 0 >= 47 - 1e-9)
+    }
+
+    @Test func untimedRoutesAreNotSplit() {
+        let route = Track(segments: [[Track.Point(coordinate: GeoCoordinate(latitude: 47, longitude: 12)),
+                                      Track.Point(coordinate: GeoCoordinate(latitude: 47.2, longitude: 12))]])
+        #expect(route.withoutJumps() == route)
+        #expect(abs(TrackStats(route).distance - 22.2) < 0.1)
+    }
+
     @Test func peaksPassed() {
         let t = track(length: 1000, spacing: 10) { _ in 1000 }
         let start = GeoCoordinate(latitude: 47, longitude: 12)

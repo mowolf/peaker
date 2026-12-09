@@ -46,6 +46,32 @@ public struct Track: Sendable, Equatable {
         return box
     }
 
+    /// The track split where it jumps, with points left on their own dropped: a stale fix from before the
+    /// recording (minutes earlier, kilometres away) or a single GPS outlier would otherwise add a straight line of
+    /// kilometres to the distance and the map. A jump is a step longer than `minJump` metres after more than
+    /// `maxGap` seconds, or faster than `maxSpeed` m/s. Points without times are never split.
+    public func withoutJumps(minJump: Double = 200, maxGap: TimeInterval = 300, maxSpeed: Double = 14) -> Track {
+        var out: [[Point]] = []
+        for segment in segments {
+            var run: [Point] = []
+            for p in segment {
+                if let last = run.last, let t0 = last.time, let t1 = p.time {
+                    let d = Geo.distance(last.coordinate, p.coordinate)
+                    let dt = t1.timeIntervalSince(t0)
+                    if d > minJump, dt > maxGap || (dt > 0 && d / dt > maxSpeed) || dt < 0 {
+                        out.append(run)
+                        run = []
+                    }
+                }
+                run.append(p)
+            }
+            out.append(run)
+        }
+        let kept = out.filter { $0.count >= 2 }
+        // Nothing but lone points (a waypoint list): keep them as they were.
+        return Track(name: name, type: type, segments: kept.isEmpty ? segments : kept)
+    }
+
     /// Elevation tiles the track crosses.
     public var tiles: [TileID] {
         guard let b = bounds else { return [] }
@@ -281,6 +307,7 @@ public struct TrackStats: Sendable, Equatable {
     /// - Parameter elevation: heights to use instead of the recorded ones (the DEM), e.g. when the track has none
     ///   or the phone's GPS heights are noisy. Points it returns nil for keep their recorded elevation.
     public init(_ track: Track, elevation: ((GeoCoordinate) -> Double?)? = nil, options: Options = Options()) {
+        let track = track.withoutJumps(maxGap: options.maxGap, maxSpeed: options.maxSpeed)
         var distance = 0.0
         var ascent = 0.0, descent = 0.0
         var hasElevation = false

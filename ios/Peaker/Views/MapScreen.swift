@@ -29,11 +29,15 @@ struct MapScreen: View {
             let entities = map.renderedEntities
             let startupOverview = usesGlobe && map.mode == .flat
             let labels = startupOverview ? [] : layoutLabels(size: size)
+            // Read here, not only in the Canvas (whose drawing isn't observed): tracks loaded or toggled after the
+            // first frame show at once, not after the map next moves.
+            let trackState = (model.mapTracks.version, model.settings.mapTracks)
             ZStack {
                 MapSceneView(camera: map.sceneCamera, entities: entities,
                              background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor)
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
+                    _ = trackState
                     guard !startupOverview else { return }
                     drawTracks(&context, size: size)
                     drawLeaders(&context, labels: labels)

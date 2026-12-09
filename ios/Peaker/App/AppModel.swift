@@ -157,6 +157,32 @@ final class AppModel {
                         coordinate: coordinate, elevation: peak.elevation, importance: 1)
     }
 
+    /// An entry's "Show on map" when it has a track but no peak: switch to the map, lower the book sheet and
+    /// look at the track from its start, far enough out for the whole tour to fit.
+    func showTrackOnMap(_ path: String) {
+        let url = peakBook.trackURL(path)
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { () -> (start: GeoCoordinate, span: Double)? in
+                guard let data = try? Data(contentsOf: url),
+                      let track = try? ActivityFile.parse(data).withoutJumps(),
+                      let start = track.points.first?.coordinate, let b = track.bounds else { return nil }
+                let span = Geo.distance(GeoCoordinate(latitude: b.south, longitude: b.west),
+                                        GeoCoordinate(latitude: b.north, longitude: b.east))
+                return (start, span)
+            }.value
+            guard let found else { return }
+            map.stopCinematic()
+            map.highlightedPeakID = nil
+            selectedPeak = nil
+            showSearch = false
+            screen = .map
+            if bookDetent == .full { bookDetent = .peek }
+            // Camera distance in km: about the track's extent, so it fits above the sheet.
+            map.focus(on: found.start, distance: Float(min(80, max(3, found.span / 1000 * 1.4))),
+                      settings: settings, packs: packs.snapshot(), packVersion: packs.version)
+        }
+    }
+
     /// A peak as seen from where you are (direction and distance; on the horizon until the view computes it).
     func visiblePeak(_ peak: PeakInfo) -> VisiblePeak {
         let from = currentViewpoint ?? peak.coordinate
