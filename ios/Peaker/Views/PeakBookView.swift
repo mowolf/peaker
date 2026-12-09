@@ -140,7 +140,7 @@ struct PeakBookView: View {
         }
     }
 
-    /// Climbed without a date first (so it isn't forgotten), then the wishlist, the years, other notes.
+    /// The wishlist, the years, other notes, then climbed without a date at the bottom.
     private func sections(_ entries: [StoredEntry]) -> [BookSection] {
         var byYear: [Int: [StoredEntry]] = [:]
         var noDate: [StoredEntry] = []
@@ -152,15 +152,16 @@ struct PeakBookView: View {
             } else if let year = stored.entry.date?.year {
                 byYear[year, default: []].append(stored)
             } else if stored.entry.isLinked && stored.entry.status != .planned {
-                noDate.append(stored)  // climbed, date still to pick: on top, so it isn't forgotten
+                noDate.append(stored)  // climbed, date still to pick
             } else {
                 undated.append(stored)
             }
         }
-        var out = noDate.isEmpty ? [] : [BookSection(title: String(localized: "Date not set"), entries: noDate)]
+        var out: [BookSection] = []
         if !wishes.isEmpty { out.append(BookSection(title: String(localized: "Wishlist"), entries: wishes)) }
         out += byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
         if !undated.isEmpty { out.append(BookSection(title: String(localized: "Other notes"), entries: undated)) }
+        if !noDate.isEmpty { out.append(BookSection(title: String(localized: "Date not set"), entries: noDate)) }
         return out
     }
 
