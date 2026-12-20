@@ -33,6 +33,22 @@ struct MapGeometryTests {
         #expect(MapFrame(center: center, exaggeration: 1).drop(x: 100, z: 0) == 0)
     }
 
+    @Test func normalTextureFacesTheSlope() {
+        // Rising to the north, 1 m per metre (45°): the slope faces south.
+        let heights = (0..<9).map { i in Float(2 - i / 3) * 100 + 1000 }  // row 0 (north) highest
+        let grid = HeightGrid(width: 3, height: 3, cellSize: 100, center: center, heights: heights)
+        let (pixels, w, h) = grid.normalTexture()
+        #expect(w == 3 && h == 3 && pixels.count == 36)
+        let middle = 4 * 4
+        #expect(pixels[middle] == 128)  // no east component
+        #expect(abs(Int(pixels[middle + 1]) - 218) <= 1 && abs(Int(pixels[middle + 2]) - 218) <= 1)  // up, south: 0.71
+        #expect(pixels[middle + 3] == 255)
+        // Every second sample; missing heights are flat.
+        let flat = HeightGrid(width: 2, height: 2, cellSize: 100, center: center, heights: [.nan, 0, 500, 500])
+        let half = flat.normalTexture(step: 2)
+        #expect(half.width == 1 && half.height == 1 && half.pixels == [128, 255, 128, 255])
+    }
+
     @Test func meshLayoutAndUpwardFaces() {
         // 3×3 grid, 1 km cells, a bump in the middle.
         let grid = HeightGrid(width: 3, height: 3, cellSize: 1000, center: center,

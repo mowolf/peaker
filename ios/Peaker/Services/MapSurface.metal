@@ -120,15 +120,30 @@ void mapSurface(realitykit::surface_parameters params)
 
 // MARK: - Peak finder terrain view (FinderScene)
 
+// Both shaders share the custom parameter: xyz the direction to the sun (scene axes: x east, y up, z south), w how
+// much daylight there is (0 at night, 1 by day; see `FinderScene.sunParameter`).
+
 // Colours in linear RGB. The sky is lightest at the horizon, where distant ridges fade into the haze.
 constant float3 skyZenith = float3(0.045, 0.17, 0.53);
 constant float3 skyHorizon = float3(0.62, 0.74, 0.88);
 constant float3 hazeColor = float3(0.44, 0.54, 0.70);
+constant float3 nightZenith = float3(0.006, 0.009, 0.026);
+constant float3 nightHorizon = float3(0.04, 0.055, 0.1);
+constant float3 duskGlow = float3(1.0, 0.42, 0.16);
+// Distance (km) over which the haze reaches ~63 %, and the most haze there is (the farthest ridges stay visible).
+constant float hazeDistance = 75.0;
+constant float maxHaze = 0.85;
 
-// The terrain seen from the viewpoint: the map's style texture (colour, shading, land cover), fading into a bluish
-// haze with distance (aerial perspective), so ridge behind ridge reads as it does outdoors. The viewpoint is the
-// scene's origin (the frame's centre). Custom parameter: x the distance (km) over which the haze reaches ~63 %,
-// y the most haze there is (0…1).
+// How low the sun is: 1 at the horizon, 0 from ~15° up (warm light, glow in the sky).
+static float lowSun(float4 sun) {
+    return 1.0 - saturate(sun.y * 4.0);
+}
+
+// The terrain seen from the viewpoint: the map's colours (height tints, land cover) without its fixed shading,
+// lit by the sun where it really is: slopes facing it bright (warm when it is low), the others in the light of the
+// sky, all dim after sunset. Then a bluish haze with distance (aerial perspective), so ridge behind ridge reads as
+// it does outdoors. The viewpoint is the scene's origin (the frame's centre). The custom texture holds the surface
+// normals (`HeightGrid.normalTexture`).
 [[visible]]
 void finderSurface(realitykit::surface_parameters params)
 {
@@ -136,28 +151,48 @@ void finderSurface(realitykit::surface_parameters params)
     float2 uv = params.geometry().uv0();
     uv.y = 1.0 - uv.y;
     float3 color = float3(params.textures().base_color().sample(linearSampler, uv).rgb);
-    float4 custom = params.uniforms().custom_parameter();
+    float3 normal = float3(params.textures().custom().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
+    normal = normalize(normal + float3(0.0, 1e-4, 0.0));
+    float4 sun = params.uniforms().custom_parameter();
+    float daylight = saturate(sun.w);
+
+    float direct = saturate(dot(normal, sun.xyz)) * daylight;
+    float3 sunColor = mix(float3(1.0, 0.97, 0.92), float3(1.0, 0.6, 0.34), lowSun(sun));
+    // Sky light from above: less on steep faces, which see less of the sky.
+    float ambient = mix(0.12, 0.45, daylight) * (0.7 + 0.3 * saturate(normal.y));
+    float3 skyLight = mix(float3(0.55, 0.65, 1.0), float3(0.92, 0.97, 1.08), daylight);
+    color *= ambient * skyLight + 0.65 * direct * sunColor;
+
     float3 p = params.geometry().world_position();
-    float distance = length(p.xz);
-    float haze = (1.0 - exp(-distance / max(custom.x, 1.0))) * saturate(custom.y);
-    color = mix(color, hazeColor, haze);
+    float haze = (1.0 - exp(-length(p.xz) / hazeDistance)) * maxHaze;
+    float3 haze3 = hazeColor * mix(0.16, 1.0, daylight);
+    color = mix(color, haze3, haze);
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }
 
 // The sky behind the terrain: a large sphere around the viewpoint, coloured by the altitude of each point (deep
-// blue overhead, pale at the horizon, haze below it where the terrain ends).
+// blue overhead, pale at the horizon, haze below it where the terrain ends), darkening after sunset, with a warm
+// glow around a low sun.
 [[visible]]
 void finderSky(realitykit::surface_parameters params)
 {
     float3 direction = normalize(params.geometry().world_position());
+    float4 sun = params.uniforms().custom_parameter();
+    float daylight = saturate(sun.w);
     float altitude = direction.y;  // sine of the altitude
+    float3 zenith = mix(nightZenith, skyZenith, daylight);
+    float3 horizon = mix(nightHorizon, skyHorizon, daylight);
     float3 color;
     if (altitude >= 0.0) {
-        color = mix(skyHorizon, skyZenith, pow(saturate(altitude), 0.45));
+        color = mix(horizon, zenith, pow(saturate(altitude), 0.45));
     } else {
-        color = mix(skyHorizon, hazeColor, saturate(-altitude * 12.0));
+        color = mix(horizon, hazeColor * mix(0.16, 1.0, daylight), saturate(-altitude * 12.0));
     }
+    // Glow towards a low sun, strongest near the horizon.
+    float toSun = saturate(dot(direction, normalize(sun.xyz)));
+    float glow = pow(toSun, 6.0) * lowSun(sun) * saturate(daylight * 1.5) * (1.0 - saturate(abs(altitude) * 3.0));
+    color = mix(color, duskGlow, glow * 0.45);
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }

@@ -113,6 +113,13 @@ struct PanoramaView: View {
         .onChange(of: model.horizonStore.resultID) { model.updateFinderScene() }
         .onChange(of: model.settings.finderStyle) { model.updateFinderScene() }
         .onChange(of: model.showsCamera) { model.updateFinderScene() }
+        // The 3D terrain is lit by the real sun: follow it.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                model.finderScene.updateSun()
+            }
+        }
     }
 
     /// The scene camera of the "3D terrain" style when it is chosen, the camera is off and the terrain is built;

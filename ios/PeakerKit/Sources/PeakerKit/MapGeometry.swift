@@ -227,6 +227,49 @@ public extension HeightGrid {
                              longitude: center.longitude + east / (111_320 * cos(center.latitude * .pi / 180)))
     }
 
+    /// Surface normals for lighting on the GPU (the peak finder's terrain, lit by the real sun), every `step`-th
+    /// sample: RGBA, the unit normal's east, up and south components (scene axes) each mapped from −1…1 to 0…255,
+    /// alpha 255. True to scale. Water and missing heights are flat.
+    func normalTexture(step: Int = 1) -> (pixels: [UInt8], width: Int, height: Int) {
+        let step = max(1, step)
+        let w = (width + step - 1) / step, h = (height + step - 1) / step
+        var out = [UInt8](repeating: 255, count: w * h * 4)
+        guard w > 0, h > 0 else { return (out, w, h) }
+        let gw = width, gh = height
+        let span = Float(2 * step) * Float(cellSize)
+        heights.withUnsafeBufferPointer { heights in
+            nonisolated(unsafe) let heights = heights
+            @inline(__always) func at(_ r: Int, _ c: Int, else fallback: Float) -> Float {
+                let v = heights[min(max(r, 0), gh - 1) * gw + min(max(c, 0), gw - 1)]
+                return v.isNaN ? fallback : v
+            }
+            @inline(__always) func byte(_ v: Float) -> UInt8 { UInt8(max(0, min(255, (v * 0.5 + 0.5) * 255 + 0.5))) }
+            Parallel.writeRows(&out, rows: h) { rows, out in
+                for row in rows {
+                    let r = row * step
+                    for col in 0..<w {
+                        let c = col * step
+                        let here = heights[r * gw + c]
+                        var east: Float = 0, up: Float = 1, south: Float = 0
+                        if !here.isNaN && here > 0.5 {
+                            let dzdx = (at(r, c + step, else: here) - at(r, c - step, else: here)) / span
+                            let dzdy = (at(r - step, c, else: here) - at(r + step, c, else: here)) / span  // north
+                            let length = (dzdx * dzdx + dzdy * dzdy + 1).squareRoot()
+                            east = -dzdx / length
+                            up = 1 / length
+                            south = dzdy / length
+                        }
+                        let i = (row * w + col) * 4
+                        out[i] = byte(east)
+                        out[i + 1] = byte(up)
+                        out[i + 2] = byte(south)
+                    }
+                }
+            }
+        }
+        return (out, w, h)
+    }
+
     /// Scene height (km, exaggerated) at a scene position (x, z), interpolated; nil outside the grid.
     func sceneHeight(x: Float, z: Float, frame: MapFrame) -> Float? {
         let p = position(of: frame.coordinate(x: x, z: z))

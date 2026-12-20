@@ -5,9 +5,11 @@ import PeakerKit
 import RealityKit
 import UIKit
 
-/// The peak finder's "3D terrain" style: the downloaded terrain, coloured like the 3D map (height tints, hill
-/// shading, forest, rock, glaciers), seen from the viewpoint with the finder's own camera, so it lines up with the
-/// peak labels. Distant ridges fade into a bluish haze in front of a sky, as they do outdoors.
+/// The peak finder's "3D terrain" style: the downloaded terrain, coloured like the 3D map (height tints, forest,
+/// rock, glaciers), seen from the viewpoint with the finder's own camera, so it lines up with the peak labels.
+/// Unlike the map it is lit by the sun where it really is (from surface normals, on the GPU: `finderSurface` in
+/// `MapSurface.metal`), followed through the day, dim after sunset. Distant ridges fade into a bluish haze in front
+/// of a sky that darkens at dusk, as they do outdoors.
 ///
 /// Three layers around the viewpoint, built once per place (and rebuilt when it moves a few hundred metres):
 /// - `near`: 30 km, a vertex every ~47 m, for the slopes close by;
@@ -58,10 +60,6 @@ final class FinderScene {
 
     /// The layers are rebuilt when the viewpoint is this far (metres) from their centre.
     private static let rebuildDistance = 300.0
-    /// Distance (km) over which the haze reaches ~63 % (see `MapSurface.metal`, `finderSurface`).
-    private static let hazeDistance: Float = 75
-    /// The most haze there is, far away: the farthest ridges stay visible against the sky.
-    private static let maxHaze: Float = 0.85
     /// Radius (km) of the sky around the viewpoint: beyond the largest layer, inside the far plane.
     private static let skyRadius: Float = 1200
 
@@ -142,7 +140,8 @@ final class FinderScene {
                   let sources = await MapTerrain.sources(request, packs: packs, loader: loader, overview: overview,
                                                          landCover: landCover),
                   let terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
-                                                       outlines: outlines, relief: relief, lines: false),
+                                                       outlines: outlines, relief: relief, lines: false,
+                                                       normals: true),
                   !Task.isCancelled else { return finish(key) }
             let indices = await MapModel.holeIndices(terrain.mesh, width: terrain.grid.width,
                                                      height: terrain.grid.height, excluding: finer)
@@ -159,6 +158,7 @@ final class FinderScene {
         guard !Task.isCancelled, requested == key else { return }
         if let sky = try? makeSky() { entities.append(sky) }
         layers = Layers(key: key, frame: frame, entities: entities, ground: ground)
+        updateSun()
         finish(key)
     }
 
@@ -169,6 +169,30 @@ final class FinderScene {
         isBuilding = false
     }
 
+    // MARK: - Sun
+
+    /// Light the layers and the sky from where the sun is now (it moves ~¼° a minute: called every half minute).
+    func updateSun(at date: Date = .now) {
+        guard let layers else { return }
+        let value = Self.sunParameter(at: date, coordinate: layers.key.center)
+        for entity in layers.entities {
+            guard var material = entity.model?.materials.first as? CustomMaterial else { continue }
+            material.custom.value = value
+            entity.model?.materials = [material]
+        }
+    }
+
+    /// The shaders' custom parameter: the direction to the sun in scene axes (east, up, south) and the daylight,
+    /// 0 from 6° below the horizon (dark) to 1 from 6° above it.
+    static func sunParameter(at date: Date, coordinate: GeoCoordinate) -> SIMD4<Float> {
+        let sun = Sun.position(at: date, coordinate: coordinate)
+        let azimuth = sun.azimuth * .pi / 180, altitude = sun.altitude * .pi / 180
+        let t = min(1, max(0, (sun.altitude + 6) / 12))
+        let daylight = t * t * (3 - 2 * t)
+        return SIMD4(Float(cos(altitude) * sin(azimuth)), Float(sin(altitude)), Float(-cos(altitude) * cos(azimuth)),
+                     Float(daylight))
+    }
+
     // MARK: - RealityKit
 
     private static let surfaceShader = CustomMaterial.SurfaceShader(named: "finderSurface",
@@ -176,15 +200,19 @@ final class FinderScene {
     private static let skyShader = CustomMaterial.SurfaceShader(named: "finderSky",
                                                                 in: MapModel.device.makeDefaultLibrary()!)
 
-    /// A layer with the map's style texture, unlit (the texture has its light and shade), hazy with distance.
+    /// A layer with the map's colours and its surface normals; the shader lights it (RealityKit's own lighting is
+    /// off) and adds the haze.
     private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32]) async throws -> ModelEntity {
         let size = terrain.textureSize
         let mesh = try await MapModel.makeMesh(terrain.mesh, indices: indices)
         let color = try await TextureResource(image: await MapModel.image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
+        // The normals must arrive as they are (no colour conversion), with smaller versions for far away.
+        let normals = try await MapModel.rawTexture(terrain.normals, width: terrain.normalSize,
+                                                    height: terrain.normalSize, mipmapped: true)
         var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
-        material.custom.value = SIMD4(hazeDistance, maxHaze, 0, 0)
+        material.custom = .init(value: SIMD4(0, 1, 0, 1), texture: .init(normals))
         return ModelEntity(mesh: mesh, materials: [material])
     }
 

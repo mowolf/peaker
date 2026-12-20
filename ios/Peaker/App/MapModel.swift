@@ -781,26 +781,67 @@ final class MapModel {
     }
 
     /// RGBA bytes copied as they are into a GPU texture (`.rgba8Unorm`), bypassing the image pipeline.
-    private static func rawTexture(_ pixels: [UInt8], width: Int, height: Int) async throws -> TextureResource {
+    /// `mipmapped`: with smaller versions down to 1×1 (each pixel the mean of four), for data that is filtered when
+    /// sampled (the peak finder's surface normals), so far-away terrain doesn't shimmer.
+    static func rawTexture(_ pixels: [UInt8], width: Int, height: Int, mipmapped: Bool = false) async throws
+        -> TextureResource {
+        let chain = mipmapped ? await mipChain(pixels, width: width, height: height)
+            : MipChain(bytes: pixels, levels: [.init(offset: 0, width: width, height: height)])
         var descriptor = LowLevelTexture.Descriptor()
         descriptor.textureType = .type2D
         descriptor.pixelFormat = .rgba8Unorm
         descriptor.width = width
         descriptor.height = height
         descriptor.depth = 1
-        descriptor.mipmapLevelCount = 1
+        descriptor.mipmapLevelCount = chain.levels.count
         descriptor.textureUsage = [.shaderRead]
         let texture = try LowLevelTexture(descriptor: descriptor)
-        guard let buffer = await stagingBuffer(pixels), let commands = commandQueue.makeCommandBuffer()
+        guard let buffer = await stagingBuffer(chain.bytes), let commands = commandQueue.makeCommandBuffer()
         else { throw CocoaError(.coderInvalidValue) }
         let target = texture.replace(using: commands)
         guard let blit = commands.makeBlitCommandEncoder() else { throw CocoaError(.coderInvalidValue) }
-        blit.copy(from: buffer, sourceOffset: 0, sourceBytesPerRow: width * 4, sourceBytesPerImage: width * height * 4,
-                  sourceSize: MTLSize(width: width, height: height, depth: 1), to: target, destinationSlice: 0,
-                  destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        for (index, level) in chain.levels.enumerated() {
+            blit.copy(from: buffer, sourceOffset: level.offset, sourceBytesPerRow: level.width * 4,
+                      sourceBytesPerImage: level.width * level.height * 4,
+                      sourceSize: MTLSize(width: level.width, height: level.height, depth: 1), to: target,
+                      destinationSlice: 0, destinationLevel: index, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        }
         blit.endEncoding()
         commands.commit()
         return try await TextureResource(from: texture)
+    }
+
+    /// Halve the image again and again down to 1×1, each pixel the mean of the four below it.
+    @concurrent
+    private static func mipChain(_ pixels: [UInt8], width: Int, height: Int) async -> MipChain {
+        var bytes = pixels
+        var levels = [MipChain.Level(offset: 0, width: width, height: height)]
+        var previous = pixels, w = width, h = height
+        while w > 1 || h > 1 {
+            let nw = max(1, w / 2), nh = max(1, h / 2)
+            var next = [UInt8](repeating: 0, count: nw * nh * 4)
+            previous.withUnsafeBufferPointer { src in
+                next.withUnsafeMutableBufferPointer { dst in
+                    for r in 0..<nh {
+                        let r0 = min(2 * r, h - 1) * w, r1 = min(2 * r + 1, h - 1) * w
+                        for c in 0..<nw {
+                            let c0 = min(2 * c, w - 1), c1 = min(2 * c + 1, w - 1)
+                            for k in 0..<4 {
+                                let sum = Int(src[(r0 + c0) * 4 + k]) + Int(src[(r0 + c1) * 4 + k])
+                                    + Int(src[(r1 + c0) * 4 + k]) + Int(src[(r1 + c1) * 4 + k])
+                                dst[(r * nw + c) * 4 + k] = UInt8((sum + 2) / 4)
+                            }
+                        }
+                    }
+                }
+            }
+            levels.append(.init(offset: bytes.count, width: nw, height: nh))
+            bytes += next
+            previous = next
+            w = nw
+            h = nh
+        }
+        return MipChain(bytes: bytes, levels: levels)
     }
 
     private static let commandQueue: MTLCommandQueue = device.makeCommandQueue()!
@@ -838,6 +879,17 @@ final class MapModel {
 private func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }
 
 /// Camera placement for the scene (flat map or globe).
+/// RGBA pixels and their smaller versions, one after another (`MapModel.rawTexture`).
+struct MipChain: Sendable {
+    struct Level: Sendable {
+        var offset: Int
+        var width: Int
+        var height: Int
+    }
+    var bytes: [UInt8]
+    var levels: [Level]
+}
+
 struct SceneCamera: Equatable {
     var eye: SIMD3<Float>
     var target: SIMD3<Float>

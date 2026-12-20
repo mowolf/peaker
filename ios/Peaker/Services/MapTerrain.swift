@@ -31,6 +31,10 @@ struct MapTerrain: Sendable {
     /// `MapLines.texture` for the same pixels; emptied like `texture`.
     var lines: [UInt8]
     let textureSize: Int
+    /// Surface normals for lighting by the real sun (`HeightGrid.normalTexture`, RGBA, `normalSize` per side): the
+    /// peak finder's terrain, whose `texture` then has no hill shading. Empty for the map; emptied like `texture`.
+    var normals: [UInt8] = []
+    var normalSize = 0
     /// Most important first.
     let peaks: [PeakInfo]
     let style: MapStyleChoice
@@ -145,11 +149,15 @@ struct MapTerrain: Sendable {
         _ = await sources(request, packs: packs, loader: loader, overview: overview, landCover: landCover)
     }
 
-    /// - Parameter lines: make the line data (contours, rivers, borders) for a `full` layer; the peak finder's
-    ///   terrain draws none.
+    /// - Parameters:
+    ///   - lines: make the line data (contours, rivers, borders) for a `full` layer; the peak finder's terrain
+    ///     draws none.
+    ///   - normals: leave the hill shading out of the texture and make `normals` instead, at half its resolution,
+    ///     for the GPU to light the terrain from the sun's real direction (the peak finder's terrain).
     @concurrent
     static func build(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
-                      outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true) async -> MapTerrain? {
+                      outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true,
+                      normals withNormals: Bool = false) async -> MapTerrain? {
         let center = request.center
         let meshSamples = Self.meshSamples(request.level, quality)
         let textureSamples = Self.textureSamples(request.level, quality)
@@ -181,7 +189,8 @@ struct MapTerrain: Sendable {
         if Task.isCancelled { return nil }
         let mask = outlines.map { countryMask($0, for: textureGrid) }
         if let known, let mask { textureGrid.alignCoasts(known: known, countries: mask) }
-        let style = request.style.style
+        var style = request.style.style
+        if withNormals { style.shading = 0 }  // lit on the GPU instead
         var texture = mask.map {
             style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
@@ -200,6 +209,7 @@ struct MapTerrain: Sendable {
             lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
                                      waterways: water)
         }
+        let normals = withNormals ? textureGrid.normalTexture(step: 2) : nil
         if Task.isCancelled { return nil }
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
@@ -211,7 +221,8 @@ struct MapTerrain: Sendable {
         }
         return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
                           mesh: TerrainMesh(grid: grid, frame: request.frame, lowered: lowered), texture: texture, lines: lines,
-                          textureSize: textureSamples, peaks: inside.sorted { $0.importance > $1.importance },
+                          textureSize: textureSamples, normals: normals?.pixels ?? [], normalSize: normals?.width ?? 0,
+                          peaks: inside.sorted { $0.importance > $1.importance },
                           style: request.style, packVersion: request.packVersion, hasData: !sources.tiles.isEmpty,
                           quality: quality)
     }
