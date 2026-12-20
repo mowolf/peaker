@@ -6,8 +6,10 @@ import UIKit
 /// data (coloured by its land cover where downloaded) and kept on disk, so each is drawn once. Once a country's
 /// land cover arrives, its peaks are drawn again with it (another file name).
 ///
-/// Views ask with `image(for:)` and `request(_:)`: the picture appears once rendered. A peak outside the
-/// downloaded countries has none (until its country is installed).
+/// Views ask with `image(for:)` and `request(_:)`: the picture appears once rendered. For a peak outside the
+/// downloaded countries (wishlist peaks, mostly) just the few tiles around its summit are fetched from the data
+/// server into Caches (~1.4 MB each, over mobile data only when country downloads may use it); a peak where the
+/// server has no elevation data has no picture.
 @MainActor
 @Observable
 final class PeakPortraits {
@@ -26,10 +28,19 @@ final class PeakPortraits {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         return caches.appendingPathComponent("PeakPortraits", isDirectory: true)
     }()
+    /// Tiles fetched for pictures of peaks outside the downloaded countries (`tiles/90`, `tiles/lc90`).
+    nonisolated private static let fetchedDirectory: URL = {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("PortraitTiles", isDirectory: true)
+    }()
 
-    init(tileLoader: TileLoader, packs: PackStore) {
+    /// Whether fetching tiles may use mobile data (the country downloads' setting).
+    @ObservationIgnored private let allowsMobileData: @MainActor () -> Bool
+
+    init(tileLoader: TileLoader, packs: PackStore, allowsMobileData: @escaping @MainActor () -> Bool = { false }) {
         self.tileLoader = tileLoader
         self.packs = packs
+        self.allowsMobileData = allowsMobileData
     }
 
     /// The peak the picture of an entry shows: its highest peak with a position.
@@ -71,33 +82,69 @@ final class PeakPortraits {
             let (key, coordinate) = queue.removeFirst()
             let snapshot = packs.snapshot()
             let version = packs.version
-            let image = await Self.render(coordinate, packs: snapshot, loader: tileLoader, landCover: landCover,
-                                          version: version)
-            if let image {
+            let server = packs.baseURL.map { Server(v1: $0.appendingPathComponent("v1"),
+                                                    allowsMobileData: allowsMobileData()) }
+            switch await Self.render(coordinate, packs: snapshot, server: server, loader: tileLoader,
+                                     landCover: landCover, version: version) {
+            case .image(let image):
                 images[key] = image
                 let file = Self.directory.appendingPathComponent(key + ".png")
                 Task.detached(priority: .utility) {
                     try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
                     try? image.pngData()?.write(to: file, options: .atomic)
                 }
-            } else {
+            case .noData:
                 missing[key] = version
+            case .tryLater:
+                break  // e.g. offline: asked again when the row shows next time
             }
         }
     }
 
-    nonisolated private static func render(_ center: GeoCoordinate, packs: PackSnapshot, loader: TileLoader,
-                                           landCover: LandCoverLoader, version: Int) async -> UIImage? {
+    private struct Server: Sendable {
+        var v1: URL
+        var allowsMobileData: Bool
+    }
+
+    private enum Outcome: Sendable {
+        case image(UIImage)
+        /// No elevation data for the place (not on the server either): not tried again until the packs change.
+        case noData
+        /// The tiles couldn't be fetched (offline, Wi-Fi only): tried again on the next request.
+        case tryLater
+    }
+
+    nonisolated private static func render(_ center: GeoCoordinate, packs: PackSnapshot, server: Server?,
+                                           loader: TileLoader, landCover: LandCoverLoader,
+                                           version: Int) async -> Outcome {
         let options = PeakPortrait.Options()
         let ids = TileID.covering(center: center, radius: options.radius * 1.2)
-        guard ids.allSatisfy({ packs.tileFiles[$0] != nil || packs.tileFiles30[$0] != nil
-                               || packs.landTiles?.contains($0) == false }) else { return nil }
+        var files = packs.tileFiles, coverFiles = packs.landCoverFiles
+        // Outside the downloaded countries: the tiles the server has, fetched one by one.
+        let notDownloaded = ids.filter { packs.tileFiles[$0] == nil && packs.tileFiles30[$0] == nil }
+        for id in notDownloaded {
+            guard let land = packs.landTiles else { return server == nil ? .noData : .tryLater }  // no catalog yet
+            guard land.contains(id) else { continue }  // sea, or no data there
+            guard let server else { return .noData }
+            do {
+                files[id] = try await fetch(id, resolution: "90", from: server)
+            } catch PackError.badResponse(404) {
+                return .noData
+            } catch {
+                return .tryLater
+            }
+            if packs.landCoverFiles[id] == nil, let cover = try? await fetch(id, resolution: "lc90", from: server) {
+                coverFiles[id] = cover  // optional: without it, colours are guessed from height and slope
+            }
+        }
+        guard ids.allSatisfy({ files[$0] != nil || packs.tileFiles30[$0] != nil
+                               || packs.landTiles?.contains($0) == false }) else { return .noData }
         let peaks = PeakDatabase.peaks(in: packs.peakDatabases,
                                        boxes: GeoBox.covering(ids, margin: TileLoader.summitMargin))
-        let tiles = await loader.tiles(ids, near: Set(ids), files: packs.tileFiles, files30: packs.tileFiles30,
+        let tiles = await loader.tiles(ids, near: Set(ids), files: files, files30: packs.tileFiles30,
                                        peaks: peaks, version: version)
         let terrain = TerrainModel(covering: ids, tiles: tiles) { packs.landTiles?.contains($0) }
-        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+        let covers = await landCover.tiles(ids, files: coverFiles, files30: packs.landCoverFiles30,
                                            highDetail: true, step: 1)
         var cover: (@Sendable (Double, Double) -> UInt8)?
         if !covers.isEmpty {
@@ -106,13 +153,29 @@ final class PeakPortraits {
             }
         }
         let landCoverAt = cover
-        return await Task.detached(priority: .userInitiated) {
+        let rendered = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let picture = PeakPortrait.render(latitude: center.latitude, longitude: center.longitude,
                                                     options: options, cover: landCoverAt,
                                                     height: { terrain.height(latitude: $0, longitude: $1) })
             else { return nil }
             return image(picture)
         }.value
+        return rendered.map(Outcome.image) ?? .noData
+    }
+
+    /// A tile from the data server, kept in Caches (fetched once).
+    nonisolated private static func fetch(_ id: TileID, resolution: String, from server: Server) async throws -> URL {
+        let name = PackDownloader.fileName(id.name, resolution)
+        let dir = fetchedDirectory.appendingPathComponent("tiles/\(resolution)", isDirectory: true)
+        let file = dir.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        let url = server.v1.appendingPathComponent(PackDownloader.remotePath(id.name, resolution))
+        let data = try await PackDownloader.fetch(url, session: PackDownloader.session(
+            allowsMobileData: server.allowsMobileData))
+        guard !data.isEmpty else { throw PackError.badResponse(404) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+        return file
     }
 
     nonisolated private static func image(_ picture: PeakPortrait.Image) -> UIImage? {

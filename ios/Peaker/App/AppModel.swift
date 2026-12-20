@@ -24,9 +24,10 @@ final class AppModel {
     let map = MapModel()
     /// The peak book's tracks, simplified for the map.
     let mapTracks = MapTracks()
-    /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data.
-    @ObservationIgnored private(set) lazy var portraits = PeakPortraits(tileLoader: horizonStore.tileLoader,
-                                                                         packs: packs)
+    /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data (or tiles fetched for them).
+    @ObservationIgnored private(set) lazy var portraits = PeakPortraits(
+        tileLoader: horizonStore.tileLoader, packs: packs,
+        allowsMobileData: { [settings] in settings.allowsMobileDataDownloads })
 
     /// Current interface orientation (portrait, or landscape for the wide panorama view).
     private(set) var interfaceOrientation: UIInterfaceOrientation = .portrait
