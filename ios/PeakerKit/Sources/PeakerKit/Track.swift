@@ -114,8 +114,12 @@ public enum TrackParser {
     }
 
     /// ISO 8601 times as GPX/KML write them: with or without fractional seconds, `Z` or an offset.
+    ///
+    /// Every point of a track has one, so the usual forms are read by hand (`fastDate`): an `ISO8601DateFormatter`
+    /// per point made a long track take seconds to open. Anything else goes through the formatter.
     static func date(_ text: String) -> Date? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let d = fastDate(t) { return d }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = f.date(from: t) { return d }
@@ -125,6 +129,82 @@ public enum TrackParser {
         f.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
         f.timeZone = TimeZone(identifier: "UTC")
         return f.date(from: t)
+    }
+
+    /// "YYYY-MM-DDThh:mm:ss", optionally with a fraction (".5", ",123") and a zone ("Z", "+02:00", "+0200",
+    /// "+02"); without a zone it is UTC. Nil for anything else (the caller then tries the formatter).
+    static func fastDate(_ text: String) -> Date? {
+        var text = text
+        return text.withUTF8 { fastDate($0) }
+    }
+
+    private static func fastDate(_ b: UnsafeBufferPointer<UInt8>) -> Date? {
+        let n = b.count
+        func digits(_ at: Int, _ count: Int) -> Int? {
+            guard at + count <= n else { return nil }
+            var v = 0
+            for i in at..<(at + count) {
+                let c = b[i]
+                guard c >= 48, c <= 57 else { return nil }
+                v = v * 10 + Int(c - 48)
+            }
+            return v
+        }
+        guard n >= 19, b[4] == 45, b[7] == 45, b[10] == 84, b[13] == 58, b[16] == 58,  // - - T : :
+              let year = digits(0, 4), let month = digits(5, 2), let day = digits(8, 2),
+              let hour = digits(11, 2), let minute = digits(14, 2), let second = digits(17, 2),
+              (1...12).contains(month), hour < 24, minute < 60, second < 60
+        else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        guard (1...monthDays).contains(day) else { return nil }
+
+        var i = 19
+        var fraction = 0.0
+        if i < n, b[i] == 46 || b[i] == 44 {  // . or ,
+            i += 1
+            var scale = 0.1
+            let start = i
+            while i < n, b[i] >= 48, b[i] <= 57 {
+                fraction += Double(b[i] - 48) * scale
+                scale /= 10
+                i += 1
+            }
+            guard i > start else { return nil }
+        }
+        var offset = 0
+        if i < n {
+            switch b[i] {
+            case 90, 122:  // Z z
+                i += 1
+            case 43, 45:  // + -
+                let sign = b[i] == 45 ? -1 : 1
+                i += 1
+                guard let h = digits(i, 2), h < 24 else { return nil }
+                i += 2
+                var m = 0
+                if i < n {
+                    if b[i] == 58 { i += 1 }
+                    guard let mm = digits(i, 2), mm < 60 else { return nil }
+                    m = mm
+                    i += 2
+                }
+                offset = sign * (h * 3600 + m * 60)
+            default:
+                return nil
+            }
+        }
+        guard i == n else { return nil }
+
+        // Days since 1970-01-01 (proleptic Gregorian; H. Hinnant's days_from_civil).
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yearOfEra = y - era * 400
+        let dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        let days = era * 146_097 + dayOfEra - 719_468
+        let seconds = days * 86_400 + hour * 3600 + minute * 60 + second - offset
+        return Date(timeIntervalSince1970: Double(seconds) + fraction)
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {

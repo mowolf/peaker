@@ -239,3 +239,48 @@ struct DuplicatePeakTests {
         #expect(result.map(\.id) == ["wd:Q9", "osm:n2", "osm:n3"])
     }
 }
+
+struct TrackDateTests {
+    /// The formatter path the hand-written one replaces, for comparison.
+    private func formatted(_ text: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: text) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        if let d = f.date(from: text) { return d }
+        f.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
+        f.timeZone = TimeZone(identifier: "UTC")
+        return f.date(from: text)
+    }
+
+    @Test(arguments: ["2026-08-14T06:00:00Z", "2026-08-14T06:30:00.500Z", "2026-08-14T08:00:00+02:00",
+                      "2026-08-14T08:00:00-05:30", "2026-08-14T06:00:00", "2024-02-29T23:59:59Z",
+                      "1999-12-31T23:59:59.123Z", "2000-03-01T00:00:00Z", "1969-07-20T20:17:40Z",
+                      "2026-01-01T00:00:00.000+00:00"])
+    func sameAsFormatter(_ text: String) throws {
+        let fast = try #require(TrackParser.fastDate(text))
+        let reference = try #require(formatted(text))
+        #expect(abs(fast.timeIntervalSince(reference)) < 0.001)
+    }
+
+    @Test func otherForms() {
+        #expect(TrackParser.fastDate("2026-08-14T08:00:00+0200") == TrackParser.fastDate("2026-08-14T06:00:00Z"))
+        #expect(TrackParser.fastDate("2026-08-14T08:00:00+02") == TrackParser.fastDate("2026-08-14T06:00:00Z"))
+        #expect(TrackParser.fastDate("2026-08-14T06:00:00.25Z")?.timeIntervalSince1970 == 1_786_687_200.25)
+    }
+
+    @Test(arguments: ["", "2026-08-14", "2026-13-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-08-14 06:00:00Z",
+                      "2026-08-14T06:00:00Q", "2026-08-14T06:00:00.Z", "2026-08-14T25:00:00Z", "x026-08-14T06:00:00Z"])
+    func rejected(_ text: String) {
+        #expect(TrackParser.fastDate(text) == nil)
+    }
+
+    /// A long track's times: the reason for the hand-written parser.
+    @Test func manyTimesAreFast() {
+        let start = Date()
+        for i in 0..<20_000 {
+            _ = TrackParser.date("2026-08-14T06:\(String(format: "%02d", i % 60)):00Z")
+        }
+        #expect(Date().timeIntervalSince(start) < 1)
+    }
+}

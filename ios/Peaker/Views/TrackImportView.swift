@@ -267,8 +267,8 @@ struct ElevationProfile: View {
     }
 }
 
-/// The entry's track: its elevation profile (and the file name, in the editor); loaded from the Tracks folder off
-/// the main thread.
+/// The entry's track: its elevation profile (and the file name, in the editor); read from the Tracks folder by
+/// `EntryMedia` (off the main thread, kept in memory).
 struct TrackRow: View {
     @Environment(AppModel.self) private var model
     let path: String
@@ -294,11 +294,8 @@ struct TrackRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: path) {
-            let url = model.peakBook.trackURL(path)
-            let loaded = await Task.detached(priority: .utility) { () -> TrackStats? in
-                guard let data = try? Data(contentsOf: url), let track = try? ActivityFile.parse(data) else { return nil }
-                return TrackStats(track)
-            }.value
+            let loaded = await EntryMedia.trackStats(model.peakBook.trackURL(path))
+            guard !Task.isCancelled else { return }
             stats = loaded
             failed = loaded == nil
         }

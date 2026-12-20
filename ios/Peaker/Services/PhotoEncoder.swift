@@ -61,13 +61,15 @@ enum PhotoEncoder {
         throw Failure.unreadable
     }
 
-    /// A small version for lists (from the stored file, without decoding it in full).
+    /// A smaller version of a stored photo (for lists, and the viewer at screen size), decoded right away: on the
+    /// caller's thread, not when first drawn on the main thread.
     static func thumbnail(of url: URL, maxPixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }

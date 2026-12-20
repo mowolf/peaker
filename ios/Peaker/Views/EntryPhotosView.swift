@@ -11,17 +11,13 @@ struct PhotoIndex: Identifiable {
     var id: Int { index }
 }
 
-/// A thumbnail of a stored photo, filling its frame; loaded off the main thread and kept in memory, so the
-/// rows don't decode the photos again while scrolling or when the page comes back.
+/// A thumbnail of a stored photo, filling its frame; loaded by `EntryMedia` (off the main thread, cached in memory
+/// and on disk), so the rows don't decode the photos again while scrolling or when the page comes back.
 struct PhotoThumbnail: View {
     let url: URL
     var maxPixels = 360
     @State private var image: UIImage?
     @State private var failed = false
-
-    /// Photo files are never rewritten under the same name (a new photo gets a new one), so the URL and size are
-    /// a safe key. NSCache drops entries under memory pressure.
-    private static let cache = NSCache<NSString, UIImage>()
 
     var body: some View {
         Color(.secondarySystemFill)
@@ -35,17 +31,9 @@ struct PhotoThumbnail: View {
                 }
             }
             .clipped()
-            .task(id: url) {
-                let key = "\(maxPixels)|\(url.path)" as NSString
-                if let cached = Self.cache.object(forKey: key) {
-                    image = cached
-                    return
-                }
-                let url = url, maxPixels = maxPixels
-                let loaded = await Task.detached(priority: .utility) {
-                    PhotoEncoder.thumbnail(of: url, maxPixels: maxPixels).map { UIImage(cgImage: $0) }
-                }.value
-                if let loaded { Self.cache.setObject(loaded, forKey: key) }
+            .task(id: "\(maxPixels)|\(url.path)") {
+                let loaded = await EntryMedia.thumbnail(of: url, maxPixels: maxPixels)
+                guard !Task.isCancelled else { return }  // scrolled away: asked again when back
                 image = loaded
                 failed = loaded == nil
             }
@@ -92,10 +80,8 @@ private struct FullPhoto: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
-            let url = url
-            image = await Task.detached(priority: .userInitiated) {
-                PhotoEncoder.thumbnail(of: url, maxPixels: PhotoEncoder.maxPixels).map { UIImage(cgImage: $0) }
-            }.value
+            let loaded = await EntryMedia.photo(url)
+            if !Task.isCancelled { image = loaded }
         }
     }
 }
