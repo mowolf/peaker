@@ -74,8 +74,7 @@ struct PanoramaView: View {
             ZStack {
                 // "3D terrain": the landscape itself instead of the outlines, once built.
                 if let terrainCamera {
-                    MapSceneView(camera: terrainCamera, entities: model.finderScene.entities,
-                                 background: FinderScene.background)
+                    FinderSceneView(camera: terrainCamera, entities: model.finderScene.entities)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
@@ -113,8 +112,14 @@ struct PanoramaView: View {
         .onChange(of: model.horizonStore.resultID) { model.updateFinderScene() }
         .onChange(of: model.settings.finderStyle) { model.updateFinderScene() }
         .onChange(of: model.showsCamera) { model.updateFinderScene() }
+        .onChange(of: model.settings.mapContours) { model.updateFinderScene() }
+        .onChange(of: model.settings.mapRivers) { model.updateFinderScene() }
+        .onChange(of: model.settings.mapTracks) { model.updateFinderScene() }
+        .onChange(of: model.mapTracks.version) { model.updateFinderScene() }
+        .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
         // The 3D terrain is lit by the real sun: follow it.
         .task {
+            model.mapTracks.update(from: model.peakBook)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 model.finderScene.updateSun()
@@ -478,9 +483,15 @@ struct PanoramaView: View {
                 candidates.append(.init(id: targetID, x: s.x, y: s.y, width: e.width, priority: 1_000))
             }
         }
+        // "Peak book only" (the map's setting): just climbed and wishlist peaks, however small.
+        let peakBookOnly = model.settings.mapPeakFilter == .peakBook
         for (i, e) in entries.enumerated() {
             let v = e.visible
-            if v.peak.importance < minImportance { break }  // sorted by importance: the rest are smaller
+            if peakBookOnly {
+                if e.mark == nil { continue }
+            } else if v.peak.importance < minImportance {
+                break  // sorted by importance: the rest are smaller
+            }
             guard v.id != targetID, abs(Geo.angleDifference(v.azimuth, viewAz)) <= maxOff,
                   let s = pose.project(azimuth: v.azimuth, altitude: v.altitude),
                   s.x > -20, s.x < screenWidth + 20, s.y > topInset, s.y < screenHeight else { continue }

@@ -230,30 +230,38 @@ public extension HeightGrid {
     /// Surface normals for lighting on the GPU (the peak finder's terrain, lit by the real sun), every `step`-th
     /// sample: RGBA, the unit normal's east, up and south components (scene axes) each mapped from −1…1 to 0…255,
     /// alpha 255. True to scale. Water and missing heights are flat.
-    func normalTexture(step: Int = 1) -> (pixels: [UInt8], width: Int, height: Int) {
+    /// - Parameter smoothing: passes of a 5×5 binomial blur (σ ≈ 1 output pixel each) over the heights first. The
+    ///   heights between the samples of a coarser tile are interpolated linearly, so their slope steps at every
+    ///   cell edge, which the light shows as squares; smoothing over about a cell hides them.
+    func normalTexture(step: Int = 1, smoothing: Int = 0) -> (pixels: [UInt8], width: Int, height: Int) {
         let step = max(1, step)
         let w = (width + step - 1) / step, h = (height + step - 1) / step
         var out = [UInt8](repeating: 255, count: w * h * 4)
         guard w > 0, h > 0 else { return (out, w, h) }
-        let gw = width, gh = height
-        let span = Float(2 * step) * Float(cellSize)
-        heights.withUnsafeBufferPointer { heights in
+        var sampled = [Float](repeating: .nan, count: w * h)
+        for row in 0..<h {
+            for col in 0..<w { sampled[row * w + col] = heights[row * step * width + col * step] }
+        }
+        // Water stays flat: the smoothing would tilt the shore.
+        let water = sampled.map { !$0.isNaN && $0 <= 0.5 }
+        for _ in 0..<max(0, smoothing) { sampled = MapStyle.smoothed(sampled, width: w, height: h) }
+        let span = 2 * Float(step) * Float(cellSize)
+        sampled.withUnsafeBufferPointer { heights in water.withUnsafeBufferPointer { water in
             nonisolated(unsafe) let heights = heights
+            nonisolated(unsafe) let water = water
             @inline(__always) func at(_ r: Int, _ c: Int, else fallback: Float) -> Float {
-                let v = heights[min(max(r, 0), gh - 1) * gw + min(max(c, 0), gw - 1)]
+                let v = heights[min(max(r, 0), h - 1) * w + min(max(c, 0), w - 1)]
                 return v.isNaN ? fallback : v
             }
             @inline(__always) func byte(_ v: Float) -> UInt8 { UInt8(max(0, min(255, (v * 0.5 + 0.5) * 255 + 0.5))) }
             Parallel.writeRows(&out, rows: h) { rows, out in
                 for row in rows {
-                    let r = row * step
                     for col in 0..<w {
-                        let c = col * step
-                        let here = heights[r * gw + c]
+                        let here = heights[row * w + col]
                         var east: Float = 0, up: Float = 1, south: Float = 0
-                        if !here.isNaN && here > 0.5 {
-                            let dzdx = (at(r, c + step, else: here) - at(r, c - step, else: here)) / span
-                            let dzdy = (at(r - step, c, else: here) - at(r + step, c, else: here)) / span  // north
+                        if !here.isNaN && !water[row * w + col] {
+                            let dzdx = (at(row, col + 1, else: here) - at(row, col - 1, else: here)) / span
+                            let dzdy = (at(row - 1, col, else: here) - at(row + 1, col, else: here)) / span  // north
                             let length = (dzdx * dzdx + dzdy * dzdy + 1).squareRoot()
                             east = -dzdx / length
                             up = 1 / length
@@ -266,7 +274,7 @@ public extension HeightGrid {
                     }
                 }
             }
-        }
+        } }
         return (out, w, h)
     }
 

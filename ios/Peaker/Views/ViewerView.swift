@@ -583,6 +583,8 @@ private struct ControlBar: View {
                 HStack(spacing: 0) {
                     pillButton("Find a peak", icon: "magnifyingglass") { model.showSearch = true }
                     Divider().frame(height: 28)
+                    MapStyleMenu(isFinder: true, height: 52)
+                    Divider().frame(height: 28)
                     pillButton("Settings", icon: "gearshape") { model.showSettings = true }
                 }
                 .glassEffect(.regular, in: .capsule)

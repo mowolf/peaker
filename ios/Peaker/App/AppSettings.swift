@@ -45,7 +45,7 @@ enum FinderStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// Which peaks the 3D map labels.
+/// Which peaks the 3D map and the peak finder label.
 enum MapPeakFilter: String, CaseIterable, Identifiable {
     case all, peakBook
     var id: String { rawValue }

@@ -21,7 +21,7 @@ struct LineSample {
     float stream;  // 1 if that is a stream
 };
 
-static LineSample decode(half4 t) {
+static LineSample decode(float4 t) {
     float packed = round(float(t.r) * 255.0) * 256.0 + round(float(t.g) * 255.0);
     float kind = fmod(packed, 4.0);
     LineSample s;
@@ -34,29 +34,25 @@ static LineSample decode(half4 t) {
     return s;
 }
 
-[[visible]]
-void mapSurface(realitykit::surface_parameters params)
+// Contours, rivers and country borders from the line data, drawn per screen pixel over `color` (shared by the map
+// and the peak finder's terrain). `flags`: 1 contours, 2 rivers; borders always.
+template <typename Lines>
+static float3 drawLines(float3 color, Lines lines, float2 uv, float interval, int flags, float indexEvery,
+                        float metresPerTexel)
 {
-    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
     constexpr sampler nearestSampler(coord::normalized, address::clamp_to_edge, filter::nearest);
 
-    float2 uv = params.geometry().uv0();
-    uv.y = 1.0 - uv.y;
-    float3 color = float3(params.textures().base_color().sample(linearSampler, uv).rgb);
-    float4 custom = params.uniforms().custom_parameter();
-
     // Bilinear interpolation by hand: the packed values can't be filtered by the sampler.
-    auto lines = params.textures().custom();
     float2 size = float2(lines.get_width(), lines.get_height());
     float2 p = uv * size - 0.5;
     float2 cell = floor(p);
     float2 f = p - cell;
     float2 t00 = (cell + 0.5) / size;
     float2 dx = float2(1.0 / size.x, 0.0), dy = float2(0.0, 1.0 / size.y);
-    LineSample a = decode(lines.sample(nearestSampler, t00));
-    LineSample b = decode(lines.sample(nearestSampler, t00 + dx));
-    LineSample c = decode(lines.sample(nearestSampler, t00 + dy));
-    LineSample d = decode(lines.sample(nearestSampler, t00 + dx + dy));
+    LineSample a = decode(float4(lines.sample(nearestSampler, t00)));
+    LineSample b = decode(float4(lines.sample(nearestSampler, t00 + dx)));
+    LineSample c = decode(float4(lines.sample(nearestSampler, t00 + dy)));
+    LineSample d = decode(float4(lines.sample(nearestSampler, t00 + dx + dy)));
     float height = mix(mix(a.height, b.height, f.x), mix(c.height, d.height, f.x), f.y);
     float land = mix(mix(a.land, b.land, f.x), mix(c.land, d.land, f.x), f.y);
     float border = mix(mix(a.border, b.border, f.x), mix(c.border, d.border, f.x), f.y);
@@ -64,7 +60,8 @@ void mapSurface(realitykit::surface_parameters params)
     float stream = mix(mix(a.stream, b.stream, f.x), mix(c.stream, d.stream, f.x), f.y);
 
     // Derivatives outside any branch.
-    float interval = max(custom.x, 1.0);
+    interval = max(interval, 1.0);
+    indexEvery = max(indexEvery, 1.0);
     float level = height / interval;
     float levelsPerPixel = max(fwidth(level), 1e-5);
     float2 texels = fwidth(p);
@@ -75,17 +72,16 @@ void mapSurface(realitykit::surface_parameters params)
     float3 waterColor = float3(0.12, 0.29, 0.46);
     float3 borderColor = float3(0.02, 0.13, 0.69);
     float onLand = saturate(land * 4.0 - 1.0);
-    int flags = int(round(custom.y));
-    float metresPerPixel = max(custom.w, 1.0) * texelsPerPixel;
+    float metresPerPixel = max(metresPerTexel, 1.0) * texelsPerPixel;
 
     if ((flags & 1) != 0) {
         float n = round(level);
         float distance = abs(level - n) / levelsPerPixel;  // pixels to the nearest contour
-        bool isIndex = fmod(abs(n), max(custom.z, 1.0)) < 0.5;
+        bool isIndex = fmod(abs(n), indexEvery) < 0.5;
         float halfWidth = isIndex ? 1.1 : 0.65;
         float coverage = saturate(halfWidth + 0.5 - distance);
         // Where contours crowd (cliffs, far away) the ordinary ones fade out first, then the index ones.
-        float spacing = (isIndex ? max(custom.z, 1.0) : 1.0) / levelsPerPixel;
+        float spacing = (isIndex ? indexEvery : 1.0) / levelsPerPixel;
         float fade = saturate((spacing - 4.0) / 4.0);
         float alpha = coverage * fade * (isIndex ? 0.5 : 0.3) * onLand;
         color = mix(color, contourColor, alpha);
@@ -111,7 +107,19 @@ void mapSurface(realitykit::surface_parameters params)
     float borderPixels = border / texelsPerPixel;
     float borderHalf = max(1.5, 0.8 / texelsPerPixel);
     float borderAlpha = saturate(borderHalf + 0.5 - borderPixels) * step(border, borderLimit - 0.5) * 0.8 * onLand;
-    color = mix(color, borderColor, borderAlpha);
+    return mix(color, borderColor, borderAlpha);
+}
+
+[[visible]]
+void mapSurface(realitykit::surface_parameters params)
+{
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
+
+    float2 uv = params.geometry().uv0();
+    uv.y = 1.0 - uv.y;
+    float3 color = float3(params.textures().base_color().sample(linearSampler, uv).rgb);
+    float4 custom = params.uniforms().custom_parameter();
+    color = drawLines(color, params.textures().custom(), uv, custom.x, int(round(custom.y)), custom.z, custom.w);
 
     // Unlit: RealityKit shows the emissive colour; the base colour is set too, to the same.
     params.surface().set_emissive_color(half3(color));
@@ -121,7 +129,8 @@ void mapSurface(realitykit::surface_parameters params)
 // MARK: - Peak finder terrain view (FinderScene)
 
 // Both shaders share the custom parameter: xyz the direction to the sun (scene axes: x east, y up, z south), w how
-// much daylight there is (0 at night, 1 by day; see `FinderScene.sunParameter`).
+// much daylight there is (0 at night, 1 by day) plus 2 × the line flags (1 contours, 2 rivers); see
+// `FinderScene.parameter`.
 
 // Colours in linear RGB. The sky is lightest at the horizon, where distant ridges fade into the haze.
 constant float3 skyZenith = float3(0.045, 0.17, 0.53);
@@ -130,20 +139,28 @@ constant float3 hazeColor = float3(0.44, 0.54, 0.70);
 constant float3 nightZenith = float3(0.006, 0.009, 0.026);
 constant float3 nightHorizon = float3(0.04, 0.055, 0.1);
 constant float3 duskGlow = float3(1.0, 0.42, 0.16);
-// Distance (km) over which the haze reaches ~63 %, and the most haze there is (the farthest ridges stay visible).
-constant float hazeDistance = 75.0;
-constant float maxHaze = 0.85;
+// At night a faint, cool light from high in the north-west, so the shape of the land still shows.
+constant float3 moonDirection = float3(-0.5, 0.7071, -0.5);
+// The map style's contours (`MapStyle.alpine`): every 100 m, every 5th stronger.
+constant float finderContourInterval = 100.0;
+constant float finderIndexEvery = 5.0;
 
 // How low the sun is: 1 at the horizon, 0 from ~15° up (warm light, glow in the sky).
-static float lowSun(float4 sun) {
+static float lowSun(float3 sun) {
     return 1.0 - saturate(sun.y * 4.0);
 }
 
-// The terrain seen from the viewpoint: the map's colours (height tints, land cover) without its fixed shading,
-// lit by the sun where it really is: slopes facing it bright (warm when it is low), the others in the light of the
-// sky, all dim after sunset. Then a bluish haze with distance (aerial perspective), so ridge behind ridge reads as
-// it does outdoors. The viewpoint is the scene's origin (the frame's centre). The custom texture holds the surface
-// normals (`HeightGrid.normalTexture`).
+// Daylight (0…1) and line flags out of the custom parameter's w.
+static float daylightOf(float4 custom) {
+    return saturate(custom.w - 2.0 * floor(custom.w * 0.5));
+}
+
+// The terrain seen from the viewpoint: the map's colours (height tints, land cover) and its lines (contours, rivers,
+// borders, as switched on), lit by the sun where it really is: slopes facing it bright (warm when it is low), the
+// others only in the light of the sky, everything dim after sunset. Then aerial perspective: with distance colours
+// pale and turn blue-grey, light is added by the haze and the land's own contrast fades more slowly, so snow and
+// rock still read far away. The viewpoint is the scene's origin. Textures: base colour, the surface normals in the
+// normal slot (`HeightGrid.normalTexture`), the line data in the custom slot (`MapLines.texture`).
 [[visible]]
 void finderSurface(realitykit::surface_parameters params)
 {
@@ -151,22 +168,35 @@ void finderSurface(realitykit::surface_parameters params)
     float2 uv = params.geometry().uv0();
     uv.y = 1.0 - uv.y;
     float3 color = float3(params.textures().base_color().sample(linearSampler, uv).rgb);
-    float3 normal = float3(params.textures().custom().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
-    normal = normalize(normal + float3(0.0, 1e-4, 0.0));
-    float4 sun = params.uniforms().custom_parameter();
-    float daylight = saturate(sun.w);
-
-    float direct = saturate(dot(normal, sun.xyz)) * daylight;
-    float3 sunColor = mix(float3(1.0, 0.97, 0.92), float3(1.0, 0.6, 0.34), lowSun(sun));
-    // Sky light from above: less on steep faces, which see less of the sky.
-    float ambient = mix(0.12, 0.45, daylight) * (0.7 + 0.3 * saturate(normal.y));
-    float3 skyLight = mix(float3(0.55, 0.65, 1.0), float3(0.92, 0.97, 1.08), daylight);
-    color *= ambient * skyLight + 0.65 * direct * sunColor;
-
+    float4 custom = params.uniforms().custom_parameter();
+    float daylight = daylightOf(custom);
+    int flags = int(floor(custom.w * 0.5));
+    float3 sun = custom.xyz;
     float3 p = params.geometry().world_position();
-    float haze = (1.0 - exp(-length(p.xz) / hazeDistance)) * maxHaze;
-    float3 haze3 = hazeColor * mix(0.16, 1.0, daylight);
-    color = mix(color, haze3, haze);
+
+    // Metres per texture pixel: the layer's side (scene km per unit of uv) over the texture's width.
+    auto lines = params.textures().custom();
+    float du = abs(dfdx(uv.x)) + abs(dfdy(uv.x));
+    float dxKm = abs(dfdx(p.x)) + abs(dfdy(p.x));
+    float metresPerTexel = dxKm / max(du, 1e-9) * 1000.0 / float(lines.get_width());
+    color = drawLines(color, lines, uv, finderContourInterval, flags, finderIndexEvery, metresPerTexel);
+
+    float3 normal = float3(params.textures().normal().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
+    normal = normalize(normal + float3(0.0, 1e-4, 0.0));
+    float skyOpen = 0.55 + 0.45 * saturate(normal.y);  // steep faces see less of the sky
+    float direct = saturate(dot(normal, sun)) * daylight;
+    float3 sunColor = mix(float3(1.0, 0.96, 0.9), float3(1.0, 0.58, 0.32), lowSun(sun));
+    float3 skyLight = float3(0.88, 0.95, 1.1) * 0.34 * daylight * skyOpen;
+    float moon = saturate(dot(normal, moonDirection)) * (1.0 - daylight);
+    float3 night = float3(0.30, 0.36, 0.5) * (0.12 * skyOpen + 0.28 * moon);
+    color *= skyLight + 0.9 * direct * sunColor + night;
+
+    float distance = length(p.xz);
+    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+    color = mix(color, float3(luma), saturate(distance / 120.0) * 0.45);
+    float extinction = exp(-distance / 160.0);
+    float inscatter = (1.0 - exp(-distance / 55.0)) * 0.82;
+    color = color * extinction + hazeColor * mix(0.14, 1.0, daylight) * inscatter;
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }
@@ -178,8 +208,9 @@ void finderSurface(realitykit::surface_parameters params)
 void finderSky(realitykit::surface_parameters params)
 {
     float3 direction = normalize(params.geometry().world_position());
-    float4 sun = params.uniforms().custom_parameter();
-    float daylight = saturate(sun.w);
+    float4 custom = params.uniforms().custom_parameter();
+    float3 sun = custom.xyz;
+    float daylight = daylightOf(custom);
     float altitude = direction.y;  // sine of the altitude
     float3 zenith = mix(nightZenith, skyZenith, daylight);
     float3 horizon = mix(nightHorizon, skyHorizon, daylight);
@@ -187,10 +218,10 @@ void finderSky(realitykit::surface_parameters params)
     if (altitude >= 0.0) {
         color = mix(horizon, zenith, pow(saturate(altitude), 0.45));
     } else {
-        color = mix(horizon, hazeColor * mix(0.16, 1.0, daylight), saturate(-altitude * 12.0));
+        color = mix(horizon, hazeColor * mix(0.14, 1.0, daylight), saturate(-altitude * 12.0));
     }
     // Glow towards a low sun, strongest near the horizon.
-    float toSun = saturate(dot(direction, normalize(sun.xyz)));
+    float toSun = saturate(dot(direction, normalize(sun)));
     float glow = pow(toSun, 6.0) * lowSun(sun) * saturate(daylight * 1.5) * (1.0 - saturate(abs(altitude) * 3.0));
     color = mix(color, duskGlow, glow * 0.45);
     params.surface().set_emissive_color(half3(color));

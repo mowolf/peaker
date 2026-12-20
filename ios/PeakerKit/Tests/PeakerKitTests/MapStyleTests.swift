@@ -94,4 +94,18 @@ struct MapStyleTests {
         let north = grid.position(of: GeoCoordinate(latitude: 46 + 5000 / 111_320.0, longitude: 7.7))
         #expect(abs(north.row) < 1e-6)
     }
+
+    @Test func blurSoftensEdgesAndKeepsFlatAreas() {
+        // 40×30, left half black, right half white (opaque).
+        let w = 40, h = 30
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        for row in 0..<h { for col in 0..<(w / 2) { for c in 0..<3 { pixels[(row * w + col) * 4 + c] = 0 } } }
+        let out = MapStyle.blurred(pixels, width: w, height: h, radius: 2)
+        let at = { (row: Int, col: Int) in out[(row * w + col) * 4] }
+        #expect(at(15, 0) == 0 && at(15, 39) == 255)  // far from the edge: unchanged
+        #expect(at(15, 19) > 60 && at(15, 19) < 128 && at(15, 20) > 128 && at(15, 20) < 195)  // a soft ramp
+        #expect(at(0, 19) == at(29, 19))  // the same in every row
+        #expect(out[(15 * w + 19) * 4 + 3] == 255)  // alpha stays
+        #expect(MapStyle.blurred(pixels, width: w, height: h, radius: 0) == pixels)
+    }
 }

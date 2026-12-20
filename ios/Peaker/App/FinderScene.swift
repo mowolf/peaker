@@ -29,6 +29,12 @@ final class FinderScene {
         var packVersion: Int
     }
 
+    /// Which lines the terrain shows (the map's settings): contours, rivers. Borders always.
+    struct Lines: Equatable {
+        var contours = false
+        var rivers = true
+    }
+
     /// A complete set of layers, ready to show.
     struct Layers {
         let key: Key
@@ -37,18 +43,30 @@ final class FinderScene {
         let entities: [ModelEntity]
         /// Heights of the near layer, so the camera never ends up under its surface.
         let ground: HeightGrid?
+        /// Heights of every layer, finest first (to lay tracks on the ground).
+        let grids: [HeightGrid]
     }
 
     private(set) var layers: Layers?
     private(set) var isBuilding = false
 
-    var entities: [ModelEntity] { layers?.entities ?? [] }
+    /// The peak book's tracks on the terrain (`TrackRibbon`): done, planned.
+    private var trackEntities: [ModelEntity] = []
+
+    var entities: [ModelEntity] { (layers?.entities ?? []) + trackEntities }
 
     @ObservationIgnored private let loader: TileLoader
     @ObservationIgnored private let map: MapModel
     @ObservationIgnored private var requested: Key?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var skyEntity: ModelEntity?
+    @ObservationIgnored private var lines = Lines()
+    @ObservationIgnored private var sun = SIMD4<Float>(0, 1, 0, 1)
+    @ObservationIgnored private var tracks: [MapTracks.Line] = []
+    /// What `trackEntities` were made for: the layers' key and the tracks' version (nil: none shown).
+    @ObservationIgnored private var tracksKey: (layers: Key, version: Int)?
+    @ObservationIgnored private var tracksVersion: Int?
+    @ObservationIgnored private var trackTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - loader: the horizon's tile loader, so the tiles decoded for one serve the other;
@@ -96,6 +114,10 @@ final class FinderScene {
         requested = nil
         layers = nil
         isBuilding = false
+        trackTask?.cancel()
+        trackTask = nil
+        trackEntities = []
+        tracksKey = nil
     }
 
     /// The scene camera for the finder's pose: at the viewpoint, at the horizon's eye height (above the near
@@ -127,11 +149,15 @@ final class FinderScene {
             .init(level: .regional, frame: frame, center: key.center, size: regionalSize, style: key.style,
                   packVersion: key.packVersion),
         ]
+        // Texture pixels: near ~15 m, detail ~39 m, regional ≤ 2048 (fewer than the map's: the finder's layers come
+        // on top of the map's in memory, and from the ground the far ones are seen at a grazing angle anyway).
+        let samples: [MapTerrain.Level: Int] = [.near: 2048, .detail: 3072, .regional: 2048]
         let outlines = await map.loadOutlines()
         let relief = await map.loadRelief()
         let loader = loader, overview = map.overviewTiles, landCover = map.landCover
         var entities: [ModelEntity] = []
         var ground: HeightGrid?
+        var grids: [HeightGrid] = []
         var finer: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?
         // Finest first: each layer's entity is made right away (its texture is then freed) with a hole for the
         // layer before it.
@@ -140,12 +166,14 @@ final class FinderScene {
                   let sources = await MapTerrain.sources(request, packs: packs, loader: loader, overview: overview,
                                                          landCover: landCover),
                   let terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
-                                                       outlines: outlines, relief: relief, lines: false,
-                                                       normals: true),
+                                                       outlines: outlines, relief: relief, lines: true,
+                                                       normals: true, textureSamples: samples[request.level]),
                   !Task.isCancelled else { return finish(key) }
             let indices = await MapModel.holeIndices(terrain.mesh, width: terrain.grid.width,
                                                      height: terrain.grid.height, excluding: finer)
-            guard !Task.isCancelled, let entity = try? await Self.makeEntity(terrain, indices: indices) else {
+            guard !Task.isCancelled,
+                  let entity = try? await Self.makeEntity(terrain, indices: indices,
+                                                          parameter: Self.parameter(sun: sun, lines: lines)) else {
                 return finish(key)
             }
             // A little below the near layer, so the two never flicker where they overlap (the regional layer
@@ -153,12 +181,14 @@ final class FinderScene {
             if request.level == .detail { entity.position.y = -0.008 }
             entities.append(entity)
             if request.level == .near { ground = terrain.grid }
+            grids.append(terrain.grid)
             finer = terrain.sceneRect
         }
         guard !Task.isCancelled, requested == key else { return }
         if let sky = try? makeSky() { entities.append(sky) }
-        layers = Layers(key: key, frame: frame, entities: entities, ground: ground)
+        layers = Layers(key: key, frame: frame, entities: entities, ground: ground, grids: grids)
         updateSun()
+        updateTracks()
         finish(key)
     }
 
@@ -169,21 +199,45 @@ final class FinderScene {
         isBuilding = false
     }
 
-    // MARK: - Sun
+    // MARK: - Sun and lines
 
     /// Light the layers and the sky from where the sun is now (it moves ~¼° a minute: called every half minute).
     func updateSun(at date: Date = .now) {
         guard let layers else { return }
-        let value = Self.sunParameter(at: date, coordinate: layers.key.center)
+        sun = Self.sunParameter(at: date, coordinate: layers.key.center)
+        applyParameter()
+    }
+
+    /// Show or hide contours and rivers (the map's settings) on the built layers.
+    func setLines(contours: Bool, rivers: Bool) {
+        let new = Lines(contours: contours, rivers: rivers)
+        guard new != lines else { return }
+        lines = new
+        applyParameter()
+    }
+
+    private func applyParameter() {
+        guard let layers else { return }
+        let value = Self.parameter(sun: sun, lines: lines)
         for entity in layers.entities {
-            guard var material = entity.model?.materials.first as? CustomMaterial else { continue }
+            guard var material = entity.model?.materials.first as? CustomMaterial,
+                  material.custom.value != value else { continue }
             material.custom.value = value
             entity.model?.materials = [material]
         }
     }
 
-    /// The shaders' custom parameter: the direction to the sun in scene axes (east, up, south) and the daylight,
-    /// 0 from 6° below the horizon (dark) to 1 from 6° above it.
+    /// The shaders' custom parameter (`MapSurface.metal`): xyz the direction to the sun in scene axes (east, up,
+    /// south); w the daylight (`sunParameter`'s w) plus 2 × the line flags (1 contours, 2 rivers).
+    static func parameter(sun: SIMD4<Float>, lines: Lines) -> SIMD4<Float> {
+        let flags = (lines.contours ? 1 : 0) + (lines.rivers ? 2 : 0)
+        var value = sun
+        value.w = min(sun.w, 0.999) + Float(2 * flags)
+        return value
+    }
+
+    /// The direction to the sun in scene axes (east, up, south) and the daylight, 0 from 6° below the horizon
+    /// (dark) to 1 from 6° above it.
     static func sunParameter(at date: Date, coordinate: GeoCoordinate) -> SIMD4<Float> {
         let sun = Sun.position(at: date, coordinate: coordinate)
         let azimuth = sun.azimuth * .pi / 180, altitude = sun.altitude * .pi / 180
@@ -193,6 +247,88 @@ final class FinderScene {
                      Float(daylight))
     }
 
+    // MARK: - Tracks
+
+    /// Show the peak book's tracks (the map's setting) on the terrain; nil: none. `version`: `MapTracks.version`.
+    func setTracks(_ lines: [MapTracks.Line]?, version: Int) {
+        tracks = lines ?? []
+        tracksVersion = lines == nil ? nil : version
+        updateTracks()
+    }
+
+    /// (Re)make the track ribbons for the shown layers, off the main thread.
+    private func updateTracks() {
+        guard let layers, let version = tracksVersion else {
+            trackTask?.cancel()
+            trackTask = nil
+            tracksKey = nil
+            if !trackEntities.isEmpty { trackEntities = [] }
+            return
+        }
+        if let tracksKey, tracksKey.layers == layers.key, tracksKey.version == version { return }
+        tracksKey = (layers.key, version)
+        trackTask?.cancel()
+        let tracks = tracks, frame = layers.frame, grids = layers.grids
+        let eye = frame.point(layers.key.center, height: 0)
+        trackTask = Task {
+            let (done, planned) = await Self.ribbons(tracks, frame: frame, grids: grids, eye: eye)
+            guard !Task.isCancelled else { return }
+            var made: [ModelEntity] = []
+            for (ribbon, planned) in [(done, false), (planned, true)] where !ribbon.indices.isEmpty {
+                if let entity = try? await Self.makeTrackEntity(ribbon, planned: planned) { made.append(entity) }
+            }
+            guard !Task.isCancelled else { return }
+            trackEntities = made
+        }
+    }
+
+    /// The ribbons of the tracks within the layers (the eye's ground height taken from the finest layer).
+    @concurrent
+    private static func ribbons(_ tracks: [MapTracks.Line], frame: MapFrame, grids: [HeightGrid],
+                                eye: SIMD3<Float>) async -> (done: TrackRibbon, planned: TrackRibbon) {
+        var eye = eye
+        if let ground = grids.first?.sceneHeight(x: eye.x, z: eye.z, frame: frame) { eye.y = ground + 0.002 }
+        let height = { (x: Float, z: Float) -> Float? in
+            for grid in grids { if let h = grid.sceneHeight(x: x, z: z, frame: frame) { return h } }
+            return nil
+        }
+        var done = TrackRibbon(), planned = TrackRibbon()
+        for track in tracks {
+            if Task.isCancelled { break }
+            for segment in track.line.segments {
+                let points = segment.map { frame.point($0, height: 0) }
+                if track.isPlanned {
+                    planned.add(points, eye: eye, dashed: true, height: height)
+                } else {
+                    done.add(points, eye: eye, dashed: false, height: height)
+                }
+            }
+        }
+        return (done, planned)
+    }
+
+    /// A ribbon drawn as on the map: red for tours done, pink for planned routes, with a light halo; unlit.
+    private static func makeTrackEntity(_ ribbon: TrackRibbon, planned: Bool) async throws -> ModelEntity {
+        var descriptor = MeshDescriptor(name: planned ? "planned" : "tracks")
+        descriptor.positions = MeshBuffers.Positions(ribbon.positions)
+        descriptor.textureCoordinates = MeshBuffers.TextureCoordinates(ribbon.uvs)
+        descriptor.primitives = .triangles(ribbon.indices)
+        let mesh = try await MeshResource(from: [descriptor])
+        // Across the line (v): halo, line, halo.
+        let line: (UInt8, UInt8, UInt8) = planned ? (255, 45, 85) : (219, 41, 31)
+        var pixels: [UInt8] = []
+        for row in 0..<16 {
+            let halo = row < 4 || row >= 12
+            let c = halo ? (255, 255, 255) : line
+            for _ in 0..<2 { pixels += [c.0, c.1, c.2, 255] }
+        }
+        let texture = try await TextureResource(image: await MapModel.image(pixels, width: 2, height: 16),
+                                                options: .init(semantic: .color, mipmapsMode: .none))
+        var material = UnlitMaterial()
+        material.color = .init(tint: .white, texture: .init(texture))
+        return ModelEntity(mesh: mesh, materials: [material])
+    }
+
     // MARK: - RealityKit
 
     private static let surfaceShader = CustomMaterial.SurfaceShader(named: "finderSurface",
@@ -200,19 +336,23 @@ final class FinderScene {
     private static let skyShader = CustomMaterial.SurfaceShader(named: "finderSky",
                                                                 in: MapModel.device.makeDefaultLibrary()!)
 
-    /// A layer with the map's colours and its surface normals; the shader lights it (RealityKit's own lighting is
-    /// off) and adds the haze.
-    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32]) async throws -> ModelEntity {
+    /// A layer with the map's colours, its surface normals and its line data (contours, rivers, borders); the
+    /// shader draws the lines, lights it (RealityKit's own lighting is off) and adds the haze.
+    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], parameter: SIMD4<Float>) async throws
+        -> ModelEntity {
         let size = terrain.textureSize
         let mesh = try await MapModel.makeMesh(terrain.mesh, indices: indices)
         let color = try await TextureResource(image: await MapModel.image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
-        // The normals must arrive as they are (no colour conversion), with smaller versions for far away.
+        // The normals must arrive as they are (no colour conversion), with smaller versions for far away; the line
+        // data likewise, read texel by texel (no mipmaps).
         let normals = try await MapModel.rawTexture(terrain.normals, width: terrain.normalSize,
                                                     height: terrain.normalSize, mipmapped: true)
+        let lines = try await MapModel.rawTexture(terrain.lines, width: size, height: size)
         var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
-        material.custom = .init(value: SIMD4(0, 1, 0, 1), texture: .init(normals))
+        material.normal = .init(texture: .init(normals))
+        material.custom = .init(value: parameter, texture: .init(lines))
         return ModelEntity(mesh: mesh, materials: [material])
     }
 
