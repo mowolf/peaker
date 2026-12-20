@@ -70,30 +70,57 @@ struct PanoramaView: View {
             let size = geo.size
             let pose = model.cameraPose(size: size)
             let labels = layoutLabels(pose: pose, size: size)
-            Canvas(rendersAsynchronously: false) { context, size in
-                if let horizon = model.horizonStore.horizon {
-                    if let sunDay = model.horizonStore.sunDay {
-                        drawSun(&context, day: sunDay, horizon: horizon, pose: pose, size: size)
-                    }
-                    if !cameraVisible {
-                        drawTerrain(&context, horizon: horizon, pose: pose, size: size)
-                    }
-                    drawRidges(&context, horizon: horizon, pose: pose, size: size)
+            let terrainCamera = sceneCamera(pose: pose, size: size)
+            ZStack {
+                // "3D terrain": the landscape itself instead of the outlines, once built.
+                if let terrainCamera {
+                    MapSceneView(camera: terrainCamera, entities: model.finderScene.entities,
+                                 background: FinderScene.background)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
-                drawLabels(&context, labels: labels)
-                if let target = model.searchTarget {
-                    drawSearchTarget(&context, target: target, pose: pose, size: size)
+                Canvas(rendersAsynchronously: false) { context, size in
+                    if let horizon = model.horizonStore.horizon {
+                        if let sunDay = model.horizonStore.sunDay {
+                            drawSun(&context, day: sunDay, horizon: horizon, pose: pose, size: size)
+                        }
+                        if terrainCamera == nil {
+                            if !cameraVisible {
+                                drawTerrain(&context, horizon: horizon, pose: pose, size: size)
+                            }
+                            drawRidges(&context, horizon: horizon, pose: pose, size: size)
+                        }
+                    }
+                    drawLabels(&context, labels: labels)
+                    if let target = model.searchTarget {
+                        drawSearchTarget(&context, target: target, pose: pose, size: size)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(dragGesture(size: size))
+                .simultaneousGesture(zoomGesture)
+                .onTapGesture(coordinateSpace: .local) { point in
+                    if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
+                        model.selectedPeak = hit.peak
+                    }
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(dragGesture(size: size))
-            .simultaneousGesture(zoomGesture)
-            .onTapGesture(coordinateSpace: .local) { point in
-                if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
-                    model.selectedPeak = hit.peak
-                }
-            }
+            .animation(.easeOut(duration: 0.3), value: terrainCamera == nil)
         }
+        // Build the 3D terrain for each new result (new place, view distance or downloads) and when the style or
+        // the camera changes.
+        .onAppear { model.updateFinderScene() }
+        .onChange(of: model.horizonStore.resultID) { model.updateFinderScene() }
+        .onChange(of: model.settings.finderStyle) { model.updateFinderScene() }
+        .onChange(of: model.showsCamera) { model.updateFinderScene() }
+    }
+
+    /// The scene camera of the "3D terrain" style when it is chosen, the camera is off and the terrain is built;
+    /// otherwise nil (the outlines are drawn).
+    private func sceneCamera(pose: CameraPose, size: CGSize) -> SceneCamera? {
+        guard model.settings.finderStyle == .terrain, !model.showsCamera,
+              let viewpoint = model.horizonStore.observer, let horizon = model.horizonStore.horizon else { return nil }
+        return model.finderScene.camera(pose: pose, size: size, viewpoint: viewpoint, eyeHeight: horizon.observerHeight)
     }
 
     /// Camera frames are actually on screen (not just requested and still starting).

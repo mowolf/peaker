@@ -569,6 +569,16 @@ private struct ControlBar: View {
                     }
                     .transition(.scale.combined(with: .opacity))
                 }
+
+                // The drawn view's style; over the camera the outlines are always drawn.
+                if !model.showsCamera {
+                    let terrain = model.settings.finderStyle == .terrain
+                    ToggleButton(title: terrain ? "Show outlines" : "Show 3D terrain",
+                                 icon: terrain ? "mountain.2.fill" : "mountain.2", isOn: terrain) {
+                        model.settings.finderStyle = terrain ? .outline : .terrain
+                    }
+                    .transition(.scale.combined(with: .opacity))
+                }
                 Spacer(minLength: 0)
                 HStack(spacing: 0) {
                     pillButton("Find a peak", icon: "magnifyingglass") { model.showSearch = true }
@@ -581,6 +591,7 @@ private struct ControlBar: View {
         .animation(.smooth, value: model.isUsingDemoViewpoint)
         .animation(.smooth, value: model.isFollowingDevice)
         .animation(.smooth, value: model.showsCamera)
+        .animation(.smooth, value: model.settings.finderStyle)
     }
 }
 

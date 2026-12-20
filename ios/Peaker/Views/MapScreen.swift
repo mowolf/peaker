@@ -587,7 +587,9 @@ struct MapSceneView: UIViewRepresentable {
         let wanted = entities
         if wanted.map(ObjectIdentifier.init) != c.shown.map(ObjectIdentifier.init) {
             for entity in c.shown where !wanted.contains(where: { $0 === entity }) { entity.removeFromParent() }
-            for entity in wanted where entity.parent == nil { c.anchor.addChild(entity) }
+            // Also entities still under the anchor of a scene view that is gone (the map's and the finder's layers
+            // outlive their views).
+            for entity in wanted where entity.parent !== c.anchor { c.anchor.addChild(entity) }
             c.shown = wanted
         }
         c.cameraEntity.camera.fieldOfViewInDegrees = camera.fieldOfView

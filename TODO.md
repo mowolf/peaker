@@ -146,6 +146,9 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **M-1** Toggle between sensor and manual mode (works without camera, e.g. indoors or for planning).
 - [x] **M-2** Drag horizontally to rotate the azimuth (with inertia), drag vertically to change pitch, pinch to zoom (FOV).
 - [x] **M-3** Rendered background instead of the camera: sky gradient, ridge lines, optional shaded terrain.
+- [x] **M-6** Second style for the drawn view, "3D terrain" (bottom bar, Settings › View › Style): the terrain
+      seen from the viewpoint in 3D, coloured like the map, with earth curvature, aerial haze and a sky
+      (`FinderScene`); the outlines stay the default and are always used over the camera.
 - [x] **M-4** Compass ribbon with N/E/S/W and degree ticks. Tap a peak for details (name, height, distance, bearing).
 - [ ] **M-5** Pick any viewpoint on a map ("virtual standpoint") instead of GPS.
 

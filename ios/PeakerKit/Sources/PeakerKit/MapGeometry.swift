@@ -2,12 +2,16 @@ import Foundation
 
 /// Map scene units: 1 unit = 1 km. x east, y up, z south, around the frame's centre. Heights are multiplied by
 /// the exaggeration. All map layers, peaks and markers are placed through one frame, so they line up.
+///
+/// With `curvature` the ground falls away from the centre as the Earth's surface does, seen from there (less the
+/// usual refraction, as in the horizon engine): the peak finder's terrain view, whose camera stands at the centre.
 public struct MapFrame: Sendable, Equatable {
     public var center: GeoCoordinate
     public var exaggeration: Float
+    public var curvature: Bool
 
-    public init(center: GeoCoordinate, exaggeration: Float) {
-        self.center = center; self.exaggeration = exaggeration
+    public init(center: GeoCoordinate, exaggeration: Float, curvature: Bool = false) {
+        self.center = center; self.exaggeration = exaggeration; self.curvature = curvature
     }
 
     static let metresPerDegreeLat = 111_320.0
@@ -16,7 +20,16 @@ public struct MapFrame: Sendable, Equatable {
     public func point(_ c: GeoCoordinate, height: Double) -> SIMD3<Float> {
         let east = (c.longitude - center.longitude) * Self.metresPerDegreeLat * cos(center.latitude * .pi / 180)
         let north = (c.latitude - center.latitude) * Self.metresPerDegreeLat
-        return SIMD3(Float(east / 1000), Float(height / 1000) * exaggeration, Float(-north / 1000))
+        let x = Float(east / 1000), z = Float(-north / 1000)
+        return SIMD3(x, Float(height / 1000) * exaggeration - drop(x: x, z: z), z)
+    }
+
+    /// How far (scene units) the Earth's curvature lowers the ground at a scene position (x, z); 0 without
+    /// `curvature`.
+    public func drop(x: Float, z: Float) -> Float {
+        guard curvature else { return 0 }
+        let metres = Double((x * x + z * z).squareRoot()) * 1000
+        return Float(Geo.curvatureDrop(distance: metres) / 1000) * exaggeration
     }
 
     /// Coordinate under a scene position (x, z).
@@ -58,7 +71,7 @@ public struct TerrainMesh: Sendable {
             let v = Float(r) / Float(h - 1)
             for c in 0..<w {
                 let height = grid.heights[r * w + c]
-                let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered
+                let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered - frame.drop(x: xs[c], z: zs[r])
                 positions.append(SIMD3(xs[c], y, zs[r]))
                 uvs.append(SIMD2(us[c], v))
             }
@@ -217,7 +230,7 @@ public extension HeightGrid {
     /// Scene height (km, exaggerated) at a scene position (x, z), interpolated; nil outside the grid.
     func sceneHeight(x: Float, z: Float, frame: MapFrame) -> Float? {
         let p = position(of: frame.coordinate(x: x, z: z))
-        return interpolatedHeight(row: p.row, col: p.col).map { $0 / 1000 * frame.exaggeration }
+        return interpolatedHeight(row: p.row, col: p.col).map { $0 / 1000 * frame.exaggeration - frame.drop(x: x, z: z) }
     }
 
     private func interpolatedHeight(row: Double, col: Double) -> Float? {
@@ -240,8 +253,11 @@ public extension HeightGrid {
             let t = Double(i) / Double(steps)
             let row = start.row + (end.row - start.row) * t
             let col = start.col + (end.col - start.col) * t
-            if let height = interpolatedHeight(row: row, col: col),
-               height / 1000 * frame.exaggeration > eye.y + (target.y - eye.y) * Float(t) { return false }
+            if let height = interpolatedHeight(row: row, col: col) {
+                let ground = height / 1000 * frame.exaggeration
+                    - frame.drop(x: eye.x + (target.x - eye.x) * Float(t), z: eye.z + (target.z - eye.z) * Float(t))
+                if ground > eye.y + (target.y - eye.y) * Float(t) { return false }
+            }
         }
         return true
     }

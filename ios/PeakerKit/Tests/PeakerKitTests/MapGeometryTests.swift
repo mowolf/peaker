@@ -14,6 +14,23 @@ struct MapGeometryTests {
         #expect(abs(again.x - 2) < 1e-4 && abs(again.z + 3) < 1e-4)
     }
 
+    @Test func curvedFrameLowersDistantGround() {
+        let frame = MapFrame(center: center, exaggeration: 1, curvature: true)
+        #expect(frame.point(center, height: 1000).y == 1)  // nothing at the centre
+        // 100 km north: ~785 m of curvature, less refraction (~0.13): ~683 m, as the horizon engine reckons.
+        let far = frame.point(GeoCoordinate(latitude: 46 + 100_000 / 111_320.0, longitude: 7.7), height: 0)
+        let expected = Float(Geo.curvatureDrop(distance: 100_000) / 1000)
+        #expect(abs(far.y + expected) < 1e-3 && expected > 0.6 && expected < 0.8)
+        // The mesh is lowered the same way, so terrain, peaks and markers line up.
+        let grid = HeightGrid(width: 3, height: 3, cellSize: 50_000, center: center, heights: Array(repeating: 0, count: 9))
+        let mesh = TerrainMesh(grid: grid, frame: frame)
+        #expect(mesh.positions[4].y == 0)
+        #expect(abs(mesh.positions[1].y - frame.point(grid.coordinate(row: 0, col: 1), height: 0).y) < 1e-4)
+        #expect(abs(grid.sceneHeight(x: 0, z: -50, frame: frame)! - mesh.positions[1].y) < 1e-3)
+        // Without curvature nothing changes.
+        #expect(MapFrame(center: center, exaggeration: 1).drop(x: 100, z: 0) == 0)
+    }
+
     @Test func meshLayoutAndUpwardFaces() {
         // 3×3 grid, 1 km cells, a bump in the middle.
         let grid = HeightGrid(width: 3, height: 3, cellSize: 1000, center: center,

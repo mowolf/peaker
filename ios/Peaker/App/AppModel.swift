@@ -24,6 +24,8 @@ final class AppModel {
     let map = MapModel()
     /// The peak book's tracks, simplified for the map.
     let mapTracks = MapTracks()
+    /// The peak finder's terrain in 3D (the "3D terrain" style), built around the viewpoint.
+    @ObservationIgnored private(set) lazy var finderScene = FinderScene(loader: horizonStore.tileLoader, map: map)
     /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data (or tiles fetched for them).
     @ObservationIgnored private(set) lazy var portraits = PeakPortraits(
         tileLoader: horizonStore.tileLoader, packs: packs,
@@ -593,6 +595,19 @@ final class AppModel {
         if let v = fixedViewpoint { return v.coordinate }
         guard let c = location.location?.coordinate else { return nil }
         return GeoCoordinate(latitude: c.latitude, longitude: c.longitude)
+    }
+
+    /// Build the finder's 3D terrain for the current result when the "3D terrain" style is chosen and the finder
+    /// shows the drawn view (not the camera); drop it for the outline style.
+    func updateFinderScene() {
+        guard settings.finderStyle == .terrain else {
+            finderScene.clear()
+            return
+        }
+        guard screen == .finder, !showsCamera, let viewpoint = horizonStore.observer,
+              let horizon = horizonStore.horizon else { return }
+        finderScene.update(viewpoint: viewpoint, maxDistance: horizon.settings.maxDistance, style: settings.mapStyle,
+                           packs: packs.snapshot(), packVersion: packs.version)
     }
 
     /// Recompute when the viewpoint moved noticeably or any input changed (see `HorizonStore.update`).

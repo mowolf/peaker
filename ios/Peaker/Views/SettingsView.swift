@@ -38,6 +38,9 @@ struct SettingsView: View {
                     Picker("Labels", selection: $settings.labelDensity) {
                         ForEach(LabelDensity.allCases) { Text($0.title).tag($0) }
                     }
+                    Picker("Style", selection: $settings.finderStyle) {
+                        ForEach(FinderStyle.allCases) { Text($0.title).tag($0) }
+                    }
                 } header: {
                     Text("View")
                 } footer: {

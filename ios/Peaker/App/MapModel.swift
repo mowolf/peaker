@@ -64,6 +64,7 @@ final class MapModel {
     /// Each level is shown (and kept up to date) closer than this camera distance (km).
     static func showDistance(_ level: MapTerrain.Level) -> Float {
         switch level {
+        case .near: 0  // the peak finder's alone
         case .detail: 220
         case .regional: .infinity
         }
@@ -82,10 +83,10 @@ final class MapModel {
     var sceneEntities: [ModelEntity] { MapTerrain.Level.allCases.filter(shows).compactMap { entities[$0] } }
 
     @ObservationIgnored private let loader = TileLoader()
-    /// Smaller tiles for large regional squares and the globe's world image.
-    @ObservationIgnored private let overviewTiles = OverviewTiles()
-    /// Forest, rock, glaciers, … for the texture.
-    @ObservationIgnored private let landCover = LandCoverLoader()
+    /// Smaller tiles for large regional squares and the globe's world image (shared with the peak finder's terrain).
+    @ObservationIgnored let overviewTiles = OverviewTiles()
+    /// Forest, rock, glaciers, … for the texture (shared with the peak finder's terrain).
+    @ObservationIgnored let landCover = LandCoverLoader()
     @ObservationIgnored private var outlines: CountryOutlines?
     @ObservationIgnored private var relief: WorldRelief?
     @ObservationIgnored private var reliefLoaded = false
@@ -663,7 +664,7 @@ final class MapModel {
     }
 
     @concurrent
-    private static func holeIndices(_ mesh: TerrainMesh, width: Int, height: Int,
+    static func holeIndices(_ mesh: TerrainMesh, width: Int, height: Int,
                                     excluding rect: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?) async -> [UInt32] {
         guard let rect else { return mesh.indices }
         return mesh.indices(width: width, height: height, excluding: rect)
@@ -672,7 +673,7 @@ final class MapModel {
     /// Called while zooming, to cut or close holes when a layer appears or disappears.
     func cameraDidChange() { updateHoles() }
 
-    private func loadOutlines() async -> CountryOutlines? {
+    func loadOutlines() async -> CountryOutlines? {
         if let outlines { return outlines }
         if let outlinesTask { return await outlinesTask.value }
         let task = Task.detached(priority: .utility) { () -> CountryOutlines? in
@@ -688,7 +689,7 @@ final class MapModel {
     }
 
     /// The shipped world relief (~5 km heights of the whole Earth), decoded once (~70 MB in memory).
-    private func loadRelief() async -> WorldRelief? {
+    func loadRelief() async -> WorldRelief? {
         if reliefLoaded { return relief }
         if let reliefTask { return await reliefTask.value }
         let task = Task.detached(priority: .utility) { () -> WorldRelief? in
@@ -711,7 +712,7 @@ final class MapModel {
     // The uploads take tens of MB per layer. The copies and conversions that don't need RealityKit run off the
     // main actor (`@concurrent`), so the map keeps moving smoothly while a new layer arrives.
 
-    private static func makeMesh(_ mesh: TerrainMesh, indices: [UInt32]) async throws -> MeshResource {
+    static func makeMesh(_ mesh: TerrainMesh, indices: [UInt32]) async throws -> MeshResource {
         let descriptor = await meshDescriptor(mesh, indices: indices)
         return try await MeshResource(from: [descriptor])
     }
@@ -760,7 +761,7 @@ final class MapModel {
 
     /// Every device that runs the app has Metal (iOS 27; RealityKit needs it anyway). Thread-safe (Metal devices
     /// are), used off the main actor to stage uploads.
-    nonisolated(unsafe) private static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
+    nonisolated(unsafe) static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
 
     /// The map's surface shader (`MapSurface.metal`, compiled into the app's default library).
     private static let surfaceShader = CustomMaterial.SurfaceShader(named: "mapSurface", in: device.makeDefaultLibrary()!)
@@ -812,7 +813,7 @@ final class MapModel {
 
     /// The pixels as an image for `TextureResource`, made (and copied) off the main actor.
     @concurrent
-    private static func image(_ pixels: [UInt8], width: Int, height: Int) async throws -> sending CGImage {
+    static func image(_ pixels: [UInt8], width: Int, height: Int) async throws -> sending CGImage {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,

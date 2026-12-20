@@ -117,3 +117,47 @@ void mapSurface(realitykit::surface_parameters params)
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }
+
+// MARK: - Peak finder terrain view (FinderScene)
+
+// Colours in linear RGB. The sky is lightest at the horizon, where distant ridges fade into the haze.
+constant float3 skyZenith = float3(0.045, 0.17, 0.53);
+constant float3 skyHorizon = float3(0.62, 0.74, 0.88);
+constant float3 hazeColor = float3(0.44, 0.54, 0.70);
+
+// The terrain seen from the viewpoint: the map's style texture (colour, shading, land cover), fading into a bluish
+// haze with distance (aerial perspective), so ridge behind ridge reads as it does outdoors. The viewpoint is the
+// scene's origin (the frame's centre). Custom parameter: x the distance (km) over which the haze reaches ~63 %,
+// y the most haze there is (0…1).
+[[visible]]
+void finderSurface(realitykit::surface_parameters params)
+{
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
+    float2 uv = params.geometry().uv0();
+    uv.y = 1.0 - uv.y;
+    float3 color = float3(params.textures().base_color().sample(linearSampler, uv).rgb);
+    float4 custom = params.uniforms().custom_parameter();
+    float3 p = params.geometry().world_position();
+    float distance = length(p.xz);
+    float haze = (1.0 - exp(-distance / max(custom.x, 1.0))) * saturate(custom.y);
+    color = mix(color, hazeColor, haze);
+    params.surface().set_emissive_color(half3(color));
+    params.surface().set_base_color(half3(color));
+}
+
+// The sky behind the terrain: a large sphere around the viewpoint, coloured by the altitude of each point (deep
+// blue overhead, pale at the horizon, haze below it where the terrain ends).
+[[visible]]
+void finderSky(realitykit::surface_parameters params)
+{
+    float3 direction = normalize(params.geometry().world_position());
+    float altitude = direction.y;  // sine of the altitude
+    float3 color;
+    if (altitude >= 0.0) {
+        color = mix(skyHorizon, skyZenith, pow(saturate(altitude), 0.45));
+    } else {
+        color = mix(skyHorizon, hazeColor, saturate(-altitude * 12.0));
+    }
+    params.surface().set_emissive_color(half3(color));
+    params.surface().set_base_color(half3(color));
+}

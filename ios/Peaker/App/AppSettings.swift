@@ -32,6 +32,19 @@ enum MapStyleChoice: String, CaseIterable, Identifiable {
     var style: MapStyle { .alpine }
 }
 
+/// How the peak finder draws the view when the camera is off: the ridges as outlines, or the terrain in 3D,
+/// coloured like the map.
+enum FinderStyle: String, CaseIterable, Identifiable {
+    case outline, terrain
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .outline: String(localized: "Outlines", comment: "Peak finder style")
+        case .terrain: String(localized: "3D terrain", comment: "Peak finder style")
+        }
+    }
+}
+
 /// Which peaks the 3D map labels.
 enum MapPeakFilter: String, CaseIterable, Identifiable {
     case all, peakBook
@@ -49,6 +62,8 @@ final class AppSettings {
     var eyeHeight: Double { didSet { defaults.set(eyeHeight, forKey: "eyeHeight") } }
     var units: UnitSystem { didSet { defaults.set(units.rawValue, forKey: "units") } }
     var labelDensity: LabelDensity { didSet { defaults.set(labelDensity.rawValue, forKey: "labelDensity") } }
+    /// The peak finder's drawn view: outlines or 3D terrain.
+    var finderStyle: FinderStyle { didSet { defaults.set(finderStyle.rawValue, forKey: "finderStyle") } }
     /// ID of a fixed viewpoint (see `Viewpoint.all`); empty = use GPS.
     var fixedViewpointID: String { didSet { defaults.set(fixedViewpointID, forKey: "fixedViewpointID") } }
     /// Country downloads may use mobile data (and Low Data Mode); off = Wi-Fi only.
@@ -80,6 +95,7 @@ final class AppSettings {
         eyeHeight = defaults.object(forKey: "eyeHeight") as? Double ?? 1.8
         units = UnitSystem(rawValue: defaults.string(forKey: "units") ?? "") ?? .metric
         labelDensity = LabelDensity(rawValue: defaults.string(forKey: "labelDensity") ?? "") ?? .normal
+        finderStyle = FinderStyle(rawValue: defaults.string(forKey: "finderStyle") ?? "") ?? .outline
         fixedViewpointID = defaults.string(forKey: "fixedViewpointID") ?? ""
         allowsMobileDataDownloads = defaults.bool(forKey: "allowsMobileDataDownloads")  // default false
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""

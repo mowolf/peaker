@@ -9,9 +9,12 @@ import PeakerKit
 /// - `detail`: 120 km around the view from the full-resolution tiles (30 m in the middle where downloaded);
 /// - `regional`: 160–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
 ///   the world around the downloaded data: countries without data in black, sea, lakes, borders.
+///
+/// The peak finder's terrain view (`FinderScene`) adds `near`: 30 km around the viewer with a vertex every ~50 m,
+/// for the slopes close by that fill much of its picture. The map never shows it.
 struct MapTerrain: Sendable {
     /// Finest first.
-    enum Level: Sendable, CaseIterable { case detail, regional }
+    enum Level: Sendable, CaseIterable { case near, detail, regional }
 
     /// Changes with every build, so the scene knows when to swap its model.
     let id = UUID()
@@ -49,6 +52,9 @@ struct MapTerrain: Sendable {
     /// (30 m tiles only in its middle: up to 6 high-detail tiles fit in memory, see `TileLoader`).
     static let detailSize = 120_000.0
 
+    /// Side of the peak finder's `near` layer.
+    static let nearSize = 30_000.0
+
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
 
@@ -65,7 +71,7 @@ struct MapTerrain: Sendable {
         switch quality {
         case .preview: 97
         case .quick: 257
-        case .full: level == .detail ? 961 : 641  // detail: ~125 m between vertices
+        case .full: level == .detail ? 961 : 641  // detail: ~125 m between vertices; near: ~47 m
         }
     }
 
@@ -74,7 +80,7 @@ struct MapTerrain: Sendable {
         switch quality {
         case .preview: 384
         case .quick: 1024
-        case .full: level == .detail ? 4096 : 3072
+        case .full: level == .near ? 2048 : level == .detail ? 4096 : 3072  // near: ~15 m per pixel
         }
     }
 
@@ -104,7 +110,7 @@ struct MapTerrain: Sendable {
                            covers: TileTable([:]), ids: ids)
         }
         switch request.level {
-        case .detail:
+        case .near, .detail:
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
             // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
             let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
@@ -126,7 +132,7 @@ struct MapTerrain: Sendable {
         // Land cover cells as large as a full texture pixel at most (~93 m cells; merged for large squares).
         let pixel = request.size / Double(textureSamples(request.level, .full))
         let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-                                           highDetail: request.level == .detail, step: max(1, Int(pixel / 93)))
+                                           highDetail: request.level != .regional, step: max(1, Int(pixel / 93)))
         if Task.isCancelled { return nil }
         return Sources(tiles: TileTable(tiles), peaks: peaks, covers: TileTable(covers), ids: ids)
     }
@@ -139,9 +145,11 @@ struct MapTerrain: Sendable {
         _ = await sources(request, packs: packs, loader: loader, overview: overview, landCover: landCover)
     }
 
+    /// - Parameter lines: make the line data (contours, rivers, borders) for a `full` layer; the peak finder's
+    ///   terrain draws none.
     @concurrent
     static func build(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
-                      outlines: CountryOutlines?, relief: WorldRelief?) async -> MapTerrain? {
+                      outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true) async -> MapTerrain? {
         let center = request.center
         let meshSamples = Self.meshSamples(request.level, quality)
         let textureSamples = Self.textureSamples(request.level, quality)
@@ -181,7 +189,7 @@ struct MapTerrain: Sendable {
         if Task.isCancelled { return nil }
         // Line data only for the full layer: the quick steps are shown for moments.
         var lines: [UInt8] = []
-        if quality == .full {
+        if quality == .full && withLines {
             let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
             // Small streams fade out when the screen pixel is larger than the texture can represent.
             let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: sources.ids,
