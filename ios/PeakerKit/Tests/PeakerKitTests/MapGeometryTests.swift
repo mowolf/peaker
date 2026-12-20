@@ -26,7 +26,9 @@ struct MapGeometryTests {
         let mesh = TerrainMesh(grid: grid, frame: frame)
         #expect(mesh.positions[4].y == 0)
         #expect(abs(mesh.positions[1].y - frame.point(grid.coordinate(row: 0, col: 1), height: 0).y) < 1e-4)
-        #expect(abs(grid.sceneHeight(x: 0, z: -50, frame: frame)! - mesh.positions[1].y) < 1e-3)
+        // Ground heights too (halfway to the north edge: inside the grid however the rounding goes).
+        let halfway = frame.point(grid.coordinate(row: 0.5, col: 1), height: 0)
+        #expect(abs((grid.sceneHeight(x: halfway.x, z: halfway.z, frame: frame) ?? .nan) - halfway.y) < 1e-3)
         // Without curvature nothing changes.
         #expect(MapFrame(center: center, exaggeration: 1).drop(x: 100, z: 0) == 0)
     }
