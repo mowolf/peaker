@@ -152,7 +152,18 @@ final class PackStore {
 
     // MARK: - Lookup
 
+    /// The last snapshot and the `version` it was made for: the map asks for one many times a second while it
+    /// moves, and parsing every installed tile name each time would cost more than the rest of a map update.
+    @ObservationIgnored private var cachedSnapshot: (version: Int, snapshot: PackSnapshot)?
+
     func snapshot() -> PackSnapshot {
+        if let cachedSnapshot, cachedSnapshot.version == version { return cachedSnapshot.snapshot }
+        let snapshot = makeSnapshot()
+        cachedSnapshot = (version, snapshot)
+        return snapshot
+    }
+
+    private func makeSnapshot() -> PackSnapshot {
         var files: [TileID: URL] = [:]
         var files30: [TileID: URL] = [:]
         var cover: [TileID: URL] = [:]

@@ -61,3 +61,54 @@ public struct TileID: Sendable, Hashable, Codable, Comparable, CustomStringConve
         return out
     }
 }
+
+/// Tiles by position for per-pixel lookups (millions per map layer): an index per 1° cell of the world instead of
+/// hashing a `TileID` for every pixel.
+public struct TileTable<Tile: Sendable>: Sendable {
+    @usableFromInline let tiles: [Tile]
+    /// Per 1° cell (`TileID.bitIndex`): index into `tiles` + 1, 0 without a tile.
+    @usableFromInline let slots: [UInt32]
+
+    public init(_ tiles: [TileID: Tile]) {
+        var slots = [UInt32](repeating: 0, count: 180 * 360)
+        var list: [Tile] = []
+        list.reserveCapacity(tiles.count)
+        for (id, tile) in tiles where (-90...89).contains(id.lat) && (-180...179).contains(id.lon) {
+            list.append(tile)
+            slots[id.bitIndex] = UInt32(list.count)
+        }
+        self.tiles = list
+        self.slots = slots
+    }
+
+    public var isEmpty: Bool { tiles.isEmpty }
+
+    /// Calls `body` with a lookup that reads the tiles in place. Per-pixel sampling from several threads must not
+    /// touch the arrays' reference counts for every pixel (they would serialise on them): the lookup holds the
+    /// storage once, for the duration of `body`, and must not escape it.
+    @inlinable
+    public func withLookup<R>(_ body: (Lookup) throws -> R) rethrows -> R {
+        try tiles.withUnsafeBufferPointer { tiles in
+            try slots.withUnsafeBufferPointer { slots in try body(Lookup(tiles: tiles, slots: slots)) }
+        }
+    }
+
+    public struct Lookup: @unchecked Sendable {
+        @usableFromInline let tiles: UnsafeBufferPointer<Tile>
+        @usableFromInline let slots: UnsafeBufferPointer<UInt32>
+
+        @usableFromInline init(tiles: UnsafeBufferPointer<Tile>, slots: UnsafeBufferPointer<UInt32>) {
+            self.tiles = tiles; self.slots = slots
+        }
+
+        /// `body` applied to the tile containing a coordinate (as `TileID.containing`), nil without one.
+        @inlinable @inline(__always)
+        public func withTile<R>(latitude: Double, longitude: Double, _ body: (borrowing Tile) -> R) -> R? {
+            guard latitude >= -90, latitude <= 90, longitude.isFinite else { return nil }
+            let lon = longitude >= -180 && longitude < 180 ? longitude : Geo.normalizedLongitude(longitude)
+            let la = min(89, Int(latitude.rounded(.down))), lo = min(179, Int(lon.rounded(.down)))
+            let slot = slots[(la + 90) * 360 + (lo + 180)]
+            return slot == 0 ? nil : body(tiles[Int(slot) - 1])
+        }
+    }
+}

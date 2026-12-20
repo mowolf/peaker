@@ -115,6 +115,12 @@ struct MapScreen: View {
         }
     }
 
+    /// During a gesture: start building where the view is going before the finger lifts (throttled in the model).
+    private func refreshWhileMoving() {
+        model.map.updateWhileMoving(settings: model.settings, packs: model.packs.snapshot(),
+                                    packVersion: model.packs.version)
+    }
+
     private func select(_ peak: PeakInfo) {
         model.showPeakCard(peak, circle: false)
     }
@@ -150,6 +156,7 @@ struct MapScreen: View {
                     moved.heading = map.camera.heading
                     moved.pitch = map.camera.pitch
                     map.camera = moved.clamped()
+                    refreshWhileMoving()
                 }
             }
             .onEnded { _ in
@@ -184,6 +191,7 @@ struct MapScreen: View {
                     camera.distance = wanted
                     map.camera = camera.clamped()
                     map.cameraDidChange()
+                    refreshWhileMoving()
                 } else {
                     if wanted < MapModel.globeExitAltitude {
                         map.leaveGlobe(settings: model.settings, packs: model.packs.snapshot(),
@@ -217,9 +225,13 @@ struct MapScreen: View {
                     var camera = map.camera
                     camera.heading = heading
                     map.camera = camera.clamped()
+                    refreshWhileMoving()
                 }
             }
-            .onEnded { _ in rotateStart = nil }
+            .onEnded { _ in
+                rotateStart = nil
+                refresh()
+            }
     }
 
     /// Two fingers dragged up tilt towards the horizon, down towards the flat map (flat map only).
@@ -232,6 +244,7 @@ struct MapScreen: View {
         var camera = map.camera
         camera.pitch = start + Float(dy) * 0.3
         map.camera = camera.clamped()
+        refreshWhileMoving()
     }
 
     private func endTilt() {

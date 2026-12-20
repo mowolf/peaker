@@ -7,7 +7,7 @@ import PeakerKit
 ///
 /// Two levels share one scene frame:
 /// - `detail`: 120 km around the view from the full-resolution tiles (30 m in the middle where downloaded);
-/// - `regional`: 80–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
+/// - `regional`: 160–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
 ///   the world around the downloaded data: countries without data in black, sea, lakes, borders.
 struct MapTerrain: Sendable {
     /// Finest first.
@@ -34,6 +34,7 @@ struct MapTerrain: Sendable {
     let packVersion: Int
     /// Some downloaded terrain lies in the square.
     let hasData: Bool
+    let quality: Quality
 
     struct Request: Equatable, Sendable {
         var level: Level
@@ -51,56 +52,110 @@ struct MapTerrain: Sendable {
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
 
+    /// How finely a layer is drawn. A layer is shown in steps, each replacing the one before, so the map never
+    /// waits for the slowest one:
+    /// - `preview`: the very first paint, from the small cached overview tiles, without labels or lines;
+    /// - `quick`: from the same tiles as `full` (loaded once), a ~1,000² texture without lines, in a fraction of
+    ///   the time: shown first when the view has moved off the layer it has;
+    /// - `full`: the sharp texture, with contours, rivers and borders drawn by the GPU.
+    enum Quality: Sendable { case preview, quick, full }
+
+    /// Mesh vertices per side.
+    static func meshSamples(_ level: Level, _ quality: Quality) -> Int {
+        switch quality {
+        case .preview: 97
+        case .quick: 257
+        case .full: level == .detail ? 961 : 641  // detail: ~125 m between vertices
+        }
+    }
+
+    /// Texture pixels per side. Detail: ~30 m per pixel, the shading shows the 30 m tiles.
+    static func textureSamples(_ level: Level, _ quality: Quality) -> Int {
+        switch quality {
+        case .preview: 384
+        case .quick: 1024
+        case .full: level == .detail ? 4096 : 3072
+        }
+    }
+
+    /// What a layer is drawn from, loaded once per request and shared by its quick and full builds.
+    struct Sources: Sendable {
+        let tiles: TileTable<ElevationTile>
+        /// For the labels, most important first.
+        let peaks: [PeakInfo]
+        let covers: TileTable<LandCoverTile>
+        let ids: [TileID]
+    }
+
+    /// Load (or take from the caches) the tiles, land cover and peaks for a request. `preview`: the small overview
+    /// tiles only (the first paint).
     // Swift 6.2: run CPU work on the concurrent executor, inheriting cancellation
     // from the caller rather than creating detached builds.
     @concurrent
-    static func build(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
-                      landCover: LandCoverLoader, outlines: CountryOutlines?,
-                      relief: WorldRelief?, preview: Bool = false) async -> MapTerrain? {
+    static func sources(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
+                        landCover: LandCoverLoader, preview: Bool = false) async -> Sources? {
         let center = request.center
         let ids = TileID.covering(center: center, radius: request.size * 0.75)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
         let tiles: [TileID: ElevationTile]
         let peaks: [PeakInfo]
-        let meshSamples: Int
         if preview {
-            peaks = []
-            tiles = await overview.tiles(ids, files: packs.tileFiles, step: 6)
-            meshSamples = 97
-        } else {
-            switch request.level {
-            case .detail:
-                peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
-                // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
-                let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
-                tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
-                                           peaks: peaks, version: request.packVersion)
-                meshSamples = 961  // ~125 m between vertices
-            case .regional where request.size <= Self.fullResolutionSize:
-                // All peaks for the summit heights burned into the tiles; labels use the important ones.
-                let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
-                tiles = await loader.tiles(ids, near: [], files: packs.tileFiles, files30: packs.tileFiles30,
-                                           peaks: all, version: request.packVersion)
-                peaks = Array(all.sorted { $0.importance > $1.importance }.prefix(1500))
-                meshSamples = 641
-            case .regional:
-                // Larger squares from smaller versions of the 90 m tiles, matched to what a texture pixel covers
-                // (~270 m up to 800 km, ~540 m beyond): the full tiles of such an area would not fit in memory.
-                peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 1500)
-                tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
-                meshSamples = 641
-            }
+            return Sources(tiles: TileTable(await overview.tiles(ids, files: packs.tileFiles, step: 6)), peaks: [],
+                           covers: TileTable([:]), ids: ids)
         }
-        // Stop early when a newer request replaced this one (checked between the expensive steps).
+        switch request.level {
+        case .detail:
+            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
+            // 30 m tiles in the middle (at most a handful fit in memory), 90 m around them.
+            let near = Set(TileID.covering(center: center, radius: Self.detailSize * 0.3))
+            tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
+                                       peaks: peaks, version: request.packVersion)
+        case .regional where request.size <= Self.fullResolutionSize:
+            // All peaks for the summit heights burned into the tiles; labels use the important ones.
+            let all = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
+            tiles = await loader.tiles(ids, near: [], files: packs.tileFiles, files30: packs.tileFiles30,
+                                       peaks: all, version: request.packVersion)
+            peaks = Array(all.sorted { $0.importance > $1.importance }.prefix(1500))
+        case .regional:
+            // Larger squares from smaller versions of the 90 m tiles, matched to what a texture pixel covers
+            // (~270 m up to 800 km, ~540 m beyond): the full tiles of such an area would not fit in memory.
+            peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 1500)
+            tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
+        }
         if Task.isCancelled { return nil }
-        // Detail: ~30 m per texture pixel, the shading shows the 30 m tiles.
-        let textureSamples = preview ? 384 : request.level == .regional ? 3072 : 4096
-        // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below.
-        let heightAt: (Double, Double) -> Float? = { lat, lon in
-            tiles[TileID.containing(latitude: lat, longitude: lon)]?.height(latitude: lat, longitude: lon)
+        // Land cover cells as large as a full texture pixel at most (~93 m cells; merged for large squares).
+        let pixel = request.size / Double(textureSamples(request.level, .full))
+        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+                                           highDetail: request.level == .detail, step: max(1, Int(pixel / 93)))
+        if Task.isCancelled { return nil }
+        return Sources(tiles: TileTable(tiles), peaks: peaks, covers: TileTable(covers), ids: ids)
+    }
+
+    /// Load what a request needs into the caches without building anything: ahead of the view while it moves,
+    /// so the build there finds its tiles decoded.
+    @concurrent
+    static func prefetch(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
+                         landCover: LandCoverLoader) async {
+        _ = await sources(request, packs: packs, loader: loader, overview: overview, landCover: landCover)
+    }
+
+    @concurrent
+    static func build(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
+                      outlines: CountryOutlines?, relief: WorldRelief?) async -> MapTerrain? {
+        let center = request.center
+        let meshSamples = Self.meshSamples(request.level, quality)
+        let textureSamples = Self.textureSamples(request.level, quality)
+        let preview = quality == .preview
+        if Task.isCancelled { return nil }
+        // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below. Sampled on all cores
+        // (`HeightGrid.sample`), the tiles read in place.
+        var (grid, textureGrid) = sources.tiles.withLookup { tiles in
+            let heightAt: (Double, Double) -> Float? = { lat, lon in
+                tiles.withTile(latitude: lat, longitude: lon) { $0.height(latitude: lat, longitude: lon) }
+            }
+            return (HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt),
+                    HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt))
         }
-        var grid = HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt)
-        var textureGrid = HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt)
         // Beyond the downloaded tiles: the shipped world relief (~5 km), drawn in grey.
         var known: [Bool]?
         if let relief {
@@ -109,17 +164,13 @@ struct MapTerrain: Sendable {
             known = textureGrid.fillMissing(value)
         }
         if Task.isCancelled { return nil }
-        // Land cover cells as large as a texture pixel at most (~93 m cells; merged for large squares).
         let pixel = request.size / Double(textureSamples)
-        let covers = preview ? [:] : await landCover.tiles(
-            ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-            highDetail: request.level == .detail, step: max(1, Int(pixel / 93))
-        )
-        if Task.isCancelled { return nil }
-        let cover = covers.isEmpty ? nil : HeightGrid.sampleClasses(center: center, size: request.size,
-                                                                     samples: textureSamples) { lat, lon in
-            covers[TileID.containing(latitude: lat, longitude: lon)]?.value(latitude: lat, longitude: lon) ?? 0
+        let cover = sources.covers.isEmpty ? nil : sources.covers.withLookup { covers in
+            HeightGrid.sampleClasses(center: center, size: request.size, samples: textureSamples) { lat, lon in
+                covers.withTile(latitude: lat, longitude: lon) { $0.value(latitude: lat, longitude: lon) } ?? 0
+            }
         }
+        if Task.isCancelled { return nil }
         let mask = outlines.map { countryMask($0, for: textureGrid) }
         if let known, let mask { textureGrid.alignCoasts(known: known, countries: mask) }
         let style = request.style.style
@@ -128,12 +179,12 @@ struct MapTerrain: Sendable {
         } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
         if Task.isCancelled { return nil }
-        // Skip line data for the short-lived unlit preview.
+        // Line data only for the full layer: the quick steps are shown for moments.
         var lines: [UInt8] = []
-        if !preview {
+        if quality == .full {
             let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
             // Small streams fade out when the screen pixel is larger than the texture can represent.
-            let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: ids,
+            let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: sources.ids,
                                                    kinds: pixel <= 60 ? [.river, .stream] : [.river])
             if Task.isCancelled { return nil }
             let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
@@ -145,7 +196,7 @@ struct MapTerrain: Sendable {
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
         let half = request.size / 2
-        let inside = peaks.filter { p in
+        let inside = preview ? [] : sources.peaks.filter { p in
             let n = (p.coordinate.latitude - center.latitude) * 111_320
             let e = (p.coordinate.longitude - center.longitude) * 111_320 * cos(center.latitude * .pi / 180)
             return abs(n) < half && abs(e) < half
@@ -153,7 +204,8 @@ struct MapTerrain: Sendable {
         return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
                           mesh: TerrainMesh(grid: grid, frame: request.frame, lowered: lowered), texture: texture, lines: lines,
                           textureSize: textureSamples, peaks: inside.sorted { $0.importance > $1.importance },
-                          style: request.style, packVersion: request.packVersion, hasData: !tiles.isEmpty)
+                          style: request.style, packVersion: request.packVersion, hasData: !sources.tiles.isEmpty,
+                          quality: quality)
     }
 
     /// Country of each texture pixel (see `CountryOutlines.mask`).

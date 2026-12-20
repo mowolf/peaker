@@ -144,12 +144,13 @@ public struct CountryOutlines: Sendable {
     /// `bounds` (west, south, east, north) so countries outside it are skipped.
     public func mask(width: Int, height: Int, bounds: (west: Double, south: Double, east: Double, north: Double),
                      pixel: (Double, Double) -> (x: Double, y: Double)) -> [UInt16] {
-        var mask = [UInt16](repeating: 0, count: width * height)
+        // The shapes in pixels, in drawing order (later ones win), then bands of rows filled in parallel.
+        var shapes: [(rings: [[(x: Double, y: Double)]], value: UInt16)] = []
         for (index, country) in countries.enumerated() {
             guard Double(country.east) >= bounds.west, Double(country.west) <= bounds.east,
                   Double(country.north) >= bounds.south, Double(country.south) <= bounds.north else { continue }
-            let rings = country.rings.map { ring in ring.map { p in pixel(Double(p.x), Double(p.y)) } }
-            Self.fill(rings, value: UInt16(index + 1), into: &mask, width: width, height: height)
+            shapes.append((country.rings.map { ring in ring.map { p in pixel(Double(p.x), Double(p.y)) } },
+                           UInt16(index + 1)))
         }
         for lakes in self.lakes {
             // Lake by lake (each ring is a lake; islands inside are their own rings), skipping those outside.
@@ -159,19 +160,38 @@ public struct CountryOutlines: Sendable {
                 for p in ring { w = min(w, p.x); e = max(e, p.x); s = min(s, p.y); n = max(n, p.y) }
                 guard Double(e) >= bounds.west, Double(w) <= bounds.east, Double(n) >= bounds.south,
                       Double(s) <= bounds.north else { continue }
-                Self.fill([ring.map { p in pixel(Double(p.x), Double(p.y)) }], value: Self.lake, into: &mask,
-                          width: width, height: height)
+                shapes.append(([ring.map { p in pixel(Double(p.x), Double(p.y)) }], Self.lake))
             }
         }
-        return mask
+        // Rows each shape spans, so bands skip the shapes outside them without a look at their points.
+        let spans = shapes.map { shape -> (lower: Double, upper: Double) in
+            var minY = Double.infinity, maxY = -Double.infinity
+            for ring in shape.rings { for p in ring { minY = min(minY, p.y); maxY = max(maxY, p.y) } }
+            return (minY, maxY)
+        }
+        return Parallel.rows(height, width: width, initial: UInt16(0)) { rows, mask in
+            for (shape, span) in zip(shapes, spans)
+            where span.upper >= Double(rows.lowerBound) - 1 && span.lower <= Double(rows.upperBound) + 1 {
+                Self.fill(shape.rings, value: shape.value, into: mask, width: width, height: height, rows: rows)
+            }
+        }
+    }
+
+    static func fill(_ rings: [[(x: Double, y: Double)]], value: UInt16, into mask: inout [UInt16], width: Int, height: Int) {
+        mask.withUnsafeMutableBufferPointer { mask in
+            fill(rings, value: value, into: mask, width: width, height: height, rows: 0..<height)
+        }
     }
 
     /// Even-odd scanline fill at pixel centres.
-    static func fill(_ rings: [[(x: Double, y: Double)]], value: UInt16, into mask: inout [UInt16], width: Int, height: Int) {
+    /// Only the rows in `rows` are written.
+    static func fill(_ rings: [[(x: Double, y: Double)]], value: UInt16, into mask: UnsafeMutableBufferPointer<UInt16>,
+                     width: Int, height: Int, rows: Range<Int>) {
         var minY = Double.infinity, maxY = -Double.infinity
         for ring in rings { for p in ring { minY = min(minY, p.y); maxY = max(maxY, p.y) } }
         guard maxY >= 0, minY < Double(height) else { return }
-        let firstRow = max(0, Int((minY - 0.5).rounded(.up))), lastRow = min(height - 1, Int((maxY - 0.5).rounded(.down)))
+        let firstRow = max(rows.lowerBound, Int((minY - 0.5).rounded(.up)))
+        let lastRow = min(rows.upperBound - 1, Int((maxY - 0.5).rounded(.down)))
         guard firstRow <= lastRow else { return }
         var crossings: [Double] = []
         for row in firstRow...lastRow {
@@ -217,9 +237,10 @@ public extension MapStyle {
         // smooth line a few pixels wide (the raw mask steps pixel by pixel).
         let lake = CountryOutlines.lake
         func isCountry(_ m: UInt16) -> Bool { m != 0 && m != lake }
-        var edges = [Float](repeating: 0, count: w * h)
+        var edges = [Float](repeating: 0, count: lines ? w * h : 0)
         var hasBorder = false
-        for row in 0..<h {
+        // Without lines no border is drawn: skip finding them.
+        for row in 0..<(lines ? h : 0) {
             for col in 0..<w {
                 let i = row * w + col
                 let country = mask[i]
@@ -238,40 +259,43 @@ public extension MapStyle {
             let v = grid.heights[i]
             return v.isNaN ? mask[i] == 0 : v <= 0.5
         }
-        for row in 0..<h {
-            for col in 0..<w {
-                let i = row * w + col
-                let country = mask[i]
-                var c: (r: Float, g: Float, b: Float)?
-                if country == CountryOutlines.lake {
-                    c = water
-                } else if grid.heights[i].isNaN {
-                    c = country == 0 ? water : land
-                }
-                // Coast: water next to land, drawn on the water side.
-                if isWater(i) {
-                    let neighbours = [col > 0 ? i - 1 : i, col + 1 < w ? i + 1 : i, row > 0 ? i - w : i, row + 1 < h ? i + w : i]
-                    if neighbours.contains(where: { !isWater($0) }) {
-                        out[i * 4] = UInt8(coast.r * 255)
-                        out[i * 4 + 1] = UInt8(coast.g * 255)
-                        out[i * 4 + 2] = UInt8(coast.b * 255)
-                        continue
+        // Rows in parallel; each writes only its own pixels.
+        Parallel.writeRows(&out, rows: h) { rows, out in
+            for row in rows {
+                for col in 0..<w {
+                    let i = row * w + col
+                    let country = mask[i]
+                    var c: (r: Float, g: Float, b: Float)?
+                    if country == CountryOutlines.lake {
+                        c = water
+                    } else if grid.heights[i].isNaN {
+                        c = country == 0 ? water : land
                     }
-                }
-                // A border between two countries (coasts are clear enough from the colours).
-                if let borderLine, isCountry(country) {
-                    let t = min(1, max(0, (borderLine[i] - 0.1) / 0.2))
-                    let a = t * t * (3 - 2 * t) * 0.8
-                    if a > 0 {
-                        let base = c ?? (Float(out[i * 4]) / 255, Float(out[i * 4 + 1]) / 255, Float(out[i * 4 + 2]) / 255)
-                        c = (base.r + (border.r - base.r) * a, base.g + (border.g - base.g) * a,
-                             base.b + (border.b - base.b) * a)
+                    // Coast: water next to land, drawn on the water side.
+                    if isWater(i) {
+                        if !isWater(col > 0 ? i - 1 : i) || !isWater(col + 1 < w ? i + 1 : i)
+                            || !isWater(row > 0 ? i - w : i) || !isWater(row + 1 < h ? i + w : i) {
+                            out[i * 4] = UInt8(coast.r * 255)
+                            out[i * 4 + 1] = UInt8(coast.g * 255)
+                            out[i * 4 + 2] = UInt8(coast.b * 255)
+                            continue
+                        }
                     }
-                }
-                if let c {
-                    out[i * 4] = UInt8(max(0, min(255, c.r * 255)))
-                    out[i * 4 + 1] = UInt8(max(0, min(255, c.g * 255)))
-                    out[i * 4 + 2] = UInt8(max(0, min(255, c.b * 255)))
+                    // A border between two countries (coasts are clear enough from the colours).
+                    if let borderLine, isCountry(country) {
+                        let t = min(1, max(0, (borderLine[i] - 0.1) / 0.2))
+                        let a = t * t * (3 - 2 * t) * 0.8
+                        if a > 0 {
+                            let base = c ?? (Float(out[i * 4]) / 255, Float(out[i * 4 + 1]) / 255, Float(out[i * 4 + 2]) / 255)
+                            c = (base.r + (border.r - base.r) * a, base.g + (border.g - base.g) * a,
+                                 base.b + (border.b - base.b) * a)
+                        }
+                    }
+                    if let c {
+                        out[i * 4] = UInt8(max(0, min(255, c.r * 255)))
+                        out[i * 4 + 1] = UInt8(max(0, min(255, c.g * 255)))
+                        out[i * 4 + 2] = UInt8(max(0, min(255, c.b * 255)))
+                    }
                 }
             }
         }

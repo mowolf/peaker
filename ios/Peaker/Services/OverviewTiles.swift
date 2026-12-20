@@ -103,21 +103,20 @@ actor OverviewTiles {
     nonisolated private static func encode(_ tile: ElevationTile) -> Data {
         var data = Data(capacity: 4 + tile.heights.count * 2)
         for v in [UInt16(tile.rows), UInt16(tile.cols)] { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
-        tile.heights.withUnsafeBufferPointer { h in
-            for v in h { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
-        }
+        let little = tile.heights.map(\.littleEndian)  // a no-op copy on Apple's (little-endian) CPUs
+        little.withUnsafeBytes { data.append(contentsOf: $0) }
         return data
     }
 
     nonisolated private static func decode(_ data: Data, id: TileID) -> ElevationTile? {
         guard data.count >= 4 else { return nil }
-        let bytes = [UInt8](data)
-        let rows = Int(bytes[0]) | Int(bytes[1]) << 8, cols = Int(bytes[2]) | Int(bytes[3]) << 8
-        guard rows >= 2, cols >= 2, bytes.count == 4 + rows * cols * 2 else { return nil }
-        var heights = [Int16](repeating: 0, count: rows * cols)
-        for i in 0..<(rows * cols) {
-            heights[i] = Int16(bitPattern: UInt16(bytes[4 + 2 * i]) | UInt16(bytes[5 + 2 * i]) << 8)
+        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> ElevationTile? in
+            let rows = Int(bytes[0]) | Int(bytes[1]) << 8, cols = Int(bytes[2]) | Int(bytes[3]) << 8
+            guard rows >= 2, cols >= 2, bytes.count == 4 + rows * cols * 2 else { return nil }
+            var heights = [Int16](repeating: 0, count: rows * cols)
+            heights.withUnsafeMutableBytes { $0.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[4...])) }
+            for i in heights.indices { heights[i] = Int16(littleEndian: heights[i]) }
+            return ElevationTile(id: id, rows: rows, cols: cols, heights: heights)
         }
-        return ElevationTile(id: id, rows: rows, cols: cols, heights: heights)
     }
 }

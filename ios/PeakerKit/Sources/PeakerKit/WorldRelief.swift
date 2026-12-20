@@ -63,11 +63,21 @@ public extension HeightGrid {
     /// Fill the samples without data (NaN) from `value` (e.g. the world relief); returns which samples had data.
     mutating func fillMissing(_ value: (Double, Double) -> Float) -> [Bool] {
         var known = [Bool](repeating: true, count: heights.count)
-        for row in 0..<height {
-            for col in 0..<width where heights[row * width + col].isNaN {
-                let c = coordinate(row: Double(row), col: Double(col))
-                heights[row * width + col] = value(c.latitude, c.longitude)
-                known[row * width + col] = false
+        let w = width, h = height, size = cellSize, center = center
+        let metresPerDegreeLon = 111_320 * cos(center.latitude * .pi / 180)
+        // Rows in parallel: `value` must only read shared state.
+        known.withUnsafeMutableBufferPointer { known in
+            nonisolated(unsafe) let known = known
+            Parallel.writeRows(&heights, rows: h) { rows, heights in
+                for row in rows {
+                    let north = (Double(w - 1) / 2 - Double(row)) * size  // as `coordinate(row:col:)`
+                    let lat = center.latitude + north / 111_320
+                    for col in 0..<w where heights[row * w + col].isNaN {
+                        let east = (Double(col) - Double(w - 1) / 2) * size
+                        heights[row * w + col] = value(lat, center.longitude + east / metresPerDegreeLon)
+                        known[row * w + col] = false
+                    }
+                }
             }
         }
         return known

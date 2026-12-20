@@ -9,10 +9,12 @@ import RealityKit
 ///
 /// Two layers in one scene frame, the detailed one on top, cutting a hole into the other:
 /// - detail: 120 km at full resolution (30 m in the middle where downloaded), closer than 220 km;
-/// - regional: 80–2,000 km (growing with the zoom; the 90 m tiles up to 320 km, smaller versions beyond), with
+/// - regional: 160–2,000 km (growing with the zoom; the 90 m tiles up to 320 km, smaller versions beyond), with
 ///   countries without data in black.
 /// Zoomed out further the map becomes the globe. Layers are rebuilt around the view in the background when it
-/// moves or zooms far enough; nothing is swapped until the new layer is ready.
+/// moves or zooms far enough, already while a gesture is under way, with the tiles ahead of the motion decoded
+/// in advance; nothing is swapped until the new layer is ready. Where the view has left a layer, a quick
+/// version is shown first, then the full one (see `MapTerrain.Quality`).
 @MainActor
 @Observable
 final class MapModel {
@@ -91,9 +93,13 @@ final class MapModel {
     @ObservationIgnored private var reliefTask: Task<WorldRelief?, Never>?
     @ObservationIgnored private var globePatchTask: Task<Void, Never>?
     @ObservationIgnored private var globePatchRequest: GlobePatch.Key?
-    /// The latest request per level and its build.
+    /// The request being built per level and its build.
     @ObservationIgnored private var requested: [MapTerrain.Level: MapTerrain.Request] = [:]
     @ObservationIgnored private var tasks: [MapTerrain.Level: Task<Void, Never>] = [:]
+    /// The latest request per level that arrived while a build for a nearby area ran: started when that one is
+    /// done, instead of cancelling it (panning steadily would otherwise cancel every build before it finished,
+    /// and nothing new would show until the finger stops).
+    @ObservationIgnored private var queued: [MapTerrain.Level: MapTerrain.Request] = [:]
     /// Per layer: the finer layer its current hole was cut for (nil: no hole).
     private struct HoleKey: Equatable {
         var layer: UUID
@@ -132,12 +138,15 @@ final class MapModel {
     }
 
     /// After a gesture or a change of settings or packs: rebuild the layers that no longer fit the view.
-    func update(settings: AppSettings, packs: PackSnapshot, packVersion: Int) {
+    /// `moving`: called during a gesture (throttled, see `updateWhileMoving`): layers are built ahead while the
+    /// finger is still down, but the frame is not re-centred under it (that moves the camera).
+    func update(settings: AppSettings, packs: PackSnapshot, packVersion: Int, moving: Bool = false) {
         self.packs = packs
         guard var frame else { return }
         let exaggeration = Float(settings.mapExaggeration)
         let here = frame.coordinate(x: camera.target.x, z: camera.target.z)
-        if frame.exaggeration != exaggeration || length(SIMD3(camera.target.x, 0, camera.target.z)) > Self.frameRadius {
+        if !moving,
+           frame.exaggeration != exaggeration || length(SIMD3(camera.target.x, 0, camera.target.z)) > Self.frameRadius {
             // New frame around the view: the target is its centre; its height follows when a layer is ready.
             resetFrame(center: here, exaggeration: exaggeration)
             frame = self.frame!
@@ -147,25 +156,114 @@ final class MapModel {
             guard let layer else { return true }
             return layer.style != settings.mapStyle || layer.packVersion != packVersion || layer.frame != frame
         }
-        // Regional: 3.5× the camera distance across (zoomed out the view looks down steeply, so that covers the
-        // screen), 80–2,000 km; rebuilt when the view leaves its middle or the zoom changed a lot.
-        let regional = Double(min(2000, max(80, camera.distance * 3.5))) * 1000
-        if stale(terrains[.regional]) || terrains[.regional]!.offCentre(camera.target) > 0.25
+        // Regional: rebuilt when the view leaves its middle or the zoom changed a lot.
+        let regional = Self.regionalSize(distance: camera.distance)
+        if stale(terrains[.regional]) || terrains[.regional]!.offCentre(camera.target) > Self.rebuildOffCentre[.regional]!
             || !(0.6...1.6).contains(terrains[.regional]!.size / regional) {
             build(.init(level: .regional, frame: frame, center: here, size: regional, style: settings.mapStyle,
                         packVersion: packVersion))
         }
-        if camera.distance < Self.showDistance(.detail), stale(detail) || detail!.offCentre(camera.target) > 0.3 {
+        if camera.distance < Self.showDistance(.detail),
+           stale(detail) || detail!.offCentre(camera.target) > Self.rebuildOffCentre[.detail]! {
             build(.init(level: .detail, frame: frame, center: here, size: MapTerrain.detailSize, style: settings.mapStyle,
                         packVersion: packVersion))
         }
         updateHoles()
+        if moving {
+            prefetchAhead(frame: frame, style: settings.mapStyle, packVersion: packVersion)
+        } else {
+            motion = nil
+        }
+    }
+
+    /// While a gesture moves the view: `update` at most every `movingInterval`, so new terrain is on its way
+    /// before the finger lifts instead of after.
+    func updateWhileMoving(settings: AppSettings, packs: @autoclosure () -> PackSnapshot, packVersion: Int) {
+        guard mode == .flat else { return }
+        let now = Date.now
+        guard now.timeIntervalSince(lastMovingUpdate) >= Self.movingInterval else { return }
+        lastMovingUpdate = now
+        update(settings: settings, packs: packs(), packVersion: packVersion, moving: true)
+    }
+
+    private static let movingInterval: TimeInterval = 0.1
+    @ObservationIgnored private var lastMovingUpdate = Date.distantPast
+
+    /// Side (metres) of the regional layer: 4× the camera distance (zoomed out the view looks down steeply, so
+    /// that covers the screen), at least 160 km: well beyond the detailed layer, so panning at close range finds
+    /// terrain under it while that is rebuilt.
+    static func regionalSize(distance: Float) -> Double { Double(min(2000, max(160, distance * 4))) * 1000 }
+
+    /// A layer is rebuilt around the view when the view is this far off its centre (fraction of its side).
+    private static let rebuildOffCentre: [MapTerrain.Level: Float] = [.detail: 0.3, .regional: 0.22]
+
+    // MARK: - Prefetching
+
+    /// Where the view was at the last update while moving, and how fast it moves (scene km per second).
+    @ObservationIgnored private var motion: (target: SIMD3<Float>, time: Date, velocity: SIMD3<Float>)?
+    @ObservationIgnored private var prefetchTask: Task<Void, Never>?
+    /// The last area prefetched per level.
+    @ObservationIgnored private var prefetched: [MapTerrain.Level: MapTerrain.Request] = [:]
+    /// How far ahead (seconds of the current motion) tiles are loaded.
+    private static let prefetchLead: Float = 1.5
+
+    /// Decode the tiles where the view is heading into the loaders' caches, so the build there only has to draw.
+    private func prefetchAhead(frame: MapFrame, style: MapStyleChoice, packVersion: Int) {
+        let now = Date.now
+        let target = SIMD3(camera.target.x, 0, camera.target.z)
+        guard let last = motion else {
+            motion = (target, now, .zero)
+            return
+        }
+        let dt = Float(now.timeIntervalSince(last.time))
+        guard dt > 0.02 else { return }
+        // Smoothed: one jerky update shouldn't send the prefetch somewhere else.
+        let velocity = last.velocity * 0.4 + (target - last.target) / dt * 0.6
+        motion = (target, now, velocity)
+        guard prefetchTask == nil, let packs else { return }
+        let regional = Self.regionalSize(distance: camera.distance)
+        // At most half a regional layer ahead: further, the prediction is a guess and the tiles may not fit.
+        var ahead = velocity * Self.prefetchLead
+        let maxAhead = Float(regional / 1000) * 0.5
+        if length(ahead) > maxAhead { ahead *= maxAhead / length(ahead) }
+        guard length(ahead) > Float(MapTerrain.detailSize / 1000) * 0.1 else { return }
+        let point = target + ahead
+        let center = frame.coordinate(x: point.x, z: point.z)
+        var requests = [MapTerrain.Request(level: .regional, frame: frame, center: center, size: regional,
+                                           style: style, packVersion: packVersion)]
+        if camera.distance < Self.showDistance(.detail) {
+            requests.insert(.init(level: .detail, frame: frame, center: center, size: MapTerrain.detailSize,
+                                  style: style, packVersion: packVersion), at: 0)
+        }
+        // Skip areas already prefetched (or covered by a layer or a build) close to there.
+        requests.removeAll { request in
+            [prefetched[request.level], requested[request.level]].contains { done in
+                guard let done, done.frame == request.frame, done.packVersion == request.packVersion else { return false }
+                let offset = frame.point(request.center, height: 0) - frame.point(done.center, height: 0)
+                return max(abs(offset.x), abs(offset.z)) < Float(done.size / 1000) * 0.15
+            }
+        }
+        guard !requests.isEmpty else { return }
+        for request in requests { prefetched[request.level] = request }
+        let loader = loader, overviewTiles = overviewTiles, landCover = landCover
+        prefetchTask = Task(priority: .utility) {
+            for request in requests where !Task.isCancelled {
+                await MapTerrain.prefetch(request, packs: packs, loader: loader, overview: overviewTiles,
+                                          landCover: landCover)
+            }
+            if !Task.isCancelled { self.prefetchTask = nil }  // cancelled: already replaced
+        }
     }
 
     private func resetFrame(center: GeoCoordinate, exaggeration: Float) {
         for task in tasks.values { task.cancel() }
         tasks = [:]
         requested = [:]
+        queued = [:]
+        prefetchTask?.cancel()
+        prefetchTask = nil
+        prefetched = [:]
+        motion = nil
         isBuilding = false
         frame = MapFrame(center: center, exaggeration: exaggeration)
         terrains = [:]
@@ -406,45 +504,75 @@ final class MapModel {
 
     // MARK: - Building
 
-    /// Start building a layer. A newer request for the same level cancels the older build instead of waiting
-    /// behind it, and only the latest request's result is shown: an abandoned or slow build can never block
-    /// the map.
+    /// Start building a layer, or queue it behind the build that runs for the level.
+    ///
+    /// A running build for a nearby area (same frame, style and packs; its square still covers much of the new
+    /// view) is not cancelled: its result is shown and the newest request is built after it, so terrain keeps
+    /// arriving while the view moves. A running build that has become useless (another frame or style, or an
+    /// area the view has left) is cancelled. Only the latest request's result is shown: an abandoned or slow build
+    /// can never block the map.
     private func build(_ request: MapTerrain.Request) {
         let level = request.level
-        if let pending = requested[level], tasks[level] != nil,
-           pending.frame == request.frame, pending.style == request.style,
-           pending.packVersion == request.packVersion,
-           (0.6...1.6).contains(pending.size / request.size) {
+        if let pending = requested[level], tasks[level] != nil {
+            let compatible = pending.frame == request.frame && pending.style == request.style
+                && pending.packVersion == request.packVersion
             let offset = pending.frame.point(request.center, height: 0) - pending.frame.point(pending.center, height: 0)
-            if max(abs(offset.x), abs(offset.z)) < Float(pending.size / 1000) * 0.2 { return }
+            let distance = max(abs(offset.x), abs(offset.z)) / Float(pending.size / 1000)
+            let sameZoom = (0.6...1.6).contains(pending.size / request.size)
+            if compatible, sameZoom, distance < 0.2 {
+                queued[level] = nil  // the running build fits
+                return
+            }
+            if compatible, distance < 0.45, (0.4...2.5).contains(pending.size / request.size) {
+                queued[level] = request
+                return
+            }
         }
         if requested[level] == request, entities[level] != nil { return }
+        start(request)
+    }
+
+    /// Whether a layer covers the middle of the area a request is for (else the request is shown in steps).
+    private func covers(_ layer: MapTerrain?, _ request: MapTerrain.Request) -> Bool {
+        guard let layer, layer.frame == request.frame, layer.style == request.style,
+              layer.packVersion == request.packVersion else { return false }
+        let offset = layer.frame.point(request.center, height: 0) - layer.frame.point(layer.center, height: 0)
+        let half = Float(layer.size / 2000), needed = Float(request.size / 1000) * 0.3
+        return max(abs(offset.x), abs(offset.z)) + needed <= half
+    }
+
+    private func start(_ request: MapTerrain.Request) {
         guard let packs else { return }
+        let level = request.level
+        queued[level] = nil
         requested[level] = request
         tasks[level]?.cancel()
         isBuilding = true
+        // Progressive: with nothing (useful) to show for the area yet, a quick layer first, then the full one.
+        // The detailed layer has the regional one under it, which is enough meanwhile.
+        let first = entities[level] == nil
+        let quick = level == .regional && !first && !covers(terrains[level], request)
         let loader = loader, overviewTiles = overviewTiles, landCover = landCover
         tasks[level] = Task {
             let outlines = await self.loadOutlines()
             let relief = await self.loadRelief()
             guard !Task.isCancelled else { return }
-            // First paint uses small overview tiles and a small mesh/texture. Refine in the same request.
-            if level == .regional, self.entities[level] == nil {
-                let preview = await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
-                                                     landCover: landCover, outlines: outlines, relief: relief, preview: true)
-                if var preview, !Task.isCancelled, self.requested[level] == request,
-                   let entity = try? await Self.makeEntity(mesh: preview.mesh, texture: preview.texture,
-                                                          width: preview.textureSize, height: preview.textureSize,
-                                                          indices: nil) {
-                    guard !Task.isCancelled, self.requested[level] == request else { return }
-                    preview.texture = []
-                    preview.lines = []
-                    self.install(preview, entity: entity)
-                }
+            // The very first paint: small overview tiles and a small mesh/texture.
+            if level == .regional, first,
+               let preview = await MapTerrain.sources(request, packs: packs, loader: loader, overview: overviewTiles,
+                                                     landCover: landCover, preview: true) {
+                await self.show(request, preview, .preview, packs: packs, outlines: outlines, relief: relief)
             }
+            guard !Task.isCancelled,
+                  let sources = await MapTerrain.sources(request, packs: packs, loader: loader,
+                                                         overview: overviewTiles, landCover: landCover) else {
+                self.finish(request, installed: false)
+                return
+            }
+            if quick { await self.show(request, sources, .quick, packs: packs, outlines: outlines, relief: relief) }
             guard !Task.isCancelled else { return }
-            var terrain = await MapTerrain.build(request, packs: packs, loader: loader, overview: overviewTiles,
-                                                 landCover: landCover, outlines: outlines, relief: relief)
+            var terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
+                                                 outlines: outlines, relief: relief)
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
                 entity = try? await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
@@ -452,17 +580,44 @@ final class MapModel {
                 terrain?.texture = []
                 terrain?.lines = []
             }
-            guard self.requested[level] == request else { return }  // superseded meanwhile
-            if !Task.isCancelled, let terrain, let entity, terrain.frame == self.frame {
+            guard !Task.isCancelled, self.requested[level] == request else { return }  // superseded meanwhile
+            if let terrain, let entity, terrain.frame == self.frame {
                 self.install(terrain, entity: entity)
                 self.setLines(contours: self.lineFlags.contours, rivers: self.lineFlags.rivers)
+                self.finish(request, installed: true)
             } else {
-                // A failed upload must remain retryable and must not cut a hole in the other layer.
-                self.requested[level] = nil
+                self.finish(request, installed: false)
             }
-            self.tasks[level] = nil
-            self.isBuilding = !self.tasks.isEmpty
         }
+    }
+
+    /// One of the quick steps of a build: made and shown, unless the build was superseded meanwhile.
+    private func show(_ request: MapTerrain.Request, _ sources: MapTerrain.Sources, _ quality: MapTerrain.Quality,
+                      packs: PackSnapshot, outlines: CountryOutlines?, relief: WorldRelief?) async {
+        let level = request.level
+        guard !Task.isCancelled,
+              var step = await MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
+                                                outlines: outlines, relief: relief),
+              !Task.isCancelled, requested[level] == request,
+              let entity = try? await Self.makeEntity(mesh: step.mesh, texture: step.texture, width: step.textureSize,
+                                                      height: step.textureSize, indices: nil),
+              !Task.isCancelled, requested[level] == request, step.frame == frame else { return }
+        step.texture = []
+        step.lines = []
+        install(step, entity: entity)
+    }
+
+    /// A build ended (not cancelled): start the request queued behind it.
+    private func finish(_ request: MapTerrain.Request, installed: Bool) {
+        let level = request.level
+        guard requested[level] == request else { return }
+        // A failed upload must remain retryable and must not cut a hole in the other layer.
+        if !installed { requested[level] = nil }
+        tasks[level] = nil
+        if let next = queued.removeValue(forKey: level) {
+            build(next)
+        }
+        isBuilding = !tasks.isEmpty
     }
 
     private func install(_ terrain: MapTerrain, entity: ModelEntity?) {
@@ -553,14 +708,23 @@ final class MapModel {
 
     // MARK: - RealityKit
 
+    // The uploads take tens of MB per layer. The copies and conversions that don't need RealityKit run off the
+    // main actor (`@concurrent`), so the map keeps moving smoothly while a new layer arrives.
+
     private static func makeMesh(_ mesh: TerrainMesh, indices: [UInt32]) async throws -> MeshResource {
+        let descriptor = await meshDescriptor(mesh, indices: indices)
+        return try await MeshResource(from: [descriptor])
+    }
+
+    @concurrent
+    private static func meshDescriptor(_ mesh: TerrainMesh, indices: [UInt32]) async -> sending MeshDescriptor {
         var descriptor = MeshDescriptor(name: "terrain")
         descriptor.positions = MeshBuffers.Positions(mesh.positions)
         descriptor.normals = MeshBuffers.Normals(mesh.normals)
         // RealityKit's texture coordinates start at the bottom; the texture's first row is the north edge.
         descriptor.textureCoordinates = MeshBuffers.TextureCoordinates(mesh.uvs.map { SIMD2($0.x, 1 - $0.y) })
         descriptor.primitives = .triangles(indices)
-        return try await MeshResource(from: [descriptor])
+        return descriptor
     }
 
     /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours,
@@ -569,7 +733,7 @@ final class MapModel {
         -> ModelEntity {
         let size = terrain.textureSize
         let mesh = try await makeMesh(terrain.mesh, indices: indices)
-        let color = try await TextureResource(image: image(terrain.texture, width: size, height: size),
+        let color = try await TextureResource(image: await image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
         let lines = try await rawTexture(terrain.lines, width: size, height: size)
@@ -594,8 +758,9 @@ final class MapModel {
                      Float(terrain.size / Double(terrain.textureSize)))
     }
 
-    /// Every device that runs the app has Metal (iOS 27; RealityKit needs it anyway).
-    private static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
+    /// Every device that runs the app has Metal (iOS 27; RealityKit needs it anyway). Thread-safe (Metal devices
+    /// are), used off the main actor to stage uploads.
+    nonisolated(unsafe) private static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
 
     /// The map's surface shader (`MapSurface.metal`, compiled into the app's default library).
     private static let surfaceShader = CustomMaterial.SurfaceShader(named: "mapSurface", in: device.makeDefaultLibrary()!)
@@ -625,8 +790,7 @@ final class MapModel {
         descriptor.mipmapLevelCount = 1
         descriptor.textureUsage = [.shaderRead]
         let texture = try LowLevelTexture(descriptor: descriptor)
-        guard let buffer = pixels.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
-              let commands = commandQueue.makeCommandBuffer()
+        guard let buffer = await stagingBuffer(pixels), let commands = commandQueue.makeCommandBuffer()
         else { throw CocoaError(.coderInvalidValue) }
         let target = texture.replace(using: commands)
         guard let blit = commands.makeBlitCommandEncoder() else { throw CocoaError(.coderInvalidValue) }
@@ -640,7 +804,15 @@ final class MapModel {
 
     private static let commandQueue: MTLCommandQueue = device.makeCommandQueue()!
 
-    private static func image(_ pixels: [UInt8], width: Int, height: Int) throws -> CGImage {
+    /// The pixels copied into a GPU buffer, off the main actor.
+    @concurrent
+    private static func stagingBuffer(_ pixels: [UInt8]) async -> sending MTLBuffer? {
+        pixels.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+    }
+
+    /// The pixels as an image for `TextureResource`, made (and copied) off the main actor.
+    @concurrent
+    private static func image(_ pixels: [UInt8], width: Int, height: Int) async throws -> sending CGImage {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
@@ -654,7 +826,7 @@ final class MapModel {
     private static func makeEntity(mesh source: TerrainMesh, texture pixels: [UInt8], width: Int, height: Int,
                                    indices: [UInt32]?) async throws -> ModelEntity {
         let mesh = try await makeMesh(source, indices: indices ?? source.indices)
-        let texture = try await TextureResource(image: image(pixels, width: width, height: height),
+        let texture = try await TextureResource(image: await image(pixels, width: width, height: height),
                                                 options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture))

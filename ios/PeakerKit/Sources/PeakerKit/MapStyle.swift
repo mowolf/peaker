@@ -25,22 +25,25 @@ public struct HeightGrid: Sendable {
 
     /// `value(lat, lon)` on the `samples`×`samples` grid of a square of `size` metres around `center`, row-major,
     /// row 0 in the north (the positions of `sample`).
+    /// `value` is called from several threads at once (rows in parallel): it must only read shared state.
     static func sampleValues<T>(center: GeoCoordinate, size: Double, samples: Int,
                                 _ value: (Double, Double) -> T) -> [T] {
+        guard samples > 0 else { return [] }
         let cell = size / Double(samples - 1)
         let metresPerDegreeLat = 111_320.0
         let metresPerDegreeLon = 111_320.0 * cos(center.latitude * .pi / 180)
-        var out: [T] = []
-        out.reserveCapacity(samples * samples)
-        for row in 0..<samples {
-            let north = size / 2 - Double(row) * cell
-            let lat = center.latitude + north / metresPerDegreeLat
-            for col in 0..<samples {
-                let east = Double(col) * cell - size / 2
-                out.append(value(lat, center.longitude + east / metresPerDegreeLon))
+        let first = value(center.latitude, center.longitude)
+        return Parallel.rows(samples, width: samples, initial: first) { rows, out in
+            for row in rows {
+                let north = size / 2 - Double(row) * cell
+                let lat = center.latitude + north / metresPerDegreeLat
+                let base = row * samples
+                for col in 0..<samples {
+                    let east = Double(col) * cell - size / 2
+                    out[base + col] = value(lat, center.longitude + east / metresPerDegreeLon)
+                }
             }
         }
-        return out
     }
 
     public subscript(row: Int, col: Int) -> Float {
@@ -163,76 +166,108 @@ public struct MapStyle: Sendable {
                        lines: Bool = true) -> [UInt8] {
         precondition(cover == nil || cover?.count == grid.width * grid.height)
         var out = [UInt8](repeating: 255, count: grid.width * grid.height * 4)
+        let w = grid.width, hgt = grid.height
+        guard w > 0, hgt > 0 else { return out }
         let cell = Float(grid.cellSize)
         let flatShade = Self.shade(dzdx: 0, dzdy: 0)
-        // Premultiplied paint per class value (all 256, so any byte is a valid index).
-        var paintR = [Float](repeating: 0, count: 256), paintG = paintR, paintB = paintR, paintA = paintR
+        // Premultiplied paint per class value (all 256, so any byte is a valid index): r, g, b, amount.
+        var paint = [SIMD4<Float>](repeating: .zero, count: 256)
         for (k, p) in self.cover.enumerated() where k > 0 && k < 256 {
-            paintR[k] = p.color.r * p.amount; paintG[k] = p.color.g * p.amount; paintB[k] = p.color.b * p.amount
-            paintA[k] = p.amount
+            paint[k] = SIMD4(p.color.r * p.amount, p.color.g * p.amount, p.color.b * p.amount, p.amount)
         }
-        let w = grid.width, hgt = grid.height
         // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
-        let smooth = lines && contourOpacity > 0 ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : nil
+        let smooth = lines && contourOpacity > 0
+            ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : []
         let water8 = Int(LandCoverClass.water.rawValue)
-        for row in 0..<grid.height {
-            if Task.isCancelled { return out }
-            for col in 0..<grid.width {
-                let h = grid[row, col]
-                var c: (r: Float, g: Float, b: Float)
-                if h.isNaN {
-                    c = noData
-                } else if h <= 0.5 {
-                    c = water
-                } else {
-                    c = tint(h)
-                    let dzdx = (grid[row, col + 1] - grid[row, col - 1]) / (2 * cell) * exaggeration
-                    let dzdy = (grid[row - 1, col] - grid[row + 1, col]) / (2 * cell) * exaggeration
-                    if let cover {
-                        // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m cells
-                        // don't show as steps on the finer texture.
-                        let i = row * w + col
-                        // Lakes are flat: "water" on a slope is deep shadow the satellite took for water (north
-                        // faces, glaciers); there the height tint shows instead.
-                        let sloped = !(hypot(dzdx, dzdy) / exaggeration < 0.1)
-                        func kind(_ j: Int) -> Int {
-                            let k = Int(cover[j])
-                            return sloped && k == water8 ? 0 : k
+        if Task.isCancelled { return out }
+        let classes = cover ?? [], hasCover = cover != nil
+        // Rows in parallel, each writing only its own pixels, reading plain buffers: no reference counting per
+        // pixel, which threads would wait for each other on.
+        grid.heights.withUnsafeBufferPointer { heights in paint.withUnsafeBufferPointer { paint in
+        classes.withUnsafeBufferPointer { classes in smooth.withUnsafeBufferPointer { smooth in
+        tints.withUnsafeBufferPointer { stops in
+            nonisolated(unsafe) let (heights, paint, classes, smooth, stops) = (heights, paint, classes, smooth, stops)
+            @inline(__always) func height(_ row: Int, _ col: Int) -> Float {
+                heights[min(max(row, 0), hgt - 1) * w + min(max(col, 0), w - 1)]
+            }
+            Parallel.writeRows(&out, rows: hgt) { rows, out in
+                for row in rows {
+                    for col in 0..<w {
+                        let h = heights[row * w + col]
+                        var c: (r: Float, g: Float, b: Float)
+                        if h.isNaN {
+                            c = noData
+                        } else if h <= 0.5 {
+                            c = water
+                        } else {
+                            c = Self.tint(h, stops: stops, noData: noData)
+                            let dzdx = (height(row, col + 1) - height(row, col - 1)) / (2 * cell) * exaggeration
+                            let dzdy = (height(row - 1, col) - height(row + 1, col)) / (2 * cell) * exaggeration
+                            if hasCover {
+                                // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m
+                                // cells don't show as steps on the finer texture.
+                                let i = row * w + col
+                                // Lakes are flat: "water" on a slope is deep shadow the satellite took for water
+                                // (north faces, glaciers); there the height tint shows instead.
+                                let sloped = !(hypot(dzdx, dzdy) / exaggeration < 0.1)
+                                @inline(__always) func kind(_ j: Int) -> Int {
+                                    let k = Int(classes[j])
+                                    return sloped && k == water8 ? 0 : k
+                                }
+                                let k = kind(i)
+                                let kw = kind(col > 0 ? i - 1 : i), ke = kind(col + 1 < w ? i + 1 : i)
+                                let kn = kind(row > 0 ? i - w : i), ks = kind(row + 1 < hgt ? i + w : i)
+                                let m = paint[k] * 0.4 + (paint[kw] + paint[ke] + paint[kn] + paint[ks]) * 0.15
+                                let a = m.w
+                                c = (c.r * (1 - a) + m.x, c.g * (1 - a) + m.y, c.b * (1 - a) + m.z)
+                            }
+                            if !dzdx.isNaN && !dzdy.isNaN {
+                                // Relative to flat ground, so plains keep their tint; shadows darken, lit slopes
+                                // brighten.
+                                let s = Self.shade(dzdx: dzdx, dzdy: dzdy) / flatShade
+                                let factor = 1 + (s - 1) * shading * 0.6
+                                c = (c.r * factor, c.g * factor, c.b * factor)
+                            }
+                            if !smooth.isEmpty, let strength = contour(at: row * w + col, col: col, row: row,
+                                                                       smooth: smooth, width: w, height: hgt) {
+                                let a = contourOpacity * strength
+                                c = (c.r + (contourColor.r - c.r) * a, c.g + (contourColor.g - c.g) * a,
+                                     c.b + (contourColor.b - c.b) * a)
+                            }
                         }
-                        let k = kind(i)
-                        let kw = kind(col > 0 ? i - 1 : i), ke = kind(col + 1 < w ? i + 1 : i)
-                        let kn = kind(row > 0 ? i - w : i), ks = kind(row + 1 < hgt ? i + w : i)
-                        func mix(_ p: [Float]) -> Float { p[k] * 0.4 + (p[kw] + p[ke] + p[kn] + p[ks]) * 0.15 }
-                        let a = mix(paintA)
-                        c = (c.r * (1 - a) + mix(paintR), c.g * (1 - a) + mix(paintG), c.b * (1 - a) + mix(paintB))
-                    }
-                    if !dzdx.isNaN && !dzdy.isNaN {
-                        // Relative to flat ground, so plains keep their tint; shadows darken, lit slopes brighten.
-                        let s = Self.shade(dzdx: dzdx, dzdy: dzdy) / flatShade
-                        let factor = 1 + (s - 1) * shading * 0.6
-                        c = (c.r * factor, c.g * factor, c.b * factor)
-                    }
-                    if let smooth, let strength = contour(at: row * w + col, col: col, row: row, smooth: smooth,
-                                                          width: w, height: hgt) {
-                        let a = contourOpacity * strength
-                        c = (c.r + (contourColor.r - c.r) * a, c.g + (contourColor.g - c.g) * a,
-                             c.b + (contourColor.b - c.b) * a)
+                        let i = (row * w + col) * 4
+                        out[i] = UInt8(max(0, min(255, c.r * 255)))
+                        out[i + 1] = UInt8(max(0, min(255, c.g * 255)))
+                        out[i + 2] = UInt8(max(0, min(255, c.b * 255)))
                     }
                 }
-                let i = (row * grid.width + col) * 4
-                out[i] = UInt8(max(0, min(255, c.r * 255)))
-                out[i + 1] = UInt8(max(0, min(255, c.g * 255)))
-                out[i + 2] = UInt8(max(0, min(255, c.b * 255)))
             }
-        }
+        } } } } }
         return out
+    }
+
+    /// `tint(_:)` from a plain buffer of the stops.
+    @inline(__always)
+    private static func tint(_ h: Float, stops: UnsafeBufferPointer<Stop>,
+                             noData: (r: Float, g: Float, b: Float)) -> (r: Float, g: Float, b: Float) {
+        guard let first = stops.first, let last = stops.last else { return noData }
+        if h <= first.height { return first.color }
+        if h >= last.height { return last.color }
+        for j in 1..<stops.count where h <= stops[j].height {
+            let a = stops[j - 1], b = stops[j]
+            let t = (h - a.height) / (b.height - a.height)
+            return (a.color.r + (b.color.r - a.color.r) * t, a.color.g + (b.color.g - a.color.g) * t,
+                    a.color.b + (b.color.b - a.color.b) * t)
+        }
+        return last.color
     }
 
     /// Contour line strength at a pixel (0…1, index contours stronger), nil off the lines. Anti-aliased: the
     /// distance to the nearest contour level, in pixels, is the height difference over the slope, so lines have the
     /// same width on gentle and steep ground. Where contours crowd closer than a few pixels (cliffs, small-scale
     /// views) the ordinary ones fade out, then the index ones, instead of turning into a grey band.
-    private func contour(at i: Int, col: Int, row: Int, smooth: [Float], width w: Int, height h: Int) -> Float? {
+    private func contour(at i: Int, col: Int, row: Int, smooth: UnsafeBufferPointer<Float>, width w: Int,
+                         height h: Int) -> Float? {
         let v = smooth[i]
         let east = col + 1 < w ? 1 : 0, west = col > 0 ? 1 : 0, south = row + 1 < h ? 1 : 0, north = row > 0 ? 1 : 0
         let gx = east + west > 0 ? (smooth[i + east] - smooth[i - west]) / Float(east + west) : 0
@@ -253,21 +288,35 @@ public struct MapStyle: Sendable {
 
     /// Heights smoothed with a 5×5 binomial kernel (σ ≈ 1 pixel), ignoring missing samples; NaN where all are.
     static func smoothed(_ heights: [Float], width w: Int, height h: Int) -> [Float] {
-        let kernel: [Float] = [1, 4, 6, 4, 1]
-        // Only five horizontal rows feed each vertical row. A rolling buffer avoids
-        // two full-size scratch images (~128 MiB together for a 4096² texture).
-        var sumV = [Float](repeating: 0, count: 5 * w), sumW = sumV
-        var out = [Float](repeating: .nan, count: w * h)
-        var nextRow = 0
-        for row in 0..<h {
-            if Task.isCancelled { return out }
+        // Bands of rows in parallel. Only five horizontal rows feed each vertical row: a rolling buffer per band
+        // avoids two full-size scratch images (~128 MiB together for a 4096² texture).
+        heights.withUnsafeBufferPointer { heights in
+            nonisolated(unsafe) let heights = heights
+            return Parallel.rows(h, width: w, initial: Float.nan) { rows, out in
+                var sumV = [Float](repeating: 0, count: 5 * w), sumW = sumV
+                sumV.withUnsafeMutableBufferPointer { sumV in
+                    sumW.withUnsafeMutableBufferPointer { sumW in
+                        smoothRows(rows, heights: heights, width: w, height: h, sumV: sumV, sumW: sumW, out: out)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The 5×5 binomial kernel (1 4 6 4 1 per axis) over `rows`; see `smoothed`.
+    private static func smoothRows(_ rows: Range<Int>, heights: UnsafeBufferPointer<Float>, width w: Int, height h: Int,
+                                   sumV: UnsafeMutableBufferPointer<Float>, sumW: UnsafeMutableBufferPointer<Float>,
+                                   out: UnsafeMutableBufferPointer<Float>) {
+        @inline(__always) func weight(_ k: Int) -> Float { k == 2 ? 6 : k == 1 || k == 3 ? 4 : 1 }
+        var nextRow = max(0, rows.lowerBound - 2)
+        for row in rows {
             while nextRow <= min(h - 1, row + 2) {
                 let base = nextRow * w, slot = (nextRow % 5) * w
                 for col in 0..<w {
                     var sv: Float = 0, sw: Float = 0
-                    for (k, weight) in kernel.enumerated() {
+                    for k in 0..<5 {
                         let v = heights[base + min(max(col + k - 2, 0), w - 1)]
-                        if !v.isNaN { sv += v * weight; sw += weight }
+                        if !v.isNaN { sv += v * weight(k); sw += weight(k) }
                     }
                     sumV[slot + col] = sv
                     sumW[slot + col] = sw
@@ -276,14 +325,13 @@ public struct MapStyle: Sendable {
             }
             for col in 0..<w {
                 var sv: Float = 0, sw: Float = 0
-                for (k, weight) in kernel.enumerated() {
+                for k in 0..<5 {
                     let j = (min(max(row + k - 2, 0), h - 1) % 5) * w + col
-                    sv += sumV[j] * weight; sw += sumW[j] * weight
+                    sv += sumV[j] * weight(k); sw += sumW[j] * weight(k)
                 }
                 if sw > 0 { out[row * w + col] = sv / sw }
             }
         }
-        return out
     }
 
     /// Box blur with edge samples repeated (two passes approximate a Gaussian).
@@ -327,22 +375,35 @@ public enum MapLines {
         let w = grid.width, h = grid.height
         let smooth = MapStyle.smoothed(MapStyle.smoothed(grid.heights, width: w, height: h), width: w, height: h)
         var out = [UInt8](repeating: 255, count: w * h * 4)
-        for i in 0..<(w * h) {
-            let raw = grid.heights[i]
-            let lake = mask.map { $0[i] == CountryOutlines.lake } ?? false
-            let kind: UInt32 = raw.isNaN || raw <= 0.5 || lake ? 0 : (known?[i] ?? true) ? 2 : 1
-            let v = smooth[i]
-            let metres = UInt32(max(0, min(16383, ((v.isNaN ? 0 : v) + heightOffset).rounded())))
-            let packed = metres << 2 | kind
-            out[i * 4] = UInt8(packed >> 8)
-            out[i * 4 + 1] = UInt8(packed & 255)
-            let d = borderDistance?[i] ?? borderLimit
-            out[i * 4 + 2] = UInt8(max(0, min(255, (d / borderLimit * 255).rounded())))
-            if let waterways {
-                let w = UInt8(max(0, min(127, (waterways.distance[i] / waterLimit * 127).rounded())))
-                out[i * 4 + 3] = waterways.stream[i] ? w | 0x80 : w
+        // Plain buffers for the per-pixel loop (no reference counting per pixel across threads); empty when absent.
+        let mask = mask ?? [], known = known ?? [], borders = borderDistance ?? []
+        let water = waterways?.distance ?? [], stream = waterways?.stream ?? []
+        let hasWater = waterways != nil
+        grid.heights.withUnsafeBufferPointer { raw in smooth.withUnsafeBufferPointer { smooth in
+        mask.withUnsafeBufferPointer { mask in known.withUnsafeBufferPointer { known in
+        borders.withUnsafeBufferPointer { borders in water.withUnsafeBufferPointer { water in
+        stream.withUnsafeBufferPointer { stream in
+            nonisolated(unsafe) let (raw, smooth, mask, known, borders, water, stream) =
+                (raw, smooth, mask, known, borders, water, stream)
+            Parallel.writeRows(&out, rows: h) { rows, out in
+                for i in (rows.lowerBound * w)..<(rows.upperBound * w) {
+                    let height = raw[i]
+                    let lake = !mask.isEmpty && mask[i] == CountryOutlines.lake
+                    let kind: UInt32 = height.isNaN || height <= 0.5 || lake ? 0 : known.isEmpty || known[i] ? 2 : 1
+                    let v = smooth[i]
+                    let metres = UInt32(max(0, min(16383, ((v.isNaN ? 0 : v) + heightOffset).rounded())))
+                    let packed = metres << 2 | kind
+                    out[i * 4] = UInt8(packed >> 8)
+                    out[i * 4 + 1] = UInt8(packed & 255)
+                    let d = borders.isEmpty ? borderLimit : borders[i]
+                    out[i * 4 + 2] = UInt8(max(0, min(255, (d / borderLimit * 255).rounded())))
+                    if hasWater {
+                        let a = UInt8(max(0, min(127, (water[i] / waterLimit * 127).rounded())))
+                        out[i * 4 + 3] = stream[i] ? a | 0x80 : a
+                    }
+                }
             }
-        }
+        } } } } } } }
         return out
     }
 }

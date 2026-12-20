@@ -68,6 +68,10 @@ public struct Waterway: Sendable, Equatable {
         var out = [Float](repeating: limit, count: width * height)
         var stream = [Bool](repeating: false, count: width * height)
         let lim = Double(limit)
+        // The segments in pixels, once; then bands of rows in parallel, each drawing every segment's part in it
+        // (in the same order, so ties resolve as they would one after the other).
+        struct Segment { var a: (x: Double, y: Double), b: (x: Double, y: Double), stream: Bool, rows: ClosedRange<Int> }
+        var segments: [Segment] = []
         for line in lines {
             if Task.isCancelled { return (out, stream) }
             guard line.points.count >= 2 else { continue }
@@ -76,40 +80,55 @@ public struct Waterway: Sendable, Equatable {
             for (index, point) in line.points.enumerated().dropFirst() {
                 let b = pixel(point.x, point.y)
                 let dx = b.x - a.x, dy = b.y - a.y
-                let ll = dx * dx + dy * dy
-                if ll < 0.25, index < line.points.count - 1 { continue }
+                if dx * dx + dy * dy < 0.25, index < line.points.count - 1 { continue }
                 defer { a = b }
                 let minX = min(a.x, b.x) - lim, maxX = max(a.x, b.x) + lim
                 let minY = min(a.y, b.y) - lim, maxY = max(a.y, b.y) + lim
                 guard maxX >= 0, maxY >= 0, minX < Double(width), minY < Double(height) else { continue }
-                let c0 = max(0, Int(minX.rounded(.down))), c1 = min(width - 1, Int(maxX.rounded(.up)))
                 let r0 = max(0, Int(minY.rounded(.down))), r1 = min(height - 1, Int(maxY.rounded(.up)))
-                guard c0 <= c1, r0 <= r1 else { continue }
-                for r in r0...r1 {
-                    let py = Double(r) + 0.5
-                    if Task.isCancelled { return (out, stream) }
-                    // Only visit the segment's strip in this row, not its whole bounding rectangle.
-                    // Any closest point within `limit` must also lie within py ± limit.
-                    var left = c0, right = c1
-                    if abs(dy) > 1e-12 {
-                        let t0 = (py - lim - a.y) / dy, t1 = (py + lim - a.y) / dy
-                        let lo = max(0, min(t0, t1)), hi = min(1, max(t0, t1))
-                        if lo > hi { continue }
-                        let x0 = a.x + lo * dx, x1 = a.x + hi * dx
-                        left = max(c0, Int((min(x0, x1) - lim).rounded(.down)))
-                        right = min(c1, Int((max(x0, x1) + lim).rounded(.up)))
-                    }
-                    guard left <= right else { continue }
-                    for c in left...right {
-                        let px = Double(c) + 0.5
-                        let t = ll > 1e-12 ? min(1, max(0, ((px - a.x) * dx + (py - a.y) * dy) / ll)) : 0
-                        let ex = a.x + t * dx - px, ey = a.y + t * dy - py
-                        let d = Float((ex * ex + ey * ey).squareRoot())
-                        let i = r * width + c
-                        // A river wins over a stream at the same distance.
-                        if d < out[i] || (d == out[i] && !isStream && stream[i]) {
-                            out[i] = d
-                            stream[i] = isStream
+                guard r0 <= r1 else { continue }
+                segments.append(Segment(a: a, b: b, stream: isStream, rows: r0...r1))
+            }
+        }
+        if Task.isCancelled { return (out, stream) }
+        stream.withUnsafeMutableBufferPointer { stream in
+            nonisolated(unsafe) let stream = stream
+            Parallel.writeRows(&out, rows: height) { band, out in
+                for segment in segments {
+                    let r0 = max(band.lowerBound, segment.rows.lowerBound)
+                    let r1 = min(band.upperBound - 1, segment.rows.upperBound)
+                    guard r0 <= r1 else { continue }
+                    let a = segment.a, b = segment.b, isStream = segment.stream
+                    let dx = b.x - a.x, dy = b.y - a.y
+                    let ll = dx * dx + dy * dy
+                    let c0 = max(0, Int((min(a.x, b.x) - lim).rounded(.down)))
+                    let c1 = min(width - 1, Int((max(a.x, b.x) + lim).rounded(.up)))
+                    guard c0 <= c1 else { continue }
+                    for r in r0...r1 {
+                        let py = Double(r) + 0.5
+                        // Only visit the segment's strip in this row, not its whole bounding rectangle.
+                        // Any closest point within `limit` must also lie within py ± limit.
+                        var left = c0, right = c1
+                        if abs(dy) > 1e-12 {
+                            let t0 = (py - lim - a.y) / dy, t1 = (py + lim - a.y) / dy
+                            let lo = max(0, min(t0, t1)), hi = min(1, max(t0, t1))
+                            if lo > hi { continue }
+                            let x0 = a.x + lo * dx, x1 = a.x + hi * dx
+                            left = max(c0, Int((min(x0, x1) - lim).rounded(.down)))
+                            right = min(c1, Int((max(x0, x1) + lim).rounded(.up)))
+                        }
+                        guard left <= right else { continue }
+                        for c in left...right {
+                            let px = Double(c) + 0.5
+                            let t = ll > 1e-12 ? min(1, max(0, ((px - a.x) * dx + (py - a.y) * dy) / ll)) : 0
+                            let ex = a.x + t * dx - px, ey = a.y + t * dy - py
+                            let d = Float((ex * ex + ey * ey).squareRoot())
+                            let i = r * width + c
+                            // A river wins over a stream at the same distance.
+                            if d < out[i] || (d == out[i] && !isStream && stream[i]) {
+                                out[i] = d
+                                stream[i] = isStream
+                            }
                         }
                     }
                 }
