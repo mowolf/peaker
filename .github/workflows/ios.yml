@@ -40,6 +40,8 @@ jobs:
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
+          # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
+          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
           xcodebuild -version
           swift --version
 
@@ -86,6 +88,8 @@ jobs:
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
+          # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
+          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
           ios/scripts/fetch-world-peaks.sh
@@ -151,6 +155,8 @@ jobs:
                   done | sort -V | tail -1 | cut -d' ' -f2-)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
+          # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
+          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
           xcodebuild -version
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
