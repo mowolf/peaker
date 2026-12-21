@@ -3,8 +3,8 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// The peak finder's 3D terrain on screen (`FinderScene`): a RealityKit view following the finder's camera (the
-/// ridge outlines are drawn over it by `PanoramaView`). Updated with every move of the phone, so an update only
+/// The peak finder's 3D terrain on screen (`FinderScene`): a RealityKit view following the finder's camera.
+/// Updated with every move of the phone, so an update only
 /// moves the camera: the lens and the models are touched only when they change.
 ///
 /// No RealityKit post-process here: setting `renderCallbacks.postProcess` on this view stops the app (a trap in

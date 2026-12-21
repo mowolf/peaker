@@ -142,6 +142,8 @@ constant float3 duskGlow = float3(1.0, 0.42, 0.16);
 // Distance (km) over which the haze reaches ~63 %, and the most haze there is (the farthest ridges stay visible).
 constant float hazeDistance = 75.0;
 constant float maxHaze = 0.85;
+// Colour saturation of the lit terrain (1: the map's colours as they are).
+constant float finderSaturation = 1.45;
 // The map style's contours (`MapStyle.alpine`): every 100 m, every 5th stronger.
 constant float finderContourInterval = 100.0;
 constant float finderIndexEvery = 5.0;
@@ -190,6 +192,10 @@ void finderSurface(realitykit::surface_parameters params)
     float ambient = mix(0.12, 0.45, daylight) * (0.7 + 0.3 * saturate(normal.y));
     float3 skyLight = mix(float3(0.55, 0.65, 1.0), float3(0.92, 0.97, 1.08), daylight);
     color *= ambient * skyLight + 0.65 * direct * sunColor;
+    // The map's colours are muted for a view from above; seen across the land, with the sky light and haze on
+    // top, they turn grey. More saturated, about as green as meadows and forest look in the sun.
+    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
+    color = max(mix(float3(luma), color, finderSaturation), 0.0);
 
     float haze = (1.0 - exp(-length(p.xz) / hazeDistance)) * maxHaze;
     color = mix(color, hazeColor * mix(0.16, 1.0, daylight), haze);
