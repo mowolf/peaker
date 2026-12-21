@@ -83,23 +83,31 @@ import Testing
 
 @Test func smoothSamplingPassesThroughSamplesWithoutFacets() {
     // 5×5 grid over N45E007: a bowl, heights = 10·(row−2)² + 10·(col−2)².
-    let heights = (0..<25).map { i in Int16(10 * ((i / 5 - 2) * (i / 5 - 2) + (i % 5 - 2) * (i % 5 - 2))) }
+    let heights = (0..<25).map { (i: Int) -> Int16 in
+        let dr = i / 5 - 2, dc = i % 5 - 2
+        return Int16(10 * (dr * dr + dc * dc))
+    }
     let tile = ElevationTile(id: TileID(lat: 45, lon: 7), rows: 5, cols: 5, heights: heights)
-    let lat = { (row: Double) in 46 - row / 4 }, lon = { (col: Double) in 7 + col / 4 }
+    let lat = { (row: Double) -> Double in 46 - row / 4 }
+    let lon = { (col: Double) -> Double in 7 + col / 4 }
     // At the samples: the samples themselves.
     #expect(abs(tile.smoothHeight(latitude: lat(1), longitude: lon(3)) - 20) < 1e-3)
     #expect(abs(tile.smoothHeight(latitude: lat(2), longitude: lon(2))) < 1e-3)
     // A straight line stays straight.
-    let ramp = ElevationTile(id: TileID(lat: 45, lon: 7), rows: 5, cols: 5, heights: (0..<25).map { Int16(10 * ($0 % 5)) })
+    let rampHeights = (0..<25).map { (i: Int) -> Int16 in Int16(10 * (i % 5)) }
+    let ramp = ElevationTile(id: TileID(lat: 45, lon: 7), rows: 5, cols: 5, heights: rampHeights)
     #expect(abs(ramp.smoothHeight(latitude: lat(2), longitude: lon(1.3)) - 13) < 1e-3)
     // Across a sample the slope runs on (bilinear: it jumps from 10 to 30 per cell at col 2 → 3 in the bowl).
-    let slope = { (col: Double) in
-        (tile.smoothHeight(latitude: lat(2), longitude: lon(col + 0.01))
-            - tile.smoothHeight(latitude: lat(2), longitude: lon(col - 0.01))) / 0.02
+    let slope = { (col: Double) -> Float in
+        let a = tile.smoothHeight(latitude: lat(2), longitude: lon(col + 0.01))
+        let b = tile.smoothHeight(latitude: lat(2), longitude: lon(col - 0.01))
+        return (a - b) / 0.02
     }
     #expect(abs(slope(2.99) - slope(3.01)) < 2)
-    let linear = { (col: Double) in
-        (tile.height(latitude: lat(2), longitude: lon(col + 0.01)) - tile.height(latitude: lat(2), longitude: lon(col - 0.01))) / 0.02
+    let linear = { (col: Double) -> Float in
+        let a = tile.height(latitude: lat(2), longitude: lon(col + 0.01))
+        let b = tile.height(latitude: lat(2), longitude: lon(col - 0.01))
+        return (a - b) / 0.02
     }
     #expect(abs(linear(2.98) - linear(3.02)) > 15)
 }

@@ -8,12 +8,15 @@ struct TerrainShadowTests {
     @Test func wallCastsShadowAwayFromTheSun() {
         // 20 km square, 100 m cells: flat at 500 m with a 1 km high wall running north-south through the middle.
         let n = 201
-        let heights = (0..<(n * n)).map { i -> Float in abs(i % n - 100) <= 1 ? 1500 : 500 }
+        let heights = (0..<(n * n)).map { (i: Int) -> Float in abs(i % n - 100) <= 1 ? 1500 : 500 }
         let grid = HeightGrid(width: n, height: n, cellSize: 100, center: center, heights: heights)
         // Sun in the west, 20° up: the wall's shadow falls east, 1000 / tan 20° ≈ 2.7 km long.
         let samples = 101  // 200 m
         let mask = TerrainShadow.mask(area: grid, samples: samples, layers: [grid], azimuth: 270, altitude: 20)
-        let at = { (eastKm: Double) in mask[(50 * samples + Int((eastKm + 10) * 5)) * 4] }
+        let at = { (eastKm: Double) -> UInt8 in
+            let col = Int((eastKm + 10) * 5)
+            return mask[(50 * samples + col) * 4]
+        }
         #expect(at(-3) == 255)  // west of the wall, facing the sun
         #expect(at(1) == 0 && at(2) == 0)  // in the shadow
         #expect(at(4) == 255 && at(8) == 255)  // beyond it
@@ -32,7 +35,7 @@ struct TerrainShadowTests {
                               heights: [Float](repeating: 500, count: 41 * 41))
         let n = 41  // 1 km cells
         let coarse = HeightGrid(width: n, height: n, cellSize: 1000, center: center,
-                                heights: (0..<(n * n)).map { i in i / n == 28 ? 3000 : 500 })
+                                heights: (0..<(n * n)).map { (i: Int) -> Float in i / n == 28 ? 3000 : 500 })
         // Low sun in the south (10°): the 2.5 km ridge 8 km away shades the fine grid; high sun (40°) doesn't.
         let low = TerrainShadow.mask(area: fine, samples: 5, layers: [fine, coarse], azimuth: 180, altitude: 10)
         let high = TerrainShadow.mask(area: fine, samples: 5, layers: [fine, coarse], azimuth: 180, altitude: 40)
