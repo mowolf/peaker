@@ -147,13 +147,15 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **M-2** Drag horizontally to rotate the azimuth (with inertia), drag vertically to change pitch, pinch to zoom (FOV).
 - [x] **M-3** Rendered background instead of the camera: sky gradient, ridge lines, optional shaded terrain.
 - [x] **M-6** Second style for the drawn view, "3D terrain" (bottom bar, Settings › View › Style): the terrain
-      seen from the viewpoint in 3D, coloured like the map but lit by the real sun (dim after sunset), with earth
-      curvature, aerial haze and a sky (`FinderScene`); the outlines stay the default and are always used over the
-      camera. Colours more saturated than the map's, the
-      map's layers menu in the bottom bar (peak filter; height lines, rivers and tracks on the 3D terrain). Device
-      motion is coalesced off the main thread so a slow frame never builds a backlog. Not yet: cast shadows (a
-      mountain shading the valley behind it). Land cover borders wander (`LandCoverTile.organicValue`) instead of
-      showing the cells' squares; blurring and smoothed slopes made the terrain look soft and were reverted.
+      seen from the viewpoint in 3D, coloured like the map (more saturated), lit by the sun with cast shadows
+      (`TerrainShadow`) for noon today or any chosen day and time (layers menu › Light…), with earth curvature,
+      aerial haze and a sky (`FinderScene`); the outlines stay the default and are always used over the camera.
+      Smooth (Catmull–Rom) heights for its lighting, so 90 m cells show no facets; land cover borders wander
+      (`LandCoverTile.organicValue`) instead of showing the cells' squares. The map's layers menu in the bottom
+      bar (peak filter; height lines and rivers on the 3D terrain). Device motion is coalesced off the main
+      thread so a slow frame never builds a backlog. Not yet: outlines over the 3D terrain (RealityKit's
+      post-process traps on iOS 27; the horizon's ridge lines looked messy); the drawn sun path still shows today
+      when another day is chosen.
 - [x] **M-4** Compass ribbon with N/E/S/W and degree ticks. Tap a peak for details (name, height, distance, bearing).
 - [ ] **M-5** Pick any viewpoint on a map ("virtual standpoint") instead of GPS.
 

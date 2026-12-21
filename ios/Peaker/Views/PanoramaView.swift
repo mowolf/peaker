@@ -114,17 +114,6 @@ struct PanoramaView: View {
         .onChange(of: model.showsCamera) { model.updateFinderScene() }
         .onChange(of: model.settings.mapContours) { model.updateFinderScene() }
         .onChange(of: model.settings.mapRivers) { model.updateFinderScene() }
-        .onChange(of: model.settings.mapTracks) { model.updateFinderScene() }
-        .onChange(of: model.mapTracks.version) { model.updateFinderScene() }
-        .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
-        // The 3D terrain is lit by the real sun: follow it.
-        .task {
-            model.mapTracks.update(from: model.peakBook)
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                model.finderScene.updateSun()
-            }
-        }
     }
 
     /// The scene camera of the "3D terrain" style when it is chosen, the camera is off and the terrain is built;

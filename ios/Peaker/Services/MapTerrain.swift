@@ -169,8 +169,14 @@ struct MapTerrain: Sendable {
             let heightAt: (Double, Double) -> Float? = { lat, lon in
                 tiles.withTile(latitude: lat, longitude: lon) { $0.height(latitude: lat, longitude: lon) }
             }
+            // The finder's terrain is lit from the side, where bilinear heights show every 90 m cell as a facet:
+            // its texture (and normals) from a smooth spline through the same samples.
+            let smoothAt: (Double, Double) -> Float? = { lat, lon in
+                tiles.withTile(latitude: lat, longitude: lon) { $0.smoothHeight(latitude: lat, longitude: lon) }
+            }
             return (HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt),
-                    HeightGrid.sample(center: center, size: request.size, samples: textureSamples, heightAt: heightAt))
+                    HeightGrid.sample(center: center, size: request.size, samples: textureSamples,
+                                      heightAt: withNormals ? smoothAt : heightAt))
         }
         // Beyond the downloaded tiles: the shipped world relief (~5 km), drawn in grey.
         var known: [Bool]?

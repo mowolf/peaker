@@ -42,6 +42,35 @@ public struct ElevationTile: Sendable {
             return top * (1 - fr) + bottom * fr
         }
     }
+
+    /// Like `height`, but interpolated with a Catmull–Rom spline through the 4×4 samples around the point instead
+    /// of bilinearly. It passes through the same samples (nothing is blurred), but the slope changes smoothly
+    /// across cell edges: lit from the side, bilinear heights show every cell as a flat facet (the peak finder's
+    /// terrain, where 90 m cells are a few pixels wide).
+    public func smoothHeight(latitude: Double, longitude: Double) -> Float {
+        let r = min(max((Double(id.lat + 1) - latitude) * Double(rows - 1), 0), Double(rows - 1))
+        let c = min(max((longitude - Double(id.lon)) * Double(cols - 1), 0), Double(cols - 1))
+        let r0 = min(Int(r), rows - 2), c0 = min(Int(c), cols - 2)
+        let wr = Self.catmullRom(Float(r - Double(r0))), wc = Self.catmullRom(Float(c - Double(c0)))
+        return heights.withUnsafeBufferPointer { h in
+            var sum: Float = 0
+            for i in 0..<4 {
+                let row = min(max(r0 - 1 + i, 0), rows - 1) * cols
+                var line: Float = 0
+                for j in 0..<4 { line += wc[j] * Float(h[row + min(max(c0 - 1 + j, 0), cols - 1)]) }
+                sum += wr[i] * line
+            }
+            return sum
+        }
+    }
+
+    /// Catmull–Rom weights of the samples at −1, 0, 1, 2 for a point `t` (0…1) between 0 and 1.
+    @inline(__always)
+    static func catmullRom(_ t: Float) -> SIMD4<Float> {
+        let t2 = t * t, t3 = t2 * t
+        return SIMD4(0.5 * (-t3 + 2 * t2 - t), 0.5 * (3 * t3 - 5 * t2 + 2), 0.5 * (-3 * t3 + 4 * t2 + t),
+                     0.5 * (t3 - t2))
+    }
 }
 
 public enum TileDecodingError: Error, Equatable {

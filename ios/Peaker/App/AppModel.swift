@@ -89,6 +89,8 @@ final class AppModel {
     var showSettings = false
     /// The peak finder's search.
     var showSearch = false
+    /// The peak finder's light controls (date and time the 3D terrain is lit for).
+    var showFinderLight = false
     /// The app's two modes: the 3D map (start screen) and the peak finder (camera / panorama).
     enum Screen { case map, finder }
     var screen = Screen.map
@@ -605,8 +607,6 @@ final class AppModel {
             return
         }
         finderScene.setLines(contours: settings.mapContours, rivers: settings.mapRivers)
-        finderScene.setTracks(settings.mapTracks ? mapTracks.lines : nil, version: mapTracks.version,
-                              eyeHeight: horizonStore.horizon?.observerHeight)
         guard screen == .finder, !showsCamera, let viewpoint = horizonStore.observer,
               let horizon = horizonStore.horizon else { return }
         finderScene.update(viewpoint: viewpoint, maxDistance: horizon.settings.maxDistance, style: settings.mapStyle,

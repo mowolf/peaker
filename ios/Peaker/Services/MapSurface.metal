@@ -163,7 +163,7 @@ static float daylightOf(float4 custom) {
 // others only in the light of the sky, everything dim after sunset. Distant ridges fade into a bluish haze. The
 // viewpoint is the scene's origin. Textures: base colour, the surface normals in the
 // emissive slot (`HeightGrid.normalTexture`; not the normal slot, which RealityKit treats as a tangent-space normal
-// map), the line data in the custom slot (`MapLines.texture`).
+// map), the line data in the custom slot (`MapLines.texture`), the cast shadows in the ambient occlusion slot.
 [[visible]]
 void finderSurface(realitykit::surface_parameters params)
 {
@@ -186,7 +186,9 @@ void finderSurface(realitykit::surface_parameters params)
 
     float3 normal = float3(params.textures().emissive_color().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
     normal = normalize(normal + float3(0.0, 1e-4, 0.0));
-    float direct = saturate(dot(normal, sun)) * daylight;
+    // Cast shadows (`TerrainShadow`, in the ambient occlusion slot): 1 in the sun, 0 in a mountain's shadow.
+    float shadow = float(params.textures().ambient_occlusion().sample(linearSampler, uv).r);
+    float direct = saturate(dot(normal, sun)) * daylight * shadow;
     float3 sunColor = mix(float3(1.0, 0.97, 0.92), float3(1.0, 0.6, 0.34), lowSun(sun));
     // Sky light from above: less on steep faces, which see less of the sky.
     float ambient = mix(0.12, 0.45, daylight) * (0.7 + 0.3 * saturate(normal.y));

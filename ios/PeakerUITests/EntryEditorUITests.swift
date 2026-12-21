@@ -56,16 +56,19 @@ final class EntryEditorUITests: XCTestCase {
         XCTAssertTrue(overview.waitForExistence(timeout: 30))
         let window = app.windows.containing(.button, identifier: "New Entry").firstMatch
         XCTAssertTrue(window.exists)
-        let fillsWidth = NSPredicate { _, _ in
+        func fillsWidth() -> Bool {
             let book = overview.frame
             let bounds = window.frame
             return !book.isEmpty && abs(book.minX - bounds.minX) <= 1 && abs(book.maxX - bounds.maxX) <= 1
         }
         // The sheet opens small (floating, with side margins) and then expands: on a busy CI runner that can take
-        // well over 5 s. Only the final, expanded state must fill the width.
-        let settled = XCTNSPredicateExpectation(predicate: fillsWidth, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 30), .completed,
-                       "Expanded book \(overview.frame), presenting window \(window.frame)")
+        // well over 5 s. Only the final, expanded state must fill the width. Polled here rather than with an
+        // XCTNSPredicateExpectation, whose block predicate timed out on CI while the frames already matched.
+        let deadline = Date.now.addingTimeInterval(30)
+        while !fillsWidth() && Date.now < deadline {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.5))
+        }
+        XCTAssertTrue(fillsWidth(), "Expanded book \(overview.frame), presenting window \(window.frame)")
     }
 
     @MainActor

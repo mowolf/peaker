@@ -691,8 +691,8 @@ private struct MapTopControls: View {
 }
 
 /// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks,
-/// height exaggeration. The peak finder shows the same menu without the exaggeration (its terrain is true to
-/// scale); there the lines and tracks are drawn on its 3D terrain only.
+/// height exaggeration. The peak finder shows which peaks are labelled, the height lines and rivers of its 3D
+/// terrain, and its light (date and time).
 struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     /// The peak finder's menu.
@@ -708,9 +708,15 @@ struct MapStyleMenu: View {
             }
             if isFinder {
                 // Drawn on the 3D terrain only, not on the outlines.
-                Section("3D terrain") { toggles($settings) }
+                Section("3D terrain") {
+                    Toggle("Height lines", isOn: $settings.mapContours)
+                    Toggle("Rivers", isOn: $settings.mapRivers)
+                    Button("Light…", systemImage: "sun.max") { model.showFinderLight = true }
+                }
             } else {
-                toggles($settings)
+                Toggle("Height lines", isOn: $settings.mapContours)
+                Toggle("Rivers", isOn: $settings.mapRivers)
+                Toggle("Tracks", isOn: $settings.mapTracks)
                 Picker("Height exaggeration", selection: exaggeration) {
                     ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
                 }
@@ -724,13 +730,6 @@ struct MapStyleMenu: View {
         }
         // Two Texts: a conditional of two plain strings could pick the unlocalized `StringProtocol` overload.
         .accessibilityLabel(isFinder ? Text("View style") : Text("Map style"))
-    }
-
-    @ViewBuilder
-    private func toggles(_ settings: Bindable<AppSettings>) -> some View {
-        Toggle("Height lines", isOn: settings.mapContours)
-        Toggle("Rivers", isOn: settings.mapRivers)
-        Toggle("Tracks", isOn: settings.mapTracks)
     }
 
     /// The nearest of the offered steps (the setting used to be a slider in 0.1 steps).

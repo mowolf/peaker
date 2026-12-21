@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import simd
 @testable import PeakerKit
 
 struct TrackLineTests {
@@ -33,27 +32,5 @@ struct TrackLineTests {
 
     @Test func emptyTrack() {
         #expect(TrackLine(Track(segments: [])) == nil)
-    }
-
-    @Test func ribbonFacesTheEyeAndWidensWithDistance() {
-        // A line across the view, 5 km north of the eye, over flat ground at 100 m.
-        var ribbon = TrackRibbon()
-        let eye = SIMD3<Float>(0, 0.1, 0)
-        ribbon.add([SIMD3(-1, 0, -5), SIMD3(1, 0, -5)], eye: eye, dashed: false) { _, _ in 0.1 }
-        #expect(ribbon.positions.count >= 4 && ribbon.positions.count % 2 == 0)
-        #expect(ribbon.indices.count == (ribbon.positions.count / 2 - 1) * 12)
-        let a = ribbon.positions[0], b = ribbon.positions[1]
-        let width = simd_distance(a, b)
-        #expect(abs(width - 2 * TrackRibbon.halfWidth * 5.0) < 0.002)  // ~22 m wide at 5 km
-        #expect(abs(a.x - b.x) < 1e-4)  // turned across the line, towards the eye: not along x
-        #expect(min(a.y, b.y) > 0.1)  // above the ground
-        // Where there is no ground the line breaks; dashed routes come in pieces.
-        var broken = TrackRibbon()
-        broken.add([SIMD3(-1, 0, -5), SIMD3(1, 0, -5)], eye: eye, dashed: false) { x, _ in abs(x) < 0.2 ? nil : 0.1 }
-        var dashed = TrackRibbon()
-        dashed.add([SIMD3(-1, 0, -5), SIMD3(1, 0, -5)], eye: eye, dashed: true) { _, _ in 0.1 }
-        let strips = { (r: TrackRibbon) in r.positions.count / 2 - r.indices.count / 12 }
-        #expect(strips(ribbon) == 1 && strips(broken) == 2)
-        #expect(strips(dashed) > 5)  // 2 km at 5 km: ~0.4 rad, dashes of 0.021 rad
     }
 }

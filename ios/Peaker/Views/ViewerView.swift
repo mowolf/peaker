@@ -1,5 +1,6 @@
 import PeakerKit
 import SwiftUI
+import UIKit
 
 /// The app's root: the 3D map (start screen) or the peak finder, with the sheets both use and the lifecycle
 /// (sensors run only in the peak finder).
@@ -14,6 +15,10 @@ struct RootView: View {
             }
         }
         .modifier(ViewerLifecycle())
+        // Low on memory away from the finder: its 3D terrain goes (rebuilt when the finder opens again).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            if model.screen != .finder { model.finderScene.clear() }
+        }
     }
 }
 
@@ -89,6 +94,12 @@ private struct ViewerSheets: ViewModifier {
             .sheet(isPresented: $model.showSearch) {
                 PeakSearchView()
                     .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $model.showFinderLight) {
+                // Small, with the terrain usable above it: the light changes while the slider moves.
+                FinderLightView()
+                    .presentationDetents([.height(230)])
+                    .presentationBackgroundInteraction(.enabled(upThrough: .height(230)))
             }
             .modifier(AppSheets(screen: .finder))
     }
