@@ -47,9 +47,16 @@ enum FinderStyle: String, CaseIterable, Identifiable {
 
 /// Which peaks the 3D map and the peak finder label.
 enum MapPeakFilter: String, CaseIterable, Identifiable {
-    case all, peakBook
+    /// `hidden`: no peak labels or peak book markers at all (a peak found with the search still shows).
+    case all, peakBook, hidden
     var id: String { rawValue }
-    var title: String { self == .all ? String(localized: "All peaks") : String(localized: "Peak book only") }
+    var title: String {
+        switch self {
+        case .all: String(localized: "All peaks")
+        case .peakBook: String(localized: "Peak book only")
+        case .hidden: String(localized: "No peaks")
+        }
+    }
 }
 
 /// User settings, persisted in UserDefaults.

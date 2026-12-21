@@ -359,6 +359,8 @@ Still open:
       the map button (the bottom bar has no room left on a phone in portrait), instead of the layers menu.
 - [x] **RV-11** Layers menu › *Hide interface*, in the finder and on the map: every control (and the map's book
       sheet) goes, the view and its layer settings stay; a small eye button in the top corner brings them back.
+- [x] **RV-13** Peak filter *No peaks* (after *All peaks* and *Peak book only*), in the finder and on the map:
+      no peak labels or peak book markers; a peak found with the search still shows.
 - [ ] **RV-12** Past peaks from the photo library: scan the photos' locations (and dates) for summits of the
       downloaded countries (`PhotoKit`, limited or full access; photos within ~100 m of a summit, and near its
       height where the photo has an altitude) and offer them for review like the history import (H-5): one entry per peak

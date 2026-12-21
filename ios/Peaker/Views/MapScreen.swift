@@ -32,6 +32,7 @@ struct MapScreen: View {
             // Read here, not only in the Canvas (whose drawing isn't observed): tracks loaded or toggled after the
             // first frame show at once, not after the map next moves.
             let trackState = (model.mapTracks.version, model.settings.mapTracks)
+            let showsBookMarkers = model.settings.mapPeakFilter != .hidden
             ZStack {
                 MapSceneView(camera: map.sceneCamera, entities: entities,
                              background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor)
@@ -42,7 +43,9 @@ struct MapScreen: View {
                     drawTracks(&context, size: size)
                     drawLeaders(&context, labels: labels)
                     // Labelled peaks show their peak book symbol in the label; the rest get a marker at the summit.
-                    drawBookMarkers(&context, size: size, skipping: Set(labels.filter { $0.mark != nil }.map(\.peak.id)))
+                    if showsBookMarkers {
+                        drawBookMarkers(&context, size: size, skipping: Set(labels.filter { $0.mark != nil }.map(\.peak.id)))
+                    }
                     drawPosition(&context, size: size)
                     drawLabels(&context, labels: labels)
                 }
@@ -297,7 +300,11 @@ struct MapScreen: View {
         for e in ordered {
             let mark = marks[e.peak.id]
             let isHighlighted = e.peak.id == highlighted
-            if model.settings.mapPeakFilter == .peakBook && mark == nil && !isHighlighted { continue }
+            switch model.settings.mapPeakFilter {
+            case .all: break
+            case .peakBook: if mark == nil && !isHighlighted { continue }
+            case .hidden: if !isHighlighted { continue }
+            }
             guard let s = camera.project(e.point, width: w, height: h),
                   s.x > -20, s.x < w + 20, s.y > topInset, s.y < h - bottomInset else { continue }
             // Visibility tests cost a few hundred samples each: plenty for the labels that can fit.

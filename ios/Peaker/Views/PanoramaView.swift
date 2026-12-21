@@ -490,9 +490,10 @@ struct PanoramaView: View {
                 candidates.append(.init(id: targetID, x: s.x, y: s.y, width: e.width, priority: 1_000))
             }
         }
-        // "Peak book only" (the map's setting): just climbed and wishlist peaks, however small.
+        // "Peak book only" (the map's setting): just climbed and wishlist peaks, however small. "No peaks": only the
+        // search target above.
         let peakBookOnly = model.settings.mapPeakFilter == .peakBook
-        for (i, e) in entries.enumerated() {
+        for (i, e) in entries.enumerated() where model.settings.mapPeakFilter != .hidden {
             let v = e.visible
             if peakBookOnly {
                 if e.mark == nil { continue }
