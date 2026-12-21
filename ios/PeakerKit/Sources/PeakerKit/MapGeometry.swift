@@ -230,10 +230,7 @@ public extension HeightGrid {
     /// Surface normals for lighting on the GPU (the peak finder's terrain, lit by the real sun), every `step`-th
     /// sample: RGBA, the unit normal's east, up and south components (scene axes) each mapped from −1…1 to 0…255,
     /// alpha 255. True to scale. Water and missing heights are flat.
-    /// - Parameter smoothing: passes of a 5×5 binomial blur (σ ≈ 1 output pixel each) over the heights first. The
-    ///   heights between the samples of a coarser tile are interpolated linearly, so their slope steps at every
-    ///   cell edge, which the light shows as squares; smoothing over about a cell hides them.
-    func normalTexture(step: Int = 1, smoothing: Int = 0) -> (pixels: [UInt8], width: Int, height: Int) {
+    func normalTexture(step: Int = 1) -> (pixels: [UInt8], width: Int, height: Int) {
         let step = max(1, step)
         let w = (width + step - 1) / step, h = (height + step - 1) / step
         var out = [UInt8](repeating: 255, count: w * h * 4)
@@ -242,9 +239,7 @@ public extension HeightGrid {
         for row in 0..<h {
             for col in 0..<w { sampled[row * w + col] = heights[row * step * width + col * step] }
         }
-        // Water stays flat: the smoothing would tilt the shore.
         let water = sampled.map { !$0.isNaN && $0 <= 0.5 }
-        for _ in 0..<max(0, smoothing) { sampled = MapStyle.smoothed(sampled, width: w, height: h) }
         let span = 2 * Float(step) * Float(cellSize)
         sampled.withUnsafeBufferPointer { heights in water.withUnsafeBufferPointer { water in
             nonisolated(unsafe) let heights = heights

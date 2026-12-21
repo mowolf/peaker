@@ -29,26 +29,18 @@ final class FinderScene {
         var packVersion: Int
     }
 
-    /// Which lines the terrain shows (the map's settings): contours, rivers. Borders always.
-    struct Lines: Equatable {
-        var contours = false
-        var rivers = true
-    }
-
     /// A complete set of layers, ready to show.
     struct Layers {
         let key: Key
         let frame: MapFrame
         /// Finest first; the sky last.
         let entities: [ModelEntity]
-        /// Heights of the near layer, so the camera never ends up under its surface.
-        let ground: HeightGrid?
-        /// Heights of every layer, finest first (to lay tracks on the ground).
+        /// Heights of every layer, finest first: the near one keeps the camera above its surface, all of them lay
+        /// tracks on the ground.
         let grids: [HeightGrid]
     }
 
     private(set) var layers: Layers?
-    private(set) var isBuilding = false
 
     /// The peak book's tracks on the terrain (`TrackRibbon`): done, planned.
     private var trackEntities: [ModelEntity] = []
@@ -60,12 +52,15 @@ final class FinderScene {
     @ObservationIgnored private var requested: Key?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var skyEntity: ModelEntity?
-    @ObservationIgnored private var lines = Lines()
+    /// Which lines the terrain shows (the map's settings; borders always).
+    @ObservationIgnored private var lines = MapModel.LineFlags()
     @ObservationIgnored private var sun = SIMD4<Float>(0, 1, 0, 1)
     @ObservationIgnored private var tracks: [MapTracks.Line] = []
-    /// What `trackEntities` were made for: the layers' key and the tracks' version (nil: none shown).
-    @ObservationIgnored private var tracksKey: (layers: Key, version: Int)?
+    /// What `trackEntities` were made for: the layers' key, the tracks' version and the eye height (nil: none
+    /// shown).
+    @ObservationIgnored private var tracksKey: (layers: Key, version: Int, eyeHeight: Double?)?
     @ObservationIgnored private var tracksVersion: Int?
+    @ObservationIgnored private var eyeHeight: Double?
     @ObservationIgnored private var trackTask: Task<Void, Never>?
 
     /// - Parameters:
@@ -97,13 +92,11 @@ final class FinderScene {
             task?.cancel()
             task = nil
             requested = nil
-            isBuilding = false
             return
         }
         let key = Key(center: viewpoint, maxDistance: maxDistance, style: style, packVersion: packVersion)
         requested = key
         task?.cancel()
-        isBuilding = true
         Self.isPending = true
         task = Task { await self.build(key, packs: packs) }
     }
@@ -123,7 +116,6 @@ final class FinderScene {
         task = nil
         requested = nil
         layers = nil
-        isBuilding = false
         Self.isPending = false
         trackTask?.cancel()
         trackTask = nil
@@ -136,7 +128,7 @@ final class FinderScene {
     func camera(pose: CameraPose, size: CGSize, viewpoint: GeoCoordinate, eyeHeight: Double) -> SceneCamera? {
         guard let layers, size.height > 0 else { return nil }
         var eye = layers.frame.point(viewpoint, height: eyeHeight)
-        if let ground = layers.ground?.sceneHeight(x: eye.x, z: eye.z, frame: layers.frame) {
+        if let ground = layers.grids.first?.sceneHeight(x: eye.x, z: eye.z, frame: layers.frame) {
             eye.y = max(eye.y, ground + 0.003)
         }
         let fieldOfView = 2 * atan(Double(size.height) / 2 / pose.focalLength) * 180 / Double.pi
@@ -164,7 +156,6 @@ final class FinderScene {
         let relief = await map.loadRelief()
         let loader = loader, overview = map.overviewTiles, landCover = map.landCover
         var entities: [ModelEntity] = []
-        var ground: HeightGrid?
         var grids: [HeightGrid] = []
         var finer: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?
         // Finest first: each layer's entity is made right away (its texture is then freed) with a hole for the
@@ -188,13 +179,12 @@ final class FinderScene {
             // already lies lower).
             if request.level == .detail { entity.position.y = -0.008 }
             entities.append(entity)
-            if request.level == .near { ground = terrain.grid }
             grids.append(terrain.grid)
             finer = terrain.sceneRect
         }
         guard !Task.isCancelled, requested == key else { return }
         if let sky = try? makeSky() { entities.append(sky) }
-        layers = Layers(key: key, frame: frame, entities: entities, ground: ground, grids: grids)
+        layers = Layers(key: key, frame: frame, entities: entities, grids: grids)
         updateSun()
         updateTracks()
         finish(key)
@@ -208,7 +198,6 @@ final class FinderScene {
         guard requested == key else { return }
         requested = nil
         task = nil
-        isBuilding = false
     }
 
     // MARK: - Sun and lines
@@ -222,7 +211,7 @@ final class FinderScene {
 
     /// Show or hide contours and rivers (the map's settings) on the built layers.
     func setLines(contours: Bool, rivers: Bool) {
-        let new = Lines(contours: contours, rivers: rivers)
+        let new = MapModel.LineFlags(contours: contours, rivers: rivers)
         guard new != lines else { return }
         lines = new
         applyParameter()
@@ -241,7 +230,7 @@ final class FinderScene {
 
     /// The shaders' custom parameter (`MapSurface.metal`): xyz the direction to the sun in scene axes (east, up,
     /// south); w the daylight (`sunParameter`'s w) plus 2 × the line flags (1 contours, 2 rivers).
-    static func parameter(sun: SIMD4<Float>, lines: Lines) -> SIMD4<Float> {
+    static func parameter(sun: SIMD4<Float>, lines: MapModel.LineFlags) -> SIMD4<Float> {
         let flags = (lines.contours ? 1 : 0) + (lines.rivers ? 2 : 0)
         var value = sun
         value.w = min(sun.w, 0.999) + Float(2 * flags)
@@ -261,10 +250,13 @@ final class FinderScene {
 
     // MARK: - Tracks
 
-    /// Show the peak book's tracks (the map's setting) on the terrain; nil: none. `version`: `MapTracks.version`.
-    func setTracks(_ lines: [MapTracks.Line]?, version: Int) {
+    /// Show the peak book's tracks (the map's setting) on the terrain; nil: none. `version`: `MapTracks.version`;
+    /// `eyeHeight`: the viewpoint's eye above sea level (metres), which the ribbons turn to face (nil: on the
+    /// ground).
+    func setTracks(_ lines: [MapTracks.Line]?, version: Int, eyeHeight: Double?) {
         tracks = lines ?? []
         tracksVersion = lines == nil ? nil : version
+        self.eyeHeight = eyeHeight
         updateTracks()
     }
 
@@ -277,11 +269,12 @@ final class FinderScene {
             if !trackEntities.isEmpty { trackEntities = [] }
             return
         }
-        if let tracksKey, tracksKey.layers == layers.key, tracksKey.version == version { return }
-        tracksKey = (layers.key, version)
+        if let tracksKey, tracksKey.layers == layers.key, tracksKey.version == version,
+           tracksKey.eyeHeight == eyeHeight { return }
+        tracksKey = (layers.key, version, eyeHeight)
         trackTask?.cancel()
         let tracks = tracks, frame = layers.frame, grids = layers.grids
-        let eye = frame.point(layers.key.center, height: 0)
+        let eye = frame.point(layers.key.center, height: eyeHeight ?? 0)
         trackTask = Task {
             let (done, planned) = await Self.ribbons(tracks, frame: frame, grids: grids, eye: eye)
             guard !Task.isCancelled else { return }
@@ -294,12 +287,12 @@ final class FinderScene {
         }
     }
 
-    /// The ribbons of the tracks within the layers (the eye's ground height taken from the finest layer).
+    /// The ribbons of the tracks within the layers, facing `eye` (kept above the finest layer's ground).
     @concurrent
     private static func ribbons(_ tracks: [MapTracks.Line], frame: MapFrame, grids: [HeightGrid],
                                 eye: SIMD3<Float>) async -> (done: TrackRibbon, planned: TrackRibbon) {
         var eye = eye
-        if let ground = grids.first?.sceneHeight(x: eye.x, z: eye.z, frame: frame) { eye.y = ground + 0.002 }
+        if let ground = grids.first?.sceneHeight(x: eye.x, z: eye.z, frame: frame) { eye.y = max(eye.y, ground + 0.002) }
         let height = { (x: Float, z: Float) -> Float? in
             for grid in grids { if let h = grid.sceneHeight(x: x, z: z, frame: frame) { return h } }
             return nil

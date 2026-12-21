@@ -49,22 +49,6 @@ struct MapGeometryTests {
         #expect(half.width == 1 && half.height == 1 && half.pixels == [128, 255, 128, 255])
     }
 
-    @Test func smoothedNormalsKeepPlanesAndSoftenKinks() {
-        // A plane stays a plane.
-        let plane = (0..<81).map { i in Float(8 - i / 9) * 100 + 1000 }
-        let grid = HeightGrid(width: 9, height: 9, cellSize: 100, center: center, heights: plane)
-        let middle = (4 * 9 + 4) * 4
-        let smooth = grid.normalTexture(smoothing: 2).pixels
-        #expect(abs(Int(smooth[middle + 1]) - 218) <= 1 && abs(Int(smooth[middle + 2]) - 218) <= 1)
-        // A kink (flat to the west, rising to the east): next to it the normal turns gradually, not at once.
-        let kink = (0..<81).map { i in Float(max(0, i % 9 - 4)) * 100 + 1000 }
-        let bent = HeightGrid(width: 9, height: 9, cellSize: 100, center: center, heights: kink)
-        let sharp = bent.normalTexture().pixels, soft = bent.normalTexture(smoothing: 2).pixels
-        let west = (4 * 9 + 3) * 4
-        #expect(sharp[west] == 128)  // one sample before the kink: still flat
-        #expect(soft[west] < 120)  // smoothed: already tilting away from the east
-    }
-
     @Test func meshLayoutAndUpwardFaces() {
         // 3×3 grid, 1 km cells, a bump in the middle.
         let grid = HeightGrid(width: 3, height: 3, cellSize: 1000, center: center,

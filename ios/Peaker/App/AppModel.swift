@@ -605,7 +605,8 @@ final class AppModel {
             return
         }
         finderScene.setLines(contours: settings.mapContours, rivers: settings.mapRivers)
-        finderScene.setTracks(settings.mapTracks ? mapTracks.lines : nil, version: mapTracks.version)
+        finderScene.setTracks(settings.mapTracks ? mapTracks.lines : nil, version: mapTracks.version,
+                              eyeHeight: horizonStore.horizon?.observerHeight)
         guard screen == .finder, !showsCamera, let viewpoint = horizonStore.observer,
               let horizon = horizonStore.horizon else { return }
         finderScene.update(viewpoint: viewpoint, maxDistance: horizon.settings.maxDistance, style: settings.mapStyle,

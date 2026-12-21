@@ -722,7 +722,8 @@ struct MapStyleMenu: View {
                 .frame(width: 52, height: height)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(isFinder ? "View style" : "Map style")
+        // Two Texts: a conditional of two plain strings could pick the unlocalized `StringProtocol` overload.
+        .accessibilityLabel(isFinder ? Text("View style") : Text("Map style"))
     }
 
     @ViewBuilder
