@@ -291,7 +291,7 @@ final class FinderScene {
                 let mask = await Self.shadowMask(grid, samples: samples, layers: grids, azimuth: sun.azimuth,
                                                  altitude: sun.altitude)
                 guard !Task.isCancelled, self.layers?.key == key,
-                      let texture = try? await MapModel.rawTexture(mask, width: samples, height: samples,
+                      let texture = try? await RealityResources.rawTexture(mask, width: samples, height: samples,
                                                                    mipmapped: true),
                       !Task.isCancelled, self.layers?.key == key,
                       var material = entities[index].model?.materials.first as? CustomMaterial else { return }
@@ -310,25 +310,25 @@ final class FinderScene {
     // MARK: - RealityKit
 
     private static let surfaceShader = CustomMaterial.SurfaceShader(named: "finderSurface",
-                                                                    in: MapModel.device.makeDefaultLibrary()!)
+                                                                    in: RealityResources.device.makeDefaultLibrary()!)
     private static let skyShader = CustomMaterial.SurfaceShader(named: "finderSky",
-                                                                in: MapModel.device.makeDefaultLibrary()!)
+                                                                in: RealityResources.device.makeDefaultLibrary()!)
 
     /// A layer with the map's colours, its surface normals and its line data (contours, rivers, borders); the
     /// shader draws the lines, lights it (RealityKit's own lighting is off) and adds the haze.
     private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], parameter: SIMD4<Float>) async throws
         -> ModelEntity {
         let size = terrain.textureSize
-        let mesh = try await MapModel.makeMesh(terrain.mesh, indices: indices)
-        let color = try await TextureResource(image: await MapModel.image(terrain.texture, width: size, height: size),
+        let mesh = try await RealityResources.makeMesh(terrain.mesh, indices: indices)
+        let color = try await TextureResource(image: await RealityResources.image(terrain.texture, width: size, height: size),
                                               options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         // The normals must arrive as they are (no colour conversion), with smaller versions for far away; the line
         // data likewise, read texel by texel (no mipmaps).
-        let normals = try await MapModel.rawTexture(terrain.normals, width: terrain.normalSize,
+        let normals = try await RealityResources.rawTexture(terrain.normals, width: terrain.normalSize,
                                                     height: terrain.normalSize, mipmapped: true)
-        let lines = try await MapModel.rawTexture(terrain.lines, width: size, height: size)
+        let lines = try await RealityResources.rawTexture(terrain.lines, width: size, height: size)
         // Cast shadows (`TerrainShadow`) in the ambient occlusion slot, read by the shader: all sun until computed.
-        let shadows = try await MapModel.rawTexture([UInt8](repeating: 255, count: 4 * 4 * 4), width: 4, height: 4)
+        let shadows = try await RealityResources.rawTexture([UInt8](repeating: 255, count: 4 * 4 * 4), width: 4, height: 4)
         var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
         // In the emissive slot: the shader reads it itself (the normal slot is a tangent-space normal map to

@@ -1,0 +1,224 @@
+import PeakerKit
+import SwiftUI
+import UIKit
+
+/// Right: 2D/3D, "my position" and the map style in one pill; north below it only while the map is turned.
+/// Left: a spinner while an area is being built. Everything else (search, settings, status) is in the book sheet.
+struct MapTopControls: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let loading = model.map.isBuilding || model.map.renderedEntities.isEmpty
+        HStack(alignment: .top) {
+            if loading {
+                ProgressView()
+                    .padding(12)
+                    .glassEffect(.regular, in: .circle)
+                    .transition(.blurReplace)
+            }
+            Spacer()
+            viewControls
+        }
+        .animation(.smooth, value: loading)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private var heading: Float { model.map.mode == .globe ? model.map.globe.heading : model.map.camera.heading }
+
+    /// Turned away from north by more than a degree: only then is the north button shown.
+    private var isRotated: Bool { min(heading, 360 - heading) > 1 }
+
+    private var viewControls: some View {
+        let map = model.map
+        return GlassEffectContainer(spacing: 10) {
+            VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    if map.mode == .flat {
+                        pillButton(map.camera.pitch > 80 ? "3D view" : "Flat map", action: toggleTilt) {
+                            Text(map.camera.pitch > 80 ? "3D" : "2D").font(.headline)
+                        }
+                        Divider().frame(width: 28)
+                    }
+                    pillButton("My position", action: locate) {
+                        Image(systemName: "location.fill").font(.title3)
+                    }
+                    Divider().frame(width: 28)
+                    MapStyleMenu()
+                }
+                .glassEffect(.regular, in: .capsule)
+                if isRotated {
+                    GlassCircleButton(title: "North up", action: northUp) {
+                        Image(systemName: "location.north.line.fill")
+                            .font(.title3)
+                            .rotationEffect(.degrees(Double(-heading)))
+                    }
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.smooth, value: isRotated)
+        .animation(.smooth, value: map.mode == .flat)
+    }
+
+    private func pillButton(_ title: LocalizedStringKey, action: @escaping () -> Void,
+                            @ViewBuilder icon: () -> some View) -> some View {
+        Button(action: action) {
+            icon()
+                .frame(width: 52, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
+    }
+
+    private func toggleTilt() {
+        var camera = model.map.camera
+        camera.pitch = camera.pitch > 80 ? 55 : 90
+        withAnimation(.smooth) { model.map.camera = camera.clamped() }
+    }
+
+    private func northUp() {
+        if model.map.mode == .globe {
+            model.map.globe.heading = 0
+        } else {
+            model.map.camera.heading = 0
+        }
+    }
+
+    private func locate() {
+        if let here = model.currentViewpoint { model.showOnMap(coordinate: here, peakID: nil) }
+    }
+}
+
+/// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks,
+/// height exaggeration. The peak finder shows which peaks are labelled and the height lines and rivers of its 3D
+/// terrain. Both can hide the interface.
+struct MapStyleMenu: View {
+    @Environment(AppModel.self) private var model
+    /// The peak finder's menu.
+    var isFinder = false
+    var height: CGFloat = 48
+    private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
+
+    var body: some View {
+        @Bindable var settings = model.settings
+        Menu {
+            Picker("Peaks", selection: $settings.mapPeakFilter) {
+                ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
+            }
+            if isFinder {
+                // Drawn on the 3D terrain only, not on the outlines.
+                Section("3D terrain") {
+                    Toggle("Height lines", isOn: $settings.mapContours)
+                    Toggle("Rivers", isOn: $settings.mapRivers)
+                }
+            } else {
+                Toggle("Height lines", isOn: $settings.mapContours)
+                Toggle("Rivers", isOn: $settings.mapRivers)
+                Toggle("Tracks", isOn: $settings.mapTracks)
+                Picker("Height exaggeration", selection: exaggeration) {
+                    ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
+                }
+                .pickerStyle(.menu)
+            }
+            Section {
+                Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
+            }
+        } label: {
+            Image(systemName: "square.3.layers.3d")
+                .font(.title3)
+                .frame(width: 52, height: height)
+                .contentShape(Rectangle())
+        }
+        // Two Texts: a conditional of two plain strings could pick the unlocalized `StringProtocol` overload.
+        .accessibilityLabel(isFinder ? Text("View style") : Text("Map style"))
+    }
+
+    /// The nearest of the offered steps (the setting used to be a slider in 0.1 steps).
+    private var exaggeration: Binding<Double> {
+        Binding(get: {
+            let value = model.settings.mapExaggeration
+            return Self.exaggerations.min { abs($0 - value) < abs($1 - value) } ?? value
+        }, set: { model.settings.mapExaggeration = $0 })
+    }
+}
+
+/// Keep the download hint and finder button just above the native book sheet.
+struct MapBottomControls: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.locale) private var locale
+    @State private var countryCode: String?
+
+    private var mapCenter: GeoCoordinate? {
+        let map = model.map
+        if map.mode == .globe {
+            // A whole-world view has no single country to offer.
+            return map.globe.altitude <= 1500 ? map.globe.center : nil
+        }
+        return map.frame?.coordinate(x: map.camera.target.x, z: map.camera.target.z)
+    }
+
+    var body: some View {
+        let center = mapCenter
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let top = min(model.bookSheetTop ?? frame.maxY, frame.maxY) - frame.minY
+            let hasRoom = model.bookDetent != .full && top > geo.safeAreaInsets.top + 68
+            let showFinder = hasRoom && !model.isPickingViewpoint
+            VStack {
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 10) {
+                    if let countryCode, center != nil, !model.packs.isDownloaded(countryCode) {
+                        downloadPill(countryCode)
+                    }
+                    Spacer(minLength: 0)
+                    if showFinder {
+                        GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
+                                          action: { model.screen = .finder }) {
+                            Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, max(0, frame.height - top + 12))
+            .opacity(hasRoom ? 1 : 0)
+            .allowsHitTesting(hasRoom)
+            .accessibilityHidden(!hasRoom)
+            // The finder's map button takes the same place.
+            .onChange(of: showFinder && frame.height > 0 ? (top - 12 - 26) / frame.height : nil, initial: true) { _, fraction in
+                if let fraction { model.finderButtonFraction = fraction }
+            }
+        }
+        .ignoresSafeArea()
+        .task(id: center) {
+            guard let center else {
+                countryCode = nil
+                return
+            }
+            // Let a drag settle briefly before testing outlines. A newer camera position cancels this lookup.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            let code = await model.map.countryCode(at: center)
+            if !Task.isCancelled { countryCode = code?.uppercased() }
+        }
+    }
+
+    private func downloadPill(_ code: String) -> some View {
+        let fallback = model.packs.catalog?.countries.first { $0.code == code }?.name
+        let name = CountryDisplay.name(for: code, fallback: fallback, locale: locale)
+        return Button {
+            model.downloadCountryCode = code
+            model.showDownloads = true
+        } label: {
+            Label("\(name) isn't downloaded yet", systemImage: "arrow.down.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+    }
+}

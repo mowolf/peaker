@@ -7,8 +7,9 @@ struct PanoramaView: View {
     @Environment(AppModel.self) private var model
     @State private var dragStart: (yaw: Double, pitch: Double, heading: Double, pitchOffset: Double)?
     @State private var zoomStart: Double?
-    /// Label rows of the last frame and per-result label data (not observed: no redraws).
+    /// Per-result label data and the label rows of the last frame (not observed: no redraws).
     @State private var labelMemory = LabelMemory()
+    @State private var labelRows = LabelRows()
 
     /// A visible peak's label, prepared once per horizon result (or units/language change), not every frame.
     struct LabelEntry {
@@ -25,9 +26,6 @@ struct PanoramaView: View {
 
     @MainActor
     final class LabelMemory {
-        /// Rows used in the last frame, so labels stay put while the view moves.
-        var rows: [String: Int] = [:]
-
         struct EntriesKey: Equatable {
             var result: Int
             var units: UnitSystem
@@ -48,20 +46,6 @@ struct PanoramaView: View {
                 entriesKey = key
             }
             return cachedEntries
-        }
-
-        private static let nameFont = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        private static let detailFont = UIFont.systemFont(ofSize: 11, weight: .regular)
-
-        /// Width of the climbed/wishlist symbol and its space, as drawn in `drawLabels`.
-        static let markWidth = 17.0
-
-        /// Width of a label's text as drawn in `drawLabels` (name + " " + detail).
-        /// Character counts are far off for non-Latin scripts and wide letters.
-        static func textWidth(name: String, detail: String) -> Double {
-            let nameWidth = (name as NSString).size(withAttributes: [.font: nameFont]).width
-            let detailWidth = ((" " + detail) as NSString).size(withAttributes: [.font: detailFont]).width
-            return Double((nameWidth + detailWidth).rounded(.up))
         }
     }
 
@@ -303,18 +287,10 @@ struct PanoramaView: View {
                 context.stroke(background, with: .color(.white.opacity(0.18)), lineWidth: 0.5)
             }
 
-            let textColor = label.isTarget ? Self.targetText : .white
-            var title = Text(label.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(textColor)
-            if let mark = label.mark {
-                let symbol = Text(Image(systemName: mark == .climbed ? "checkmark.circle.fill" : "heart.fill"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(mark == .climbed ? Color.green : Color.pink)
-                title = Text("\(symbol) \(title)")
-            }
-            let detail = Text(" " + label.detail).font(.system(size: 11, weight: .regular))
-                .foregroundStyle(textColor.opacity(label.isTarget ? 0.75 : 0.7))
-            context.draw(Text("\(title)\(detail)"), at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY),
-                         anchor: .leading)
+            let text = PeakLabelText.text(name: label.name, detail: label.detail, mark: label.mark,
+                                          color: label.isTarget ? Self.targetText : .white,
+                                          detailOpacity: label.isTarget ? 0.75 : 0.7)
+            context.draw(text, at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY), anchor: .leading)
         }
     }
 
@@ -490,14 +466,13 @@ struct PanoramaView: View {
                 candidates.append(.init(id: targetID, x: s.x, y: s.y, width: e.width, priority: 1_000))
             }
         }
-        // "Peak book only" (the map's setting): just climbed and wishlist peaks, however small. "No peaks": only the
-        // search target above.
-        let peakBookOnly = model.settings.mapPeakFilter == .peakBook
-        for (i, e) in entries.enumerated() where model.settings.mapPeakFilter != .hidden {
+        // The peak filter (the map's setting): "Peak book only" labels climbed and wishlist peaks however small;
+        // "No peaks" only the search target above.
+        let filter = model.settings.mapPeakFilter
+        for (i, e) in entries.enumerated() {
             let v = e.visible
-            if peakBookOnly {
-                if e.mark == nil { continue }
-            } else if v.peak.importance < minImportance {
+            guard filter.shows(mark: e.mark, pinned: false) else { continue }
+            if filter == .all && v.peak.importance < minImportance {
                 break  // sorted by importance: the rest are smaller
             }
             guard v.id != targetID, abs(Geo.angleDifference(v.azimuth, viewAz)) <= maxOff,
@@ -511,10 +486,8 @@ struct PanoramaView: View {
                 entryIndex[id].flatMap { entries[$0].visible.peak.elevation }
             }
         }
-        let placed = LabelLayout.place(candidates, rowHeight: 26, rows: 5, gap: 18, minY: topInset,
-                                       maxX: Double(size.width) - 4, maxLabels: maxLabels,
-                                       previous: labelMemory.rows)
-        labelMemory.rows = Dictionary(placed.map { ($0.id, $0.row) }, uniquingKeysWith: { first, _ in first })
+        let placed = labelRows.place(candidates, rows: 5, gap: 18, minY: topInset, maxX: Double(size.width) - 4,
+                                     maxLabels: maxLabels)
         return placed.compactMap { p in
             guard let i = entryIndex[p.id] else { return nil }
             let e = entries[i]
@@ -539,10 +512,8 @@ struct PanoramaView: View {
                 if let elevation = v.peak.elevation { detailParts.append(settings.elevation(elevation)) }
                 detailParts.append(settings.distance(v.distance))
                 let detail = detailParts.joined(separator: " · ")
-                // The text starts 9 pt into the frame, which is `width + 8` wide (LabelLayout).
                 let mark = marks[v.id]
-                let width = LabelMemory.textWidth(name: name, detail: detail) + 10
-                    + (mark == nil ? 0 : LabelMemory.markWidth)
+                let width = PeakLabelText.width(name: name, detail: detail, mark: mark)
                 let closeness = 1 - min(1, v.distance / 100_000)
                 return LabelEntry(visible: v, name: name, detail: detail, width: width,
                                   priority: v.peak.importance + 0.15 * closeness, mark: mark)

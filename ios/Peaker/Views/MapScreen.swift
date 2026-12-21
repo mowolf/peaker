@@ -19,6 +19,7 @@ struct MapScreen: View {
     /// Drag translation when panning resumed after a tilt, so the map doesn't jump.
     @State private var dragOrigin: CGSize = .zero
     @State private var labelMemory = MapLabelMemory()
+    @State private var labelRows = LabelRows()
     @State private var trackMemory = MapTrackMemory()
 
     var body: some View {
@@ -300,11 +301,7 @@ struct MapScreen: View {
         for e in ordered {
             let mark = marks[e.peak.id]
             let isHighlighted = e.peak.id == highlighted
-            switch model.settings.mapPeakFilter {
-            case .all: break
-            case .peakBook: if mark == nil && !isHighlighted { continue }
-            case .hidden: if !isHighlighted { continue }
-            }
+            guard model.settings.mapPeakFilter.shows(mark: mark, pinned: isHighlighted) else { continue }
             guard let s = camera.project(e.point, width: w, height: h),
                   s.x > -20, s.x < w + 20, s.y > topInset, s.y < h - bottomInset else { continue }
             // Visibility tests cost a few hundred samples each: plenty for the labels that can fit.
@@ -317,7 +314,7 @@ struct MapScreen: View {
             // Peaks from the peak book come first (after a search result), so they keep their names.
             let priority = e.peak.importance + (mark == nil ? 0 : 2) + (isHighlighted ? 100 : 0)
             candidates.append(.init(id: e.peak.id, x: Double(s.x), y: Double(s.y),
-                                    width: e.width + (mark == nil ? 0 : PanoramaView.LabelMemory.markWidth),
+                                    width: e.width + (mark == nil ? 0 : PeakLabelText.markWidth),
                                     priority: priority))
             byID[e.peak.id] = (e, mark)
             // Few: highest first, so a handful more than will be shown is enough.
@@ -330,9 +327,8 @@ struct MapScreen: View {
             }
         }
         let maxLabels = switch density { case .few: candidates.count; case .normal: 16; case .many: 36 }
-        let placed = LabelLayout.place(candidates, rowHeight: 26, rows: 3, gap: 12, minY: Double(topInset),
-                                       maxX: Double(size.width) - 4, maxLabels: maxLabels, previous: labelMemory.rows)
-        labelMemory.rows = Dictionary(placed.map { ($0.id, $0.row) }, uniquingKeysWith: { first, _ in first })
+        let placed = labelRows.place(candidates, rows: 3, gap: 12, minY: Double(topInset), maxX: Double(size.width) - 4,
+                                     maxLabels: maxLabels)
         return placed.compactMap { p in
             guard let found = byID[p.id] else { return nil }
             let e = found.0
@@ -361,16 +357,9 @@ struct MapScreen: View {
             let background = Path(roundedRect: label.frame, cornerRadius: label.frame.height / 2)
             // The selected peak (search result, "Show on map"): blue.
             context.fill(background, with: .color(label.isHighlighted ? .blue : .black.opacity(0.55)))
-            var title = Text(label.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-            if let mark = label.mark {
-                let symbol = Text(Image(systemName: mark == .climbed ? "checkmark.circle.fill" : "heart.fill"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(mark == .climbed ? Color.green : Color.pink)
-                title = Text("\(symbol) \(title)")
-            }
-            let detail = Text(" " + label.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
-            context.draw(Text("\(title)\(detail)"), at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY),
-                         anchor: .leading)
+            let text = PeakLabelText.text(name: label.name, detail: label.detail, mark: label.mark, color: .white,
+                                          detailOpacity: 0.75)
+            context.draw(text, at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY), anchor: .leading)
         }
     }
 
@@ -531,8 +520,7 @@ struct MapScreen: View {
     }
 }
 
-/// Label data per set of layers (names, widths, summit points), built once per layer change, units or
-/// language; and the rows of the last frame so labels stay put while the map moves.
+/// Label data per set of layers (names, widths, summit points), built once per layer change, units or language.
 @MainActor
 final class MapLabelMemory {
     struct Entry {
@@ -545,7 +533,6 @@ final class MapLabelMemory {
         var layer: Int
     }
 
-    var rows: [String: Int] = [:]
     private var key: ([UUID], UnitSystem, String?)?
     private var cached: [Entry] = []
 
@@ -560,409 +547,13 @@ final class MapLabelMemory {
                 let name = peak.displayName(language: language)
                 let detail = peak.elevation.map { settings.elevation($0) } ?? ""
                 entries.append(Entry(peak: peak, point: layer.point(of: peak), name: name, detail: detail,
-                                     width: PanoramaView.LabelMemory.textWidth(name: name, detail: detail) + 10,
+                                     width: PeakLabelText.width(name: name, detail: detail),
                                      layer: index))
             }
         }
         cached = entries.sorted { $0.peak.importance > $1.peak.importance }
         key = (ids, settings.units, language)
         return cached
-    }
-}
-
-/// RealityKit scene without the camera image: the terrain model and a camera that follows `MapCamera`.
-struct MapSceneView: UIViewRepresentable {
-    let camera: SceneCamera
-    /// Terrain layers (or the globe) to show.
-    let entities: [ModelEntity]
-    let background: UIColor
-
-    @MainActor
-    final class Coordinator {
-        let anchor = AnchorEntity(world: .zero)
-        let cameraEntity = PerspectiveCamera()
-        var shown: [ModelEntity] = []
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
-        view.renderOptions = [.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows,
-                              .disablePersonOcclusion, .disableFaceMesh, .disableAREnvironmentLighting]
-        view.isUserInteractionEnabled = false
-        let c = context.coordinator
-        c.cameraEntity.camera.near = 0.05
-        c.cameraEntity.camera.far = 8000
-        c.anchor.addChild(c.cameraEntity)
-        view.scene.addAnchor(c.anchor)
-        return view
-    }
-
-    func updateUIView(_ view: ARView, context: Context) {
-        let c = context.coordinator
-        view.environment.background = .color(background)
-        let wanted = entities
-        if wanted.map(ObjectIdentifier.init) != c.shown.map(ObjectIdentifier.init) {
-            for entity in c.shown where !wanted.contains(where: { $0 === entity }) { entity.removeFromParent() }
-            // Also entities still under the anchor of a scene view that is gone (the map's and the finder's layers
-            // outlive their views).
-            for entity in wanted where entity.parent !== c.anchor { c.anchor.addChild(entity) }
-            c.shown = wanted
-        }
-        c.cameraEntity.camera.fieldOfViewInDegrees = camera.fieldOfView
-        c.cameraEntity.camera.near = camera.near
-        c.cameraEntity.camera.far = camera.far
-        c.cameraEntity.look(at: camera.target, from: camera.eye, upVector: camera.up, relativeTo: nil)
-    }
-}
-
-// MARK: - Controls
-
-/// Right: 2D/3D, "my position" and the map style in one pill; north below it only while the map is turned.
-/// Left: a spinner while an area is being built. Everything else (search, settings, status) is in the book sheet.
-private struct MapTopControls: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let loading = model.map.isBuilding || model.map.renderedEntities.isEmpty
-        HStack(alignment: .top) {
-            if loading {
-                ProgressView()
-                    .padding(12)
-                    .glassEffect(.regular, in: .circle)
-                    .transition(.blurReplace)
-            }
-            Spacer()
-            viewControls
-        }
-        .animation(.smooth, value: loading)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-    }
-
-    private var heading: Float { model.map.mode == .globe ? model.map.globe.heading : model.map.camera.heading }
-
-    /// Turned away from north by more than a degree: only then is the north button shown.
-    private var isRotated: Bool { min(heading, 360 - heading) > 1 }
-
-    private var viewControls: some View {
-        let map = model.map
-        return GlassEffectContainer(spacing: 10) {
-            VStack(spacing: 10) {
-                VStack(spacing: 0) {
-                    if map.mode == .flat {
-                        pillButton(map.camera.pitch > 80 ? "3D view" : "Flat map", action: toggleTilt) {
-                            Text(map.camera.pitch > 80 ? "3D" : "2D").font(.headline)
-                        }
-                        Divider().frame(width: 28)
-                    }
-                    pillButton("My position", action: locate) {
-                        Image(systemName: "location.fill").font(.title3)
-                    }
-                    Divider().frame(width: 28)
-                    MapStyleMenu()
-                }
-                .glassEffect(.regular, in: .capsule)
-                if isRotated {
-                    GlassCircleButton(title: "North up", action: northUp) {
-                        Image(systemName: "location.north.line.fill")
-                            .font(.title3)
-                            .rotationEffect(.degrees(Double(-heading)))
-                    }
-                    .transition(.scale.combined(with: .opacity))
-                }
-            }
-        }
-        .animation(.smooth, value: isRotated)
-        .animation(.smooth, value: map.mode == .flat)
-    }
-
-    private func pillButton(_ title: LocalizedStringKey, action: @escaping () -> Void,
-                            @ViewBuilder icon: () -> some View) -> some View {
-        Button(action: action) {
-            icon()
-                .frame(width: 52, height: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(title)
-    }
-
-    private func toggleTilt() {
-        var camera = model.map.camera
-        camera.pitch = camera.pitch > 80 ? 55 : 90
-        withAnimation(.smooth) { model.map.camera = camera.clamped() }
-    }
-
-    private func northUp() {
-        if model.map.mode == .globe {
-            model.map.globe.heading = 0
-        } else {
-            model.map.camera.heading = 0
-        }
-    }
-
-    private func locate() {
-        if let here = model.currentViewpoint { model.showOnMap(coordinate: here, peakID: nil) }
-    }
-}
-
-/// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks,
-/// height exaggeration. The peak finder shows which peaks are labelled and the height lines and rivers of its 3D
-/// terrain. Both can hide the interface.
-struct MapStyleMenu: View {
-    @Environment(AppModel.self) private var model
-    /// The peak finder's menu.
-    var isFinder = false
-    var height: CGFloat = 48
-    private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
-
-    var body: some View {
-        @Bindable var settings = model.settings
-        Menu {
-            Picker("Peaks", selection: $settings.mapPeakFilter) {
-                ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
-            }
-            if isFinder {
-                // Drawn on the 3D terrain only, not on the outlines.
-                Section("3D terrain") {
-                    Toggle("Height lines", isOn: $settings.mapContours)
-                    Toggle("Rivers", isOn: $settings.mapRivers)
-                }
-            } else {
-                Toggle("Height lines", isOn: $settings.mapContours)
-                Toggle("Rivers", isOn: $settings.mapRivers)
-                Toggle("Tracks", isOn: $settings.mapTracks)
-                Picker("Height exaggeration", selection: exaggeration) {
-                    ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
-                }
-                .pickerStyle(.menu)
-            }
-            Section {
-                Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
-            }
-        } label: {
-            Image(systemName: "square.3.layers.3d")
-                .font(.title3)
-                .frame(width: 52, height: height)
-                .contentShape(Rectangle())
-        }
-        // Two Texts: a conditional of two plain strings could pick the unlocalized `StringProtocol` overload.
-        .accessibilityLabel(isFinder ? Text("View style") : Text("Map style"))
-    }
-
-    /// The nearest of the offered steps (the setting used to be a slider in 0.1 steps).
-    private var exaggeration: Binding<Double> {
-        Binding(get: {
-            let value = model.settings.mapExaggeration
-            return Self.exaggerations.min { abs($0 - value) < abs($1 - value) } ?? value
-        }, set: { model.settings.mapExaggeration = $0 })
-    }
-}
-
-/// Keep the download hint and finder button just above the native book sheet.
-private struct MapBottomControls: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.locale) private var locale
-    @State private var countryCode: String?
-
-    private var mapCenter: GeoCoordinate? {
-        let map = model.map
-        if map.mode == .globe {
-            // A whole-world view has no single country to offer.
-            return map.globe.altitude <= 1500 ? map.globe.center : nil
-        }
-        return map.frame?.coordinate(x: map.camera.target.x, z: map.camera.target.z)
-    }
-
-    var body: some View {
-        let center = mapCenter
-        GeometryReader { geo in
-            let frame = geo.frame(in: .global)
-            let top = min(model.bookSheetTop ?? frame.maxY, frame.maxY) - frame.minY
-            let hasRoom = model.bookDetent != .full && top > geo.safeAreaInsets.top + 68
-            let showFinder = hasRoom && !model.isPickingViewpoint
-            VStack {
-                Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: 10) {
-                    if let countryCode, center != nil, !model.packs.isDownloaded(countryCode) {
-                        downloadPill(countryCode)
-                    }
-                    Spacer(minLength: 0)
-                    if showFinder {
-                        GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
-                                          action: { model.screen = .finder }) {
-                            Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            .padding(.bottom, max(0, frame.height - top + 12))
-            .opacity(hasRoom ? 1 : 0)
-            .allowsHitTesting(hasRoom)
-            .accessibilityHidden(!hasRoom)
-            // The finder's map button takes the same place.
-            .onChange(of: showFinder && frame.height > 0 ? (top - 12 - 26) / frame.height : nil, initial: true) { _, fraction in
-                if let fraction { model.finderButtonFraction = fraction }
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: center) {
-            guard let center else {
-                countryCode = nil
-                return
-            }
-            // Let a drag settle briefly before testing outlines. A newer camera position cancels this lookup.
-            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-            let code = await model.map.countryCode(at: center)
-            if !Task.isCancelled { countryCode = code?.uppercased() }
-        }
-    }
-
-    private func downloadPill(_ code: String) -> some View {
-        let fallback = model.packs.catalog?.countries.first { $0.code == code }?.name
-        let name = CountryDisplay.name(for: code, fallback: fallback, locale: locale)
-        return Button {
-            model.downloadCountryCode = code
-            model.showDownloads = true
-        } label: {
-            Label("\(name) isn't downloaded yet", systemImage: "arrow.down.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(minHeight: 44)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-    }
-}
-
-// MARK: - Picking a place for the peak finder
-
-/// Crosshair in the middle of the map, where the camera looks: the place to pick.
-private struct PickCrosshair: View {
-    var body: some View {
-        ZStack {
-            Circle().stroke(.white, lineWidth: 3).frame(width: 30, height: 30)
-            Circle().stroke(Color.alpine, lineWidth: 1.5).frame(width: 30, height: 30)
-            Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(Color.alpine)
-        }
-        .shadow(color: .black.opacity(0.35), radius: 3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// While picking: what to do, and the place under the crosshair once it has offline data (downloaded countries
-/// are coloured on the map, the others black).
-private struct PickPlaceCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var noData = false
-    @State private var checking = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "scope").font(.title3).foregroundStyle(Color.alpine)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pick a place").font(.subheadline.weight(.semibold))
-                    Text(noData ? "No offline data there. Pick a place in a downloaded country."
-                                : "Move the map until the crosshair is on the place, in a downloaded country.")
-                        .font(.caption)
-                        .foregroundStyle(noData ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            HStack(spacing: 10) {
-                Button("Cancel") { model.cancelPickingViewpoint() }
-                    .buttonStyle(.glass)
-                Spacer(minLength: 0)
-                Button { Task { await pick() } } label: {
-                    Label("View from here", systemImage: "binoculars.fill")
-                }
-                .buttonStyle(.glassProminent)
-                .tint(Color.alpine)
-                .disabled(checking)
-            }
-        }
-        .padding(14)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .onChange(of: model.map.camera.target) { noData = false }
-        .onChange(of: model.map.globe.center) { noData = false }
-    }
-
-    /// The place under the crosshair, if its country is downloaded.
-    private func pick() async {
-        let map = model.map
-        let place: GeoCoordinate
-        if map.mode == .globe {
-            place = map.globe.center
-        } else if let frame = map.frame {
-            place = frame.coordinate(x: map.camera.target.x, z: map.camera.target.z)
-        } else {
-            return
-        }
-        checking = true
-        defer { checking = false }
-        let code = await map.countryCode(at: place)
-        if let code, model.packs.isDownloaded(code.uppercased()) {
-            model.pickViewpoint(place)
-        } else {
-            withAnimation(.smooth) { noData = true }
-        }
-    }
-}
-
-/// Two-finger vertical drag (to tilt the map), recognised alongside the pinch and rotation: only when both
-/// fingers lie side by side and start moving up or down together, so a pinch or twist doesn't tilt.
-struct TiltGesture: UIGestureRecognizerRepresentable {
-    /// Vertical translation (points) since the tilt started.
-    let onChanged: (CGFloat) -> Void
-    let onEnded: () -> Void
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizer(_ g: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let pan = g as? UIPanGestureRecognizer, pan.numberOfTouches == 2, let view = pan.view else {
-                return false
-            }
-            let a = pan.location(ofTouch: 0, in: view), b = pan.location(ofTouch: 1, in: view)
-            // Fingers side by side (less than 40° from horizontal) …
-            guard abs(b.y - a.y) < abs(b.x - a.x) * 0.84 else { return false }
-            // … moving mostly vertically.
-            let v = pan.velocity(in: view)
-            return abs(v.y) > abs(v.x) * 1.5
-        }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.minimumNumberOfTouches = 2
-        pan.maximumNumberOfTouches = 2
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        switch pan.state {
-        case .changed:
-            onChanged(pan.translation(in: pan.view).y)
-        case .ended, .cancelled, .failed:
-            onEnded()
-        default:
-            break
-        }
     }
 }
 

@@ -343,16 +343,20 @@ A pass over all features for bugs, smells and performance. Fixed right away:
 
 Still open:
 
-- [ ] **RV-5** Performance: the peak book reads every entry file and looks up every peak in the databases each
-      time the app comes back to the foreground. Re-read only files whose modification date changed.
+- [x] **RV-5** Performance: the peak book read every entry file and looked up every peak in the databases each
+      time the app came back to the foreground. Now only new and changed files (by modification date) are read and
+      matched; all of them again only when the installed peak data changes. Entries saved with edited peaks are
+      matched again at the next reload.
 - [ ] **RV-6** Measure on a device (with M-7c and V-3): memory with the map and the 3D finder after RV-2, frame
       rate in follow mode with the 3D terrain, the time the cast shadows take.
-- [ ] **RV-7** Refactor large files: `MapScreen.swift` (~1,000 lines: map, labels, tracks, layers menu, place
-      picking, gestures, two caches) into parts; the RealityKit texture helpers in `MapModel.swift`
-      (`rawTexture`, mip chains, used by the finder's terrain too) into their own file; `EntryEditorView.swift`
-      (~800 lines).
-- [ ] **RV-8** The peak label layout and its caches exist twice (`PanoramaView` and `MapScreen`'s
-      `MapLabelMemory`): one shared helper.
+- [x] **RV-7** Large files split: `MapScreen.swift` (~1,000 → ~620 lines) into `MapControls` (top and bottom
+      controls, layers menu), `MapPlacePicking` and `MapSceneView` (with the tilt gesture); the RealityKit uploads
+      (meshes, images, raw textures with mip chains) from `MapModel` into `RealityResources`, shared with the
+      finder's terrain; `MarkdownPreview` and `PeakPickerView` out of `EntryEditorView.swift` (~830 → ~690).
+- [x] **RV-8** The finder's and the map's peak labels share `PeakLabels.swift`: the label text with its peak book
+      symbol and its measured width (`PeakLabelText`), the rows of the last frame (`LabelRows`) and the peak filter
+      (`MapPeakFilter.shows`). Their data caches stay apart (visible peaks per result vs. peaks of the map's
+      layers).
 - [ ] **RV-9** UI tests cover only the peak book (3 tests): add the finder (style switch, Light sheet), the map
       (place picking) and downloads.
 - [x] **RV-10** The 3D terrain's light (day and time) has its own sun button on the finder's right edge, next to

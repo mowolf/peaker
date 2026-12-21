@@ -25,8 +25,8 @@ enum PeakMark: Sendable { case climbed, wishlist }
 ///
 /// The files are the only source of truth. This keeps them in memory, matched to the installed peaks, and
 /// re-reads the folder at launch, when the app comes back to the foreground (files may have been edited in
-/// the Files app) and when the installed peak data changes. A scan of a few hundred small files takes
-/// milliseconds, so there is no on-disk index.
+/// the Files app) and when the installed peak data changes. Only new and changed files (by modification date) are
+/// read and matched again, unless the peak data changed; there is no on-disk index.
 @MainActor
 @Observable
 final class PeakBook {
@@ -40,6 +40,10 @@ final class PeakBook {
 
     let folder: URL
     @ObservationIgnored private var databases: [URL] = []
+    /// The databases `entries` were matched against; a reload with others matches every entry again.
+    @ObservationIgnored private var matchedWith: [URL]?
+    /// Entries saved with edited peaks: matched properly at the next reload (their file didn't change since).
+    @ObservationIgnored private var unmatched: Set<String> = []
     @ObservationIgnored private var generation = 0
     /// The list while `batch` runs: changes collect here and are published once at the end.
     @ObservationIgnored private var working: [StoredEntry]?
@@ -57,35 +61,56 @@ final class PeakBook {
         await reload()
     }
 
-    /// Re-read all entry files and match them to peaks (off the main thread).
+    /// Re-read the entry files and match them to peaks (off the main thread): files whose modification date is
+    /// unchanged keep their entry and its matched peaks, as long as the peak databases are the same.
     func reload() async {
         generation += 1
         let current = generation
         let folder = folder, databases = databases
+        let known: [String: StoredEntry] = matchedWith == databases
+            ? Dictionary(entries.filter { !unmatched.contains($0.fileName) }.map { ($0.fileName, $0) },
+                         uniquingKeysWith: { first, _ in first })
+            : [:]
         let loaded = await Task.detached(priority: .utility) {
-            Self.resolve(Self.readFolder(folder), databases: databases)
+            Self.load(folder, known: known, databases: databases)
         }.value
         guard current == generation else { return }  // a newer reload or a write happened meanwhile
+        matchedWith = databases
+        unmatched = []
         apply(loaded)
         isLoaded = true
     }
 
-    nonisolated private static func readFolder(_ folder: URL) -> [(String, PeakEntry, Date)] {
+    /// The folder's entries: `known` ones whose file is unchanged as they are, the others read and matched.
+    nonisolated private static func load(_ folder: URL, known: [String: StoredEntry], databases: [URL]) -> [StoredEntry] {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey],
                                                 options: [.skipsHiddenFiles])) ?? []
-        return urls.filter { $0.pathExtension.lowercased() == "md" }.compactMap { url in
-            guard let data = try? Data(contentsOf: url) else { return nil }
+        var kept: [StoredEntry] = []
+        var read: [(String, PeakEntry, Date)] = []
+        for url in urls where url.pathExtension.lowercased() == "md" {
+            let name = url.lastPathComponent
+            let modified = modificationDate(url) ?? .distantPast
+            if let old = known[name], old.modified == modified {
+                kept.append(old)
+                continue
+            }
+            guard let data = try? Data(contentsOf: url) else { continue }
             let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            return (url.lastPathComponent, PeakEntry(markdown: text), modified ?? .distantPast)
+            read.append((name, PeakEntry(markdown: text), modified))
         }
+        return kept + resolve(read, databases: databases)
+    }
+
+    nonisolated private static func modificationDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     /// Match every entry's peaks to the installed databases: all IDs in one query per database, then the
     /// position fallback for the rest.
     nonisolated private static func resolve(_ files: [(String, PeakEntry, Date)], databases: [URL]) -> [StoredEntry] {
+        guard !files.isEmpty else { return [] }
         let ids = Set(files.flatMap { $0.1.peaks.compactMap(\.id) })
         // The worldwide peaks resolve entries outside the downloaded countries; a pack's copy wins.
         let byID = PeakDatabase.peaks(ids: ids, in: databases, includeWorld: true)
@@ -190,7 +215,7 @@ final class PeakBook {
     func create(_ entry: PeakEntry, resolvedIDs: [String?]) throws -> StoredEntry {
         let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: Set(latestEntries.map(\.fileName)))
         try write(entry, to: name)
-        let stored = StoredEntry(fileName: name, entry: entry, modified: Date(), resolvedIDs: resolvedIDs)
+        let stored = StoredEntry(fileName: name, entry: entry, modified: fileDate(name), resolvedIDs: resolvedIDs)
         changed { $0.append(stored) }
         return stored
     }
@@ -214,8 +239,13 @@ final class PeakBook {
         }
         // Peaks edited: the IDs as written (peaks picked from the database carry their current ID); matched
         // properly again on the next reload.
-        let resolved = entry.peaks == stored.entry.peaks ? stored.resolvedIDs : entry.peaks.map(\.id)
-        let updated = StoredEntry(fileName: name, entry: entry, modified: Date(), resolvedIDs: resolved)
+        let peaksEdited = entry.peaks != stored.entry.peaks
+        let resolved = peaksEdited ? entry.peaks.map(\.id) : stored.resolvedIDs
+        if peaksEdited || unmatched.contains(stored.fileName) {
+            unmatched.remove(stored.fileName)
+            unmatched.insert(name)
+        }
+        let updated = StoredEntry(fileName: name, entry: entry, modified: fileDate(name), resolvedIDs: resolved)
         changed { list in
             list.removeAll { $0.fileName == stored.fileName }
             list.append(updated)
@@ -282,6 +312,11 @@ final class PeakBook {
         guard path.hasPrefix(EntryPhotos.folder + "/"), !path.contains("..") else { return }
         guard !entries.contains(where: { EntryPhotos.paths(in: $0.entry.body).contains(path) }) else { return }
         try? FileManager.default.removeItem(at: photoURL(path))
+    }
+
+    /// Modification date of an entry file just written, as the next reload reads it (so it isn't read again).
+    private func fileDate(_ name: String) -> Date {
+        Self.modificationDate(folder.appendingPathComponent(name)) ?? Date()
     }
 
     private func write(_ entry: PeakEntry, to name: String) throws {
