@@ -1,3 +1,4 @@
+import Foundation
 import PeakerKit
 
 /// Famous viewpoints for trying the app from anywhere (Settings › Viewpoint); they need the country downloaded.
