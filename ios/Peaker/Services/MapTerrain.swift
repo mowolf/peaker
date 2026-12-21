@@ -183,7 +183,11 @@ struct MapTerrain: Sendable {
         let pixel = request.size / Double(textureSamples)
         let cover = sources.covers.isEmpty ? nil : sources.covers.withLookup { covers in
             HeightGrid.sampleClasses(center: center, size: request.size, samples: textureSamples) { lat, lon in
-                covers.withTile(latitude: lat, longitude: lon) { $0.value(latitude: lat, longitude: lon) } ?? 0
+                covers.withTile(latitude: lat, longitude: lon) { tile in
+                    // The finder's terrain, seen from the ground: class borders that wander instead of square cells.
+                    withNormals ? tile.organicValue(latitude: lat, longitude: lon)
+                        : tile.value(latitude: lat, longitude: lon)
+                } ?? 0
             }
         }
         if Task.isCancelled { return nil }

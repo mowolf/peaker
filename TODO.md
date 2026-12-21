@@ -152,8 +152,8 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
       camera. Dark ridge outlines (the horizon engine's ridges, as in the outline style), the
       map's layers menu in the bottom bar (peak filter; height lines, rivers and tracks on the 3D terrain). Device
       motion is coalesced off the main thread so a slow frame never builds a backlog. Not yet: cast shadows (a
-      mountain shading the valley behind it); softer land cover edges without blurring the rest (blurring and
-      smoothed slopes made the terrain look soft and were reverted).
+      mountain shading the valley behind it). Land cover borders wander (`LandCoverTile.organicValue`) instead of
+      showing the cells' squares; blurring and smoothed slopes made the terrain look soft and were reverted.
 - [x] **M-4** Compass ribbon with N/E/S/W and degree ticks. Tap a peak for details (name, height, distance, bearing).
 - [ ] **M-5** Pick any viewpoint on a map ("virtual standpoint") instead of GPS.
 

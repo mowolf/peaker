@@ -131,4 +131,28 @@ struct LandCoverTests {
         #expect(new.landcover?["90"]?.first?.bytes == 5)
         #expect(new.landcover?["30"]?.isEmpty == true)
     }
+
+    @Test func organicBordersWanderButKeepTheAreas() {
+        // 40×40 cells: forest in the west half, meadow in the east half.
+        let n = 40
+        let classes = (0..<(n * n)).map { i in UInt8(i % n < n / 2 ? 1 : 3) }
+        let tile = LandCoverTile(id: TileID(lat: 46, lon: 7), rows: n, cols: n, classes: classes)
+        func at(row: Double, col: Double) -> UInt8 {
+            tile.organicValue(latitude: 47 - (row + 0.5) / Double(n), longitude: 7 + (col + 0.5) / Double(n))
+        }
+        // Away from the border nothing changes; at most ~¾ cell moves.
+        for row in 0..<n {
+            #expect(at(row: Double(row), col: 5) == 1 && at(row: Double(row), col: 34) == 3)
+            #expect(at(row: Double(row), col: 18) == 1 && at(row: Double(row), col: 21) == 3)
+        }
+        // Along the border the class changes from row to row (sampled at quarter cells): no straight edge.
+        let border = (0..<(4 * n)).map { at(row: Double($0) / 4, col: 19.5) }
+        #expect(Set(border) == [1, 3])
+        // Deterministic, and the noise stays in range.
+        #expect(at(row: 7.3, col: 19.6) == at(row: 7.3, col: 19.6))
+        for k in 0..<200 {
+            let v = LandCoverTile.noise(Double(k) * 0.37, Double(k) * 0.71, seed: 1)
+            #expect(v >= -1 && v <= 1)
+        }
+    }
 }

@@ -38,6 +38,40 @@ public struct LandCoverTile: Sendable {
         return classes[row * cols + col]
     }
 
+    /// Like `value`, at a point moved by up to ~¾ of a cell in a smoothly varying direction, so the borders between
+    /// classes (forest, meadow, rock) wander like real ones instead of following the cells' square outline. The
+    /// same point always gives the same class; seamless between tiles of the same resolution (the shift depends
+    /// on the global cell grid only). For the peak finder's terrain, where the squares show from the ground.
+    public func organicValue(latitude: Double, longitude: Double) -> UInt8 {
+        // Global cell coordinates, then a shift from two octaves of value noise (wavelengths ~2 and ~0.8 cells).
+        let r = (90 - latitude) * Double(rows), c = (longitude + 180) * Double(cols)
+        let dr = 0.5 * Self.noise(r * 0.5, c * 0.5, seed: 1) + 0.25 * Self.noise(r * 1.3, c * 1.3, seed: 2)
+        let dc = 0.5 * Self.noise(r * 0.5, c * 0.5, seed: 3) + 0.25 * Self.noise(r * 1.3, c * 1.3, seed: 4)
+        return value(latitude: latitude - dr / Double(rows), longitude: longitude + dc / Double(cols))
+    }
+
+    /// Smooth value noise in −1…1: random values on the integer lattice, interpolated with smoothstep.
+    static func noise(_ x: Double, _ y: Double, seed: UInt64) -> Double {
+        let x0 = x.rounded(.down), y0 = y.rounded(.down)
+        let fx = x - x0, fy = y - y0
+        let sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+        let i = Int64(x0), j = Int64(y0)
+        let a = lattice(i, j, seed), b = lattice(i + 1, j, seed)
+        let c = lattice(i, j + 1, seed), d = lattice(i + 1, j + 1, seed)
+        return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy
+    }
+
+    @inline(__always)
+    private static func lattice(_ i: Int64, _ j: Int64, _ seed: UInt64) -> Double {
+        // SplitMix64 finaliser over the lattice point.
+        var z = UInt64(bitPattern: i) &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(bitPattern: j) &* 0xC2B2_AE3D_27D4_EB4F
+            ^ seed &* 0x1656_67B1_9E37_79F9
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z ^= z >> 31
+        return Double(z >> 11) / Double(1 << 52) - 1
+    }
+
     /// `step`×`step` cells merged into one, each the most common class among them (ignoring no data): for the
     /// zoomed-out map, where one texture pixel covers several cells.
     public func downsampled(step: Int) -> LandCoverTile {
