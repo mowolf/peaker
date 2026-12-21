@@ -139,8 +139,9 @@ constant float3 hazeColor = float3(0.44, 0.54, 0.70);
 constant float3 nightZenith = float3(0.006, 0.009, 0.026);
 constant float3 nightHorizon = float3(0.04, 0.055, 0.1);
 constant float3 duskGlow = float3(1.0, 0.42, 0.16);
-// At night a faint, cool light from high in the north-west, so the shape of the land still shows.
-constant float3 moonDirection = float3(-0.5, 0.7071, -0.5);
+// Distance (km) over which the haze reaches ~63 %, and the most haze there is (the farthest ridges stay visible).
+constant float hazeDistance = 75.0;
+constant float maxHaze = 0.85;
 // The map style's contours (`MapStyle.alpine`): every 100 m, every 5th stronger.
 constant float finderContourInterval = 100.0;
 constant float finderIndexEvery = 5.0;
@@ -157,9 +158,8 @@ static float daylightOf(float4 custom) {
 
 // The terrain seen from the viewpoint: the map's colours (height tints, land cover) and its lines (contours, rivers,
 // borders, as switched on), lit by the sun where it really is: slopes facing it bright (warm when it is low), the
-// others only in the light of the sky, everything dim after sunset. Then aerial perspective: with distance colours
-// pale and turn blue-grey, light is added by the haze and the land's own contrast fades more slowly, so snow and
-// rock still read far away. The viewpoint is the scene's origin. Textures: base colour, the surface normals in the
+// others only in the light of the sky, everything dim after sunset. Distant ridges fade into a bluish haze. The
+// viewpoint is the scene's origin. Textures: base colour, the surface normals in the
 // emissive slot (`HeightGrid.normalTexture`; not the normal slot, which RealityKit treats as a tangent-space normal
 // map), the line data in the custom slot (`MapLines.texture`).
 [[visible]]
@@ -184,20 +184,15 @@ void finderSurface(realitykit::surface_parameters params)
 
     float3 normal = float3(params.textures().emissive_color().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
     normal = normalize(normal + float3(0.0, 1e-4, 0.0));
-    float skyOpen = 0.55 + 0.45 * saturate(normal.y);  // steep faces see less of the sky
     float direct = saturate(dot(normal, sun)) * daylight;
-    float3 sunColor = mix(float3(1.0, 0.96, 0.9), float3(1.0, 0.58, 0.32), lowSun(sun));
-    float3 skyLight = float3(0.88, 0.95, 1.1) * 0.34 * daylight * skyOpen;
-    float moon = saturate(dot(normal, moonDirection)) * (1.0 - daylight);
-    float3 night = float3(0.30, 0.36, 0.5) * (0.12 * skyOpen + 0.28 * moon);
-    color *= skyLight + 0.9 * direct * sunColor + night;
+    float3 sunColor = mix(float3(1.0, 0.97, 0.92), float3(1.0, 0.6, 0.34), lowSun(sun));
+    // Sky light from above: less on steep faces, which see less of the sky.
+    float ambient = mix(0.12, 0.45, daylight) * (0.7 + 0.3 * saturate(normal.y));
+    float3 skyLight = mix(float3(0.55, 0.65, 1.0), float3(0.92, 0.97, 1.08), daylight);
+    color *= ambient * skyLight + 0.65 * direct * sunColor;
 
-    float distance = length(p.xz);
-    float luma = dot(color, float3(0.2126, 0.7152, 0.0722));
-    color = mix(color, float3(luma), saturate(distance / 120.0) * 0.45);
-    float extinction = exp(-distance / 160.0);
-    float inscatter = (1.0 - exp(-distance / 55.0)) * 0.82;
-    color = color * extinction + hazeColor * mix(0.14, 1.0, daylight) * inscatter;
+    float haze = (1.0 - exp(-length(p.xz) / hazeDistance)) * maxHaze;
+    color = mix(color, hazeColor * mix(0.16, 1.0, daylight), haze);
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }

@@ -152,17 +152,15 @@ struct MapTerrain: Sendable {
     /// - Parameters:
     ///   - lines: make the line data (contours, rivers, borders) for a `full` layer; the peak finder's terrain
     ///     draws none.
-    ///   - normals: leave the hill shading out of the texture and make `normals` instead (smoothed, ~60 m per pixel),
-    ///     for the GPU to light the terrain from the sun's real direction, and soften the colours (the peak
-    ///     finder's terrain).
-    ///   - textureSamples: texture pixels per side instead of the level's usual number.
+    ///   - normals: leave the hill shading out of the texture and make `normals` instead, at half its resolution,
+    ///     for the GPU to light the terrain from the sun's real direction (the peak finder's terrain).
     @concurrent
     static func build(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
                       outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true,
-                      normals withNormals: Bool = false, textureSamples samples: Int? = nil) async -> MapTerrain? {
+                      normals withNormals: Bool = false) async -> MapTerrain? {
         let center = request.center
         let meshSamples = Self.meshSamples(request.level, quality)
-        let textureSamples = samples ?? Self.textureSamples(request.level, quality)
+        let textureSamples = Self.textureSamples(request.level, quality)
         let preview = quality == .preview
         if Task.isCancelled { return nil }
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below. Sampled on all cores
@@ -211,17 +209,9 @@ struct MapTerrain: Sendable {
             lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
                                      waterways: water)
         }
-        var normals: (pixels: [UInt8], width: Int, height: Int)?
-        if withNormals {
-            // Seen from the ground the data's squares show: the land cover's pixels as colour steps, the 30 m and
-            // 90 m height cells as facets in the light. Colours blurred over ~35 m, the slopes with σ ≈ 75 m
-            // (each smoothing pass: σ ≈ 1 normal pixel, passes add up in squares).
-            texture = MapStyle.blurred(texture, width: textureSamples, height: textureSamples,
-                                       radius: max(1, Int((35 / pixel).rounded())))
-            let step = max(1, Int((60 / pixel).rounded()))
-            let sigma = 75 / (pixel * Double(step))
-            normals = textureGrid.normalTexture(step: step, smoothing: min(4, max(1, Int((sigma * sigma).rounded()))))
-        }
+        // Normals at half the texture's resolution: sharp enough for the slopes' detail. (Blurring the colours and
+        // smoothing the slopes to hide the data's squares made the whole terrain look soft.)
+        let normals = withNormals ? textureGrid.normalTexture(step: 2) : nil
         if Task.isCancelled { return nil }
         // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
         let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0

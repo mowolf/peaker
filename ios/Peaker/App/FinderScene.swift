@@ -160,9 +160,6 @@ final class FinderScene {
             .init(level: .regional, frame: frame, center: key.center, size: regionalSize, style: key.style,
                   packVersion: key.packVersion),
         ]
-        // Texture pixels: near ~15 m, detail ~39 m, regional ≤ 2048 (fewer than the map's: the finder's layers come
-        // on top of the map's in memory, and from the ground the far ones are seen at a grazing angle anyway).
-        let samples: [MapTerrain.Level: Int] = [.near: 2048, .detail: 3072, .regional: 2048]
         let outlines = await map.loadOutlines()
         let relief = await map.loadRelief()
         let loader = loader, overview = map.overviewTiles, landCover = map.landCover
@@ -178,7 +175,7 @@ final class FinderScene {
                                                          landCover: landCover),
                   let terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
                                                        outlines: outlines, relief: relief, lines: true,
-                                                       normals: true, textureSamples: samples[request.level]),
+                                                       normals: true),
                   !Task.isCancelled else { return finish(key) }
             let indices = await MapModel.holeIndices(terrain.mesh, width: terrain.grid.width,
                                                      height: terrain.grid.height, excluding: finer)

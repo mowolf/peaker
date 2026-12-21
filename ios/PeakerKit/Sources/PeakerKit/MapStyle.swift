@@ -334,69 +334,6 @@ public struct MapStyle: Sendable {
         }
     }
 
-    /// An RGBA texture blurred by two box passes of `radius` pixels (edges repeated): the peak finder's terrain,
-    /// seen from the ground, shows the land cover's pixel edges as steps; blurred over a few tens of metres it
-    /// reads like real vegetation and rock borders.
-    public static func blurred(_ pixels: [UInt8], width w: Int, height h: Int, radius r: Int) -> [UInt8] {
-        guard r > 0, w > 0, h > 0, pixels.count == w * h * 4 else { return pixels }
-        var a = pixels, b = pixels
-        for _ in 0..<2 {
-            boxRows(a, into: &b, width: w, height: h, radius: r)
-            boxColumns(b, into: &a, width: w, height: h, radius: r)
-        }
-        return a
-    }
-
-    private static func boxRows(_ src: [UInt8], into dst: inout [UInt8], width w: Int, height h: Int, radius r: Int) {
-        let n = UInt32(2 * r + 1)
-        src.withUnsafeBufferPointer { src in
-            nonisolated(unsafe) let src = src
-            Parallel.writeRows(&dst, rows: h) { rows, dst in
-                for row in rows {
-                    let base = row * w * 4
-                    for c in 0..<4 {
-                        var sum: UInt32 = 0
-                        for k in -r...r { sum += UInt32(src[base + min(max(k, 0), w - 1) * 4 + c]) }
-                        for col in 0..<w {
-                            dst[base + col * 4 + c] = UInt8((sum + n / 2) / n)
-                            sum += UInt32(src[base + min(col + r + 1, w - 1) * 4 + c])
-                            sum -= UInt32(src[base + max(col - r, 0) * 4 + c])
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private static func boxColumns(_ src: [UInt8], into dst: inout [UInt8], width w: Int, height h: Int, radius r: Int) {
-        let n = UInt32(2 * r + 1), stride = w * 4
-        src.withUnsafeBufferPointer { src in
-            nonisolated(unsafe) let src = src
-            // Bands of columns (as "rows" of the parallel split), each walking down the image.
-            Parallel.writeRows(&dst, rows: w) { cols, dst in
-                var sums = [UInt32](repeating: 0, count: cols.count * 4)
-                for (j, col) in cols.enumerated() {
-                    for c in 0..<4 {
-                        var sum: UInt32 = 0
-                        for k in -r...r { sum += UInt32(src[min(max(k, 0), h - 1) * stride + col * 4 + c]) }
-                        sums[j * 4 + c] = sum
-                    }
-                }
-                for row in 0..<h {
-                    let add = min(row + r + 1, h - 1) * stride, remove = max(row - r, 0) * stride
-                    for (j, col) in cols.enumerated() {
-                        for c in 0..<4 {
-                            let i = col * 4 + c
-                            dst[row * stride + i] = UInt8((sums[j * 4 + c] + n / 2) / n)
-                            sums[j * 4 + c] += UInt32(src[add + i])
-                            sums[j * 4 + c] -= UInt32(src[remove + i])
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// Box blur with edge samples repeated (two passes approximate a Gaussian).
     static func boxBlur(_ v: [Float], width w: Int, height h: Int, radius r: Int) -> [Float] {
         let n = Float(2 * r + 1)
