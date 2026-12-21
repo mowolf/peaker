@@ -61,6 +61,10 @@ final class MapModel {
     /// Zooming out past the flat map's farthest distance shows the globe; zooming in below this leaves it.
     static let globeExitAltitude: Float = 700
 
+    init(tileLoader: TileLoader) {
+        loader = tileLoader
+    }
+
     /// Each level is shown (and kept up to date) closer than this camera distance (km).
     static func showDistance(_ level: MapTerrain.Level) -> Float {
         switch level {
@@ -82,7 +86,8 @@ final class MapModel {
     /// Models of the shown layers.
     var sceneEntities: [ModelEntity] { MapTerrain.Level.allCases.filter(shows).compactMap { entities[$0] } }
 
-    @ObservationIgnored private let loader = TileLoader()
+    /// Decoded elevation tiles, shared with the peak finder (`AppModel.init`).
+    @ObservationIgnored private let loader: TileLoader
     /// Smaller tiles for large regional squares and the globe's world image (shared with the peak finder's terrain).
     @ObservationIgnored let overviewTiles = OverviewTiles()
     /// Forest, rock, glaciers, … for the texture (shared with the peak finder's terrain).

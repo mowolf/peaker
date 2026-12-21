@@ -42,7 +42,9 @@ final class FinderScene {
 
     private(set) var layers: Layers?
     /// When the terrain is lit: noon today unless another day or time is chosen (`FinderLightView`).
-    private(set) var lightDate = FinderScene.noon(of: .now)
+    private(set) var lightDate = FinderScene.noon(of: .now, in: .current)
+    /// The viewpoint's time zone: the light's day and time of day are the place's (noon is noon there).
+    private(set) var timeZone = TimeZone.current
 
     var entities: [ModelEntity] { layers?.entities ?? [] }
 
@@ -193,9 +195,24 @@ final class FinderScene {
 
     // MARK: - Sun and lines
 
-    /// 12:00 on the day of `date` (the device's time zone).
-    static func noon(of date: Date) -> Date {
-        Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+    /// 12:00 on the day of `date` in `zone`.
+    static func noon(of date: Date, in zone: TimeZone) -> Date {
+        calendar(zone).date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+    }
+
+    /// The user's calendar in `zone`.
+    static func calendar(_ zone: TimeZone) -> Calendar {
+        var calendar = Calendar.current
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    /// Another place's clock: keep the light's day and time of day on that clock (12:00 stays 12:00 there).
+    func setTimeZone(_ zone: TimeZone) {
+        guard zone != timeZone else { return }
+        let parts = Self.calendar(timeZone).dateComponents([.era, .year, .month, .day, .hour, .minute], from: lightDate)
+        timeZone = zone
+        setLight(Self.calendar(zone).date(from: parts) ?? lightDate)
     }
 
     /// Light the terrain as at `date`: the sun's direction and the daylight at once, the cast shadows a moment

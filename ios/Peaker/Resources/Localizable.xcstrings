@@ -1233,6 +1233,58 @@
         }
       }
     },
+    "%lld h" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld時間"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld시간"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld godz."
+          }
+        }
+      }
+    },
     "%lld had no track (indoor activities)." : {
       "localizations" : {
         "cs" : {
@@ -1411,6 +1463,58 @@
         }
       }
     },
+    "%lld min" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld分"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld분"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        }
+      }
+    },
     "%lld photos couldn't be loaded." : {
       "localizations" : {
         "cs" : {
@@ -1585,6 +1689,58 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld read before were skipped." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přeskočeno dříve načtených: %lld."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersprungen, weil schon gelesen: %lld."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitidas por leídas antes: %lld."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorées car déjà lues : %lld."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltate perché già lette: %lld."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み済みのためスキップ: %lld件。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전에 읽어 건너뜀: %lld개."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pominięte, bo wczytane wcześniej: %lld."
           }
         }
       }
@@ -2310,6 +2466,214 @@
         }
       }
     },
+    "Check Apple Health for new tours" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hledat nové túry ve Zdraví"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Health auf neue Touren prüfen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar rutas nuevas en Apple Salud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher de nouvelles sorties dans Apple Santé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca nuove escursioni in Apple Salute"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルスケアで新しい山行を確認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "건강 앱에서 새 산행 확인"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprawdzaj nowe wycieczki w Zdrowiu"
+          }
+        }
+      }
+    },
+    "Don't Import These" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tyto neimportovat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese nicht importieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No importar estas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas importer celles-ci"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non importare queste"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらを取り込まない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목 가져오지 않기"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie importuj tych"
+          }
+        }
+      }
+    },
+    "Every tour becomes a peak book entry with its track, ascent, distance and times, and the peaks it passes (in the countries you downloaded). Hikes and ski tours without a summit come in too. You review the list first; tours already in your peak book are left out." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z každé túry se stane záznam ve vrcholové knize s trasou, výstupem, vzdáleností, časy a vrcholy, přes které vede (ve stažených zemích). Importují se i pěší a skialpové túry bez vrcholu. Nejdřív si seznam projdeš; túry, které už v knize jsou, se vynechají."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Tour wird ein Gipfelbuch-Eintrag mit Track, Aufstieg, Distanz und Zeiten sowie den Gipfeln, über die sie führt (in den geladenen Ländern). Wanderungen und Skitouren ohne Gipfel kommen auch mit. Du prüfst die Liste vorher; Touren, die schon im Gipfelbuch sind, werden ausgelassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada ruta se convierte en una entrada del libro de cumbres con su track, subida, distancia y tiempos, y las cumbres por las que pasa (en los países descargados). También se importan las excursiones y travesías con esquís sin cumbre. Primero revisas la lista; las rutas que ya están en tu libro de cumbres se omiten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque sortie devient une entrée du carnet de sommets avec sa trace, sa montée, sa distance et ses durées, et les sommets qu’elle franchit (dans les pays téléchargés). Les randonnées et sorties à ski sans sommet sont aussi importées. Vous vérifiez d’abord la liste ; les sorties déjà dans votre carnet sont ignorées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni escursione diventa una voce del libro di vetta con traccia, salita, distanza e tempi, e le vette che attraversa (nei paesi scaricati). Vengono importate anche le escursioni e le gite scialpinistiche senza vetta. Prima controlli l’elenco; le escursioni già nel libro di vetta vengono escluse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各山行は、軌跡・登り・距離・時間と、通過した山 (ダウンロードした国のもの) を含む登頂記録になります。山頂のないハイキングや山スキーも取り込まれます。先に一覧を確認でき、すでに記録済みの山行は除外されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "각 산행은 트랙, 오르막, 거리, 시간, 지나간 산(다운로드한 국가 내)과 함께 등정 기록이 됩니다. 정상이 없는 하이킹과 스키 투어도 가져옵니다. 먼저 목록을 확인하며, 이미 기록된 산행은 제외됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Każda wycieczka staje się wpisem w dzienniku szczytów ze śladem, podejściem, dystansem, czasami i szczytami na trasie (w pobranych krajach). Wędrówki i skitury bez szczytu też zostaną zaimportowane. Najpierw przeglądasz listę; wycieczki, które już są w dzienniku, zostaną pominięte."
+          }
+        }
+      }
+    },
+    "Last import: %@. Tours you reviewed before (imported or not) are skipped, so reading is quick. Turn off to read everything again." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poslední import: %@. Túry prověřené dříve (importované i ne) se přeskočí, takže načítání je rychlé. Vypnutím se načte vše znovu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Import: %@. Touren, die du schon geprüft hast (importiert oder nicht), werden übersprungen, so geht das Lesen schnell. Ausschalten, um alles neu zu lesen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última importación: %@. Las rutas que ya revisaste (importadas o no) se omiten, así la lectura es rápida. Desactívalo para leerlo todo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière importation : %@. Les sorties déjà vérifiées (importées ou non) sont ignorées, la lecture est donc rapide. Désactivez pour tout relire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultima importazione: %@. Le escursioni già controllate (importate o no) vengono saltate, così la lettura è veloce. Disattiva per rileggere tutto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の取り込み: %@。確認済みの山行 (取り込んだかどうかに関係なく) はスキップされるため、読み込みはすぐに終わります。オフにするとすべてを読み込み直します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 가져오기: %@. 이미 확인한 산행(가져왔든 아니든)은 건너뛰므로 읽기가 빠릅니다. 모두 다시 읽으려면 끄세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostatni import: %@. Wycieczki przejrzane wcześniej (zaimportowane lub nie) są pomijane, więc odczyt jest szybki. Wyłącz, aby wczytać wszystko od nowa."
+          }
+        }
+      }
+    },
     "Light" : {
       "localizations" : {
         "cs" : {
@@ -2414,6 +2778,58 @@
         }
       }
     },
+    "No hikes or tours, and none of the activities passes a peak of the countries you downloaded." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Žádné túry a žádná z aktivit nevede přes vrchol ve stažených zemích."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Wanderungen oder Touren, und keine der Aktivitäten führt über einen Gipfel der geladenen Länder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay excursiones ni rutas, y ninguna actividad pasa por una cumbre de los países descargados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune randonnée ni sortie, et aucune activité ne passe par un sommet des pays téléchargés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna escursione o gita, e nessuna attività passa per una vetta dei paesi scaricati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハイキングや山行はなく、ダウンロードした国の山を通るアクティビティもありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하이킹이나 산행이 없고, 다운로드한 국가의 산을 지나는 활동도 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak wędrówek i wycieczek, a żadna aktywność nie prowadzi przez szczyt w pobranych krajach."
+          }
+        }
+      }
+    },
     "Noon" : {
       "localizations" : {
         "cs" : {
@@ -2466,6 +2882,58 @@
         }
       }
     },
+    "Nothing new since your last import." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Od posledního importu nic nového."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts Neues seit dem letzten Import."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada nuevo desde la última importación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien de nouveau depuis la dernière importation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente di nuovo dall’ultima importazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の取り込み以降、新しいものはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 가져오기 이후 새 항목이 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic nowego od ostatniego importu."
+          }
+        }
+      }
+    },
     "Now" : {
       "localizations" : {
         "cs" : {
@@ -2514,6 +2982,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teraz"
+          }
+        }
+      }
+    },
+    "Only new tours" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen nové túry"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur neue Touren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo rutas nuevas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement les nouvelles sorties"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo escursioni nuove"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい山行のみ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 산행만"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tylko nowe wycieczki"
           }
         }
       }
@@ -2619,6 +3139,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pokaż teren 3D"
+          }
+        }
+      }
+    },
+    "Show all activities" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zobrazit všechny aktivity"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Aktivitäten zeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas las actividades"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher toutes les activités"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra tutte le attività"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのアクティビティを表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 활동 보기"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż wszystkie aktywności"
           }
         }
       }
@@ -8242,58 +8814,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everest, Nepal"
-          }
-        }
-      }
-    },
-    "Every tour becomes a peak book entry with its track, ascent, distance and times, and the peaks it passes (in the countries you downloaded). You review the list first; tours already in your peak book are left out." : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Z každé túry se stane záznam ve vrcholové knize s trasou, výstupem, vzdáleností, časy a vrcholy, přes které vede (ve stažených zemích). Nejdřív si seznam projdeš; túry, které už v knize jsou, se vynechají."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jede Tour wird ein Gipfelbuch-Eintrag mit Track, Aufstieg, Distanz und Zeiten sowie den Gipfeln, über die sie führt (in den geladenen Ländern). Du prüfst die Liste vorher; Touren, die schon im Gipfelbuch sind, werden ausgelassen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada ruta se convierte en una entrada del libro de cumbres con su track, subida, distancia y tiempos, y las cumbres por las que pasa (en los países descargados). Primero revisas la lista; las rutas que ya están en tu libro de cumbres se omiten."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque sortie devient une entrée du carnet de sommets avec sa trace, sa montée, sa distance et ses durées, et les sommets qu’elle franchit (dans les pays téléchargés). Vous vérifiez d’abord la liste ; les sorties déjà dans votre carnet sont ignorées."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ogni escursione diventa una voce del libro di vetta con traccia, salita, distanza e tempi, e le vette che attraversa (nei paesi scaricati). Prima controlli l’elenco; le escursioni già nel libro di vetta vengono escluse."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各山行は、軌跡・登り・距離・時間と、通過した山 (ダウンロードした国のもの) を含む登頂記録になります。先に一覧を確認でき、すでに記録済みの山行は除外されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "각 산행은 트랙, 오르막, 거리, 시간, 지나간 산(다운로드한 국가 내)과 함께 등정 기록이 됩니다. 먼저 목록을 확인하며, 이미 기록된 산행은 제외됩니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Każda wycieczka staje się wpisem w dzienniku szczytów ze śladem, podejściem, dystansem, czasami i szczytami na trasie (w pobranych krajach). Najpierw przeglądasz listę; wycieczki, które już są w dzienniku, zostaną pominięte."
           }
         }
       }
@@ -14858,58 +15378,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Na Twojej liście życzeń"
-          }
-        }
-      }
-    },
-    "Only tours with a summit" : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jen túry s vrcholem"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur Touren mit Gipfel"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo rutas con cumbre"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seulement les sorties avec sommet"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo escursioni con vetta"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登頂した山行のみ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "정상 포함 산행만"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tylko wycieczki ze szczytem"
           }
         }
       }
@@ -21999,6 +22467,58 @@
         }
       }
     },
+    "View from the summit" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Výhled z vrcholu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aussicht vom Gipfel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista desde la cumbre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue depuis le sommet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista dalla vetta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "山頂からの眺め"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상에서 본 전망"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widok ze szczytu"
+          }
+        }
+      }
+    },
     "View style" : {
       "localizations" : {
         "cs" : {
@@ -22516,6 +23036,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pogoda i towarzystwo"
+          }
+        }
+      }
+    },
+    "When you open Peaker, it looks for new workouts with a route and shows what it would import, so you choose." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Když otevřeš Peaker, vyhledá nová cvičení s trasou a ukáže, co by importoval, a ty vybereš."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Öffnen sucht Peaker nach neuen Trainings mit Route und zeigt, was es importieren würde – du entscheidest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al abrir Peaker, busca entrenamientos nuevos con ruta y te muestra lo que importaría, para que elijas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À l’ouverture, Peaker cherche les nouveaux entraînements avec un itinéraire et montre ce qu’il importerait : vous choisissez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando apri Peaker, cerca nuovi allenamenti con un percorso e mostra cosa importerebbe, così scegli tu."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peakerを開くと、ルート付きの新しいワークアウトを探し、取り込む内容を表示します。取り込むかどうかは自分で選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker를 열면 경로가 있는 새 운동을 찾아 가져올 항목을 보여 주며, 직접 선택할 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Po otwarciu Peaker szuka nowych treningów z trasą i pokazuje, co by zaimportował, a wybór należy do ciebie."
           }
         }
       }

@@ -68,6 +68,13 @@ actor OverviewTiles {
         return out
     }
 
+    /// Low memory: forget the tiles in memory (their cache files stay).
+    func releaseMemory() {
+        memory = [:]
+        lastUse = [:]
+        samplesInMemory = 0
+    }
+
     private func touch(_ key: Key) {
         clock += 1
         lastUse[key] = clock

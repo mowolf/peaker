@@ -15,9 +15,9 @@ struct RootView: View {
             }
         }
         .modifier(ViewerLifecycle())
-        // Low on memory away from the finder: its 3D terrain goes (rebuilt when the finder opens again).
+        // Low on memory: caches go, and the finder's 3D terrain when it isn't shown (all rebuilt when needed).
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-            if model.screen != .finder { model.finderScene.clear() }
+            model.releaseMemory()
         }
     }
 }

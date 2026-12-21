@@ -55,3 +55,24 @@ private func utc(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
     let sideways = CameraPose(deviceAttitude: q, screenUp: Vec3(1, 0, 0), focalLength: 500, centerX: 0, centerY: 0)
     #expect(abs(abs(sideways.roll) - 90) < 1e-6)
 }
+
+@Test func approximateTimeZoneFollowsTheLongitude() {
+    // Whole hours from the longitude: Zermatt +1, Kathmandu +6 (really +5:45), Denver −7, the date line clamped.
+    let zermatt = Sun.approximateTimeZone(longitude: 7.78)
+    let kathmandu = Sun.approximateTimeZone(longitude: 86.8)
+    let denver = Sun.approximateTimeZone(longitude: -104.99)
+    let dateLine = Sun.approximateTimeZone(longitude: 180)
+    #expect(zermatt.secondsFromGMT() == 3_600)
+    #expect(kathmandu.secondsFromGMT() == 6 * 3_600)
+    #expect(denver.secondsFromGMT() == -7 * 3_600)
+    #expect(dateLine.secondsFromGMT() == 12 * 3_600)
+}
+
+@Test func sunDayStartsAtMidnightOfTheGivenTimeZone() throws {
+    // 22 Dec 2026, 11:00 UTC is 16:45 in Kathmandu: the day's samples start at Kathmandu's midnight (18:15 UTC).
+    let kathmandu = try #require(TimeZone(identifier: "Asia/Kathmandu"))
+    let day = Sun.day(containing: utc("2026-12-22T11:00:00Z"), at: GeoCoordinate(latitude: 27.99, longitude: 86.83),
+                      timeZone: kathmandu, horizon: nil)
+    let first = try #require(day.samples.first)
+    #expect(first.date == utc("2026-12-21T18:15:00Z"))
+}

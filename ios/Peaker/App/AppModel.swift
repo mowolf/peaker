@@ -15,21 +15,41 @@ final class AppModel {
     let network = NetworkMonitor()
     let countryLocator = CountryLocator()
     /// Horizon, visible peaks and sun for the current viewpoint.
-    let horizonStore = HorizonStore()
+    let horizonStore: HorizonStore
     /// Climbed peaks, wishlist and diary entries (Markdown files in Documents).
     let peakBook = PeakBook()
     /// What earlier imports read, and the automatic check for new Apple Health workouts.
     let imports = TourImports()
     /// The 3D map (kept while closed, so reopening shows the same place at once).
-    let map = MapModel()
+    let map: MapModel
     /// The peak book's tracks, simplified for the map.
     let mapTracks = MapTracks()
     /// The peak finder's terrain in 3D (the "3D terrain" style), built around the viewpoint.
     @ObservationIgnored private(set) lazy var finderScene = FinderScene(loader: horizonStore.tileLoader, map: map)
     /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data (or tiles fetched for them).
     @ObservationIgnored private(set) lazy var portraits = PeakPortraits(
-        tileLoader: horizonStore.tileLoader, packs: packs,
+        tileLoader: horizonStore.tileLoader, landCover: map.landCover, packs: packs,
         allowsMobileData: { [settings] in settings.allowsMobileDataDownloads })
+
+    init() {
+        // One cache of decoded elevation tiles for the finder, its 3D terrain, the map and the peak portraits:
+        // separate caches held the same tiles twice (up to ~400 MB each with 30 m tiles).
+        let tiles = TileLoader()
+        horizonStore = HorizonStore(tileLoader: tiles)
+        map = MapModel(tileLoader: tiles)
+    }
+
+    /// iOS is low on memory: drop what is rebuilt on demand (decoded tiles and land cover, the finder's 3D terrain
+    /// while it isn't shown).
+    func releaseMemory() {
+        if screen != .finder { finderScene.clear() }
+        let tiles = horizonStore.tileLoader, landCover = map.landCover, overview = map.overviewTiles
+        Task {
+            await tiles.releaseMemory()
+            await landCover.releaseMemory()
+            await overview.releaseMemory()
+        }
+    }
 
     /// Current interface orientation (portrait, or landscape for the wide panorama view).
     private(set) var interfaceOrientation: UIInterfaceOrientation = .portrait
@@ -606,6 +626,22 @@ final class AppModel {
         horizonStore.showSun(at: terrain ? finderScene.lightDate : nil)
     }
 
+    /// The viewpoint's time zone for the sun's times and the 3D terrain's light: the phone's for the GPS position,
+    /// the place's for a fixed or picked one (Apple's geocoder; offline, whole hours from the longitude).
+    func updateTimeZone() async {
+        guard let place = fixedViewpoint else { return applyTimeZone(.current) }
+        if let zone = place.timeZone { return applyTimeZone(zone) }
+        let c = place.coordinate
+        let zone = await countryLocator.timeZone(at: c) ?? Sun.approximateTimeZone(longitude: c.longitude)
+        guard fixedViewpoint?.coordinate == c else { return }  // another place meanwhile
+        applyTimeZone(zone)
+    }
+
+    private func applyTimeZone(_ zone: TimeZone) {
+        horizonStore.setTimeZone(zone)
+        finderScene.setTimeZone(zone)
+    }
+
     /// Build the finder's 3D terrain for the current result when the "3D terrain" style is chosen and the finder
     /// shows the drawn view (not the camera); drop it for the outline style.
     func updateFinderScene() {
@@ -624,6 +660,7 @@ final class AppModel {
     /// Nothing to compute before the first GPS fix (unless a fixed viewpoint is chosen).
     func recompute(force: Bool = false) async {
         guard let viewpoint = currentViewpoint else { return }
+        Task { await updateTimeZone() }
         let request = HorizonStore.Request(viewpoint: viewpoint, accuracy: positionAccuracy,
                                            maxDistance: settings.maxDistanceKm * 1000, eyeHeight: settings.eyeHeight,
                                            packVersion: packs.version)

@@ -38,7 +38,8 @@ These choices affect everything after them, so settle them first.
       GeoNames CC BY, Natural Earth public domain).
 - [ ] **F-7** Choose hosting for data packs. Proposal: Cloudflare R2 (no egress fees) behind a custom domain,
       with versioned paths `/v1/...`.
-- [ ] **F-8** Set the minimum iOS version (proposal: iOS 17, Swift 6, SwiftUI) and check that the name
+- [ ] **F-8** *(partly: the app needs iOS 27, Swift 6, SwiftUI; the name check is open)* Set the minimum iOS
+      version (proposal: iOS 17, Swift 6, SwiftUI) and check that the name
       "Peaker" is free on the App Store and as a trademark.
 
 ### Candidate data sources
@@ -153,11 +154,13 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
       Smooth (Catmull–Rom) heights for its lighting, so 90 m cells show no facets; land cover borders wander
       (`LandCoverTile.organicValue`) instead of showing the cells' squares. The map's layers menu in the bottom
       bar (peak filter; height lines and rivers on the 3D terrain). Device motion is coalesced off the main
-      thread so a slow frame never builds a backlog. Not yet: outlines over the 3D terrain (RealityKit's
-      post-process traps on iOS 27; the horizon's ridge lines looked messy); the drawn sun path still shows today
-      when another day is chosen.
+      thread so a slow frame never builds a backlog. The sun path and the sun follow the chosen day and time, on
+      the viewpoint's clock (its time zone: the phone's for GPS, the place's for a fixed or picked one). Not yet:
+      outlines over the 3D terrain (RealityKit's post-process traps on iOS 27; the horizon's ridge lines looked
+      messy).
 - [x] **M-4** Compass ribbon with N/E/S/W and degree ticks. Tap a peak for details (name, height, distance, bearing).
-- [ ] **M-5** Pick any viewpoint on a map ("virtual standpoint") instead of GPS.
+- [x] **M-5** *(pick a place on the map, or "View from the summit" in peak details)* Pick any viewpoint on a map
+      ("virtual standpoint") instead of GPS.
 
 ## Milestone 8 — Offline downloads by country (V1)
 
@@ -190,8 +193,9 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
       Swift 6 language mode.
 - [x] **V-8** Peak search: find a peak visible from here by name (any language, accents ignored); it is highlighted
       in the view, an edge marker and a "Turn 42° right" chip show the way while it is off screen.
-- [ ] **V-4** Accessibility (Dynamic Type for labels, VoiceOver for the peak list).
-- [ ] **V-5** Localisation (at least EN + DE).
+- [ ] **V-4** Accessibility (Dynamic Type for labels, VoiceOver for the peak list). *(the finder's and the map's
+      peak labels have fixed text sizes)*
+- [x] **V-5** *(EN plus cs, de, es, fr, it, ja, ko, pl)* Localisation (at least EN + DE).
 - [ ] **V-6** *(icon done)* App icon, screenshots, privacy policy, TestFlight beta, App Store submission.
 
 ---
@@ -294,7 +298,8 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
 - [x] **M-7e** Two layers only (the ~700 m overview looked rough): detail + regional (80–2,000 km: the 90 m tiles
       up to 320 km, ~270 m / ~540 m versions beyond); the flat map zooms out to 800 km, then the globe.
 - [ ] **M-7c** Measure on a device: build times, memory, frame rate.
-- [ ] **M-8** Map polish: two-finger tilt, smooth camera moves, a base/skirt under the area's edges, fog.
+- [ ] **M-8** *(partly: two-finger tilt done)* Map polish: two-finger tilt, smooth camera moves, a base/skirt
+      under the area's edges, fog.
 
 ## Milestone 14 — Photos in entries
 
@@ -317,6 +322,39 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
       tiles, pickers as sheets); Edit opens it from the entry page, new entries open in it directly.
 - [x] Tags (`tags: [skitour, sunset]` in the front matter, `EntryTags`): shown under the title, picked from the
       tags used before or typed; the peak book filters by tag (chips at the top, and the filter menu).
+
+## App review (21 Dec 2026)
+
+A pass over all features for bugs, smells and performance. Fixed right away:
+
+- [x] **RV-1** Faraway viewpoints used the phone's clock: from Germany, "noon" at Kala Patthar was 16:45 there,
+      and a place picked in America was lit at night. The sun path's hours, its day, the 3D terrain's light
+      (noon by default, the Light sheet's date and time) now use the viewpoint's time zone: the phone's for GPS,
+      the demo places' own, else Apple's geocoder, offline whole hours from the longitude
+      (`Sun.approximateTimeZone`). Changing places keeps the light's time of day on the new clock.
+- [x] **RV-2** Memory: the map and the finder each had their own cache of decoded tiles (up to ~400 MB each with
+      30 m tiles), the peak portraits their own land cover (up to 100 MB). Now one `TileLoader` and one
+      `LandCoverLoader` for all, and a memory warning empties the tile, land cover and overview caches (and the
+      finder's 3D terrain while it isn't shown).
+- [x] **RV-3** Untranslated texts: the Apple Health import options and messages, hours/minutes in the tour
+      editor, the VoiceOver label "View from the summit" (8 languages).
+- [x] **RV-4** In the outline style the sun only moved when the view moved; it now moves on every half minute,
+      and its path turns over at midnight.
+
+Still open:
+
+- [ ] **RV-5** Performance: the peak book reads every entry file and looks up every peak in the databases each
+      time the app comes back to the foreground. Re-read only files whose modification date changed.
+- [ ] **RV-6** Measure on a device (with M-7c and V-3): memory with the map and the 3D finder after RV-2, frame
+      rate in follow mode with the 3D terrain, the time the cast shadows take.
+- [ ] **RV-7** Refactor large files: `MapScreen.swift` (~1,000 lines: map, labels, tracks, layers menu, place
+      picking, gestures, two caches) into parts; the RealityKit texture helpers in `MapModel.swift`
+      (`rawTexture`, mip chains, used by the finder's terrain too) into their own file; `EntryEditorView.swift`
+      (~800 lines).
+- [ ] **RV-8** The peak label layout and its caches exist twice (`PanoramaView` and `MapScreen`'s
+      `MapLabelMemory`): one shared helper.
+- [ ] **RV-9** UI tests cover only the peak book (3 tests): add the finder (style switch, Light sheet), the map
+      (place picking) and downloads.
 
 ---
 

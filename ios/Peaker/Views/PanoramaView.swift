@@ -71,6 +71,8 @@ struct PanoramaView: View {
             let pose = model.cameraPose(size: size)
             let labels = layoutLabels(pose: pose, size: size)
             let terrainCamera = sceneCamera(pose: pose, size: size)
+            // Read here (not only while drawing) so each tick of the sun's clock redraws.
+            let sunMoment = model.horizonStore.sunDate ?? model.horizonStore.sunClock
             ZStack {
                 // "3D terrain": the landscape itself instead of the outlines, once built.
                 if let terrainCamera {
@@ -81,7 +83,7 @@ struct PanoramaView: View {
                 Canvas(rendersAsynchronously: false) { context, size in
                     if let horizon = model.horizonStore.horizon {
                         if let sunDay = model.horizonStore.sunDay {
-                            drawSun(&context, day: sunDay, horizon: horizon, pose: pose, size: size)
+                            drawSun(&context, day: sunDay, moment: sunMoment, horizon: horizon, pose: pose, size: size)
                         }
                         if terrainCamera == nil {
                             if !cameraVisible {
@@ -118,6 +120,13 @@ struct PanoramaView: View {
         .onChange(of: model.finderScene.lightDate, initial: true) { model.updateSunDate() }
         .onChange(of: model.settings.finderStyle) { model.updateSunDate() }
         .onChange(of: model.showsCamera) { model.updateSunDate() }
+        // The sun moves on (and its path turns over at midnight) while the view rests.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                model.horizonStore.tickSun()
+            }
+        }
     }
 
     /// The scene camera of the "3D terrain" style when it is chosen, the camera is off and the terrain is built;
@@ -364,13 +373,17 @@ struct PanoramaView: View {
 
     /// Sun path (only where it's above the terrain), hour marks, the sun now, and where it rises and
     /// sets behind the mountains with times.
-    private func drawSun(_ context: inout GraphicsContext, day: Sun.Day, horizon: HorizonResult, pose: CameraPose,
-                         size: CGSize) {
+    private func drawSun(_ context: inout GraphicsContext, day: Sun.Day, moment: Date, horizon: HorizonResult,
+                         pose: CameraPose, size: CGSize) {
         let sunColor = Color(red: 1.0, green: 0.78, blue: 0.25)
         var path = Path()
         var penDown = false
+        // The place's clock (the phone's for the GPS position).
+        let zone = model.horizonStore.timeZone
         var calendar = Calendar.current
-        calendar.timeZone = .current
+        calendar.timeZone = zone
+        Self.hourFormatter.timeZone = zone
+        Self.timeFormatter.timeZone = zone
         for sample in day.samples {
             let p = sample.position
             let aboveTerrain: Bool = p.altitude + Sun.semiDiameter > horizon.skylineAltitude(azimuth: p.azimuth)
@@ -398,7 +411,7 @@ struct PanoramaView: View {
 
         // The sun now (or at the chosen time of the 3D terrain's light): a glowing disc, faded when it is behind
         // the mountains or below the horizon.
-        let now = Sun.position(at: model.horizonStore.sunDate ?? Date(), coordinate: horizon.observer)
+        let now = Sun.position(at: moment, coordinate: horizon.observer)
         if let s = pose.project(azimuth: now.azimuth, altitude: now.altitude) {
             let visible: Bool = now.altitude + Sun.semiDiameter > horizon.skylineAltitude(azimuth: now.azimuth)
             let discRadius = CGFloat(Swift.max(9, pose.focalLength * tan(Sun.semiDiameter * Double.pi / 180)))

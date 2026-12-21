@@ -68,6 +68,13 @@ actor LandCoverLoader {
         return tile.downsampled(step: step)
     }
 
+    /// Low memory: forget the decoded tiles.
+    func releaseMemory() {
+        cache = [:]
+        lastUse = [:]
+        cellsInMemory = 0
+    }
+
     private func touch(_ key: Key) {
         clock += 1
         lastUse[key] = clock

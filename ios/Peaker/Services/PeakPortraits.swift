@@ -16,7 +16,7 @@ final class PeakPortraits {
     private(set) var images: [String: UIImage] = [:]
 
     @ObservationIgnored private let tileLoader: TileLoader
-    @ObservationIgnored private let landCover = LandCoverLoader()
+    @ObservationIgnored private let landCover: LandCoverLoader
     @ObservationIgnored private let packs: PackStore
     @ObservationIgnored private var queue: [(key: String, coordinate: GeoCoordinate)] = []
     @ObservationIgnored private var isRendering = false
@@ -37,8 +37,10 @@ final class PeakPortraits {
     /// Whether fetching tiles may use mobile data (the country downloads' setting).
     @ObservationIgnored private let allowsMobileData: @MainActor () -> Bool
 
-    init(tileLoader: TileLoader, packs: PackStore, allowsMobileData: @escaping @MainActor () -> Bool = { false }) {
+    init(tileLoader: TileLoader, landCover: LandCoverLoader, packs: PackStore,
+         allowsMobileData: @escaping @MainActor () -> Bool = { false }) {
         self.tileLoader = tileLoader
+        self.landCover = landCover
         self.packs = packs
         self.allowsMobileData = allowsMobileData
     }

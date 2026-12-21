@@ -36,18 +36,28 @@ final class HorizonStore {
     /// The moment the sun is shown for: nil for now (and today's path), else a chosen date and time (the 3D
     /// terrain's light, `FinderScene.lightDate`).
     private(set) var sunDate: Date?
+    /// The viewpoint's time zone: the sun path's hours and its day use the place's clock (the phone's for the
+    /// GPS position).
+    private(set) var timeZone = TimeZone.current
+    /// "Now" for the sun when no other moment is chosen; ticks every half minute (`tickSun`) so the sun moves
+    /// while the view rests.
+    private(set) var sunClock = Date()
     /// Increases whenever a new result is shown; views key caches of per-result work on it.
     private(set) var resultID = 0
 
     @ObservationIgnored private var sunDayStart: Date?
     @ObservationIgnored private let policy = RecomputePolicy()
     @ObservationIgnored private var computedFor: Request?
-    /// Shared with the peak portraits, so tiles decoded for one serve the other.
-    @ObservationIgnored let tileLoader = TileLoader()
+    /// One cache for the finder, its 3D terrain, the map and the peak portraits (`AppModel.init`).
+    @ObservationIgnored let tileLoader: TileLoader
     /// A computation is running; new requests go to `pending`.
     @ObservationIgnored private var isRunning = false
     /// The latest request that arrived while computing (older ones are dropped).
     @ObservationIgnored private var pending: (request: Request, packs: PackSnapshot)?
+
+    init(tileLoader: TileLoader) {
+        self.tileLoader = tileLoader
+    }
 
     /// Recompute when the viewpoint moved > 75 m or became much more accurate, or any other input changed.
     /// Returns once the request's result is shown, or right away if it was queued behind a running one.
@@ -109,14 +119,29 @@ final class HorizonStore {
         refreshSun()
     }
 
+    /// The viewpoint's time zone changed (another place): its sun path in that clock.
+    func setTimeZone(_ zone: TimeZone) {
+        guard zone != timeZone else { return }
+        timeZone = zone
+        refreshSun(force: true)
+    }
+
+    /// Move "now" on (and the sun's day at midnight).
+    func tickSun() {
+        sunClock = Date()
+        refreshSun()
+    }
+
     /// Recompute the sun's day when the horizon changed (`force`) or its day changed (midnight, another date).
     func refreshSun(force: Bool = false) {
         guard let horizon else { sunDay = nil; return }
         let moment = sunDate ?? Date()
-        let day = Calendar.current.startOfDay(for: moment)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let day = calendar.startOfDay(for: moment)
         guard force || sunDayStart != day else { return }
         sunDayStart = day
-        sunDay = Sun.day(containing: moment, at: horizon.observer, timeZone: .current, horizon: horizon,
+        sunDay = Sun.day(containing: moment, at: horizon.observer, timeZone: timeZone, horizon: horizon,
                          observerHeight: horizon.observerHeight)
     }
 

@@ -57,6 +57,13 @@ public enum Sun {
         return 1.02 / tan(radians(h + 10.3 / (h + 5.11))) / 60
     }
 
+    /// A rough time zone for a place when its real one isn't known (offline): whole hours from its longitude
+    /// (the nautical zones). Real zones can be off by an hour or more, so this is only a fallback.
+    public static func approximateTimeZone(longitude: Double) -> TimeZone {
+        let hours = Int((longitude / 15).rounded())
+        return TimeZone(secondsFromGMT: max(-12, min(14, hours)) * 3600) ?? .gmt
+    }
+
     /// The sun's day at a place.
     /// - Parameters:
     ///   - horizon: terrain horizon; nil (or no terrain in a direction) means a flat horizon at the dip angle.

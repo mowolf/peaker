@@ -131,6 +131,12 @@ actor TileLoader {
         return tile
     }
 
+    /// Low memory: forget the decoded tiles (decodes running now still finish for their callers).
+    func releaseMemory() {
+        cache = [:]
+        order = []
+    }
+
     private func touch(_ key: Key) {
         order.removeAll { $0 == key }
         order.append(key)
