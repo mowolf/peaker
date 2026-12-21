@@ -35,6 +35,19 @@ struct ViewerView: View {
             background
             PanoramaView()
                 .ignoresSafeArea()
+            if model.hidesInterface {
+                ShowInterfaceButton()
+            } else {
+                controls
+            }
+        }
+        .animation(.smooth, value: noData)
+        .animation(.smooth, value: model.hidesInterface)
+    }
+
+    @ViewBuilder private var controls: some View {
+        let noData = model.horizonStore.noDataHere
+        Group {
             VStack(spacing: 12) {
                 TopBar()
                 StatusBanner()
@@ -58,9 +71,9 @@ struct ViewerView: View {
                     .padding(.leading, 12)
                     .transition(.opacity)
             }
-            MapButton()
+            EdgeButtons()
         }
-        .animation(.smooth, value: noData)
+        .transition(.opacity)
     }
 
     /// The camera preview stays in the view hierarchy once access is granted (so it isn't rebuilt on every
@@ -141,13 +154,6 @@ private struct ViewerLifecycle: ViewModifier {
             // Landscape = wide panorama: track the orientation for the sensors and the camera preview.
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in model.updateInterfaceOrientation() }
             .onAppear { model.updateInterfaceOrientation() }
-            // The sun moves: refresh its day after midnight (current position is computed every frame).
-            .task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(60))
-                    model.horizonStore.refreshSun()
-                }
-            }
             // The view-distance and eye-height sliders change in steps: wait until they rest before the
             // (expensive) recompute. Cancelled and restarted on every change.
             .task(id: [model.settings.maxDistanceKm, model.settings.eyeHeight]) {
@@ -211,9 +217,10 @@ private struct TopBar: View {
     }
 }
 
-/// Back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so the two
-/// modes swap with taps on one spot. Kept clear of the top bar and the bottom controls.
-private struct MapButton: View {
+/// Right edge: back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so
+/// the two modes swap with taps on one spot; with the 3D terrain, its light (day and time) next to it. Kept clear of
+/// the top bar and the bottom controls (which have no room left on a phone in portrait).
+private struct EdgeButtons: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -224,11 +231,48 @@ private struct MapButton: View {
             // Without data the card in the middle needs the room: just above the bottom bar then.
             let wanted = model.horizonStore.noDataHere ? lowest : (model.finderButtonFraction ?? 1) * screen - insets.top
             let highest: CGFloat = 150  // below the top bar and its banners' first line
+            let mapY = min(max(wanted, highest), lowest)
+            let x = geo.size.width - 16 - 26
             GlassCircleButton(title: "Back to the map", glass: .regular.tint(.alpine), action: { model.openMap() }) {
                 Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
             }
-            .position(x: geo.size.width - 16 - 26, y: min(max(wanted, highest), lowest))
+            .position(x: x, y: mapY)
+            if showsLight {
+                // Below the map button where there is room, else above it.
+                GlassCircleButton(title: "Light", action: { model.showFinderLight = true }) {
+                    Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
+                }
+                .position(x: x, y: mapY + 62 <= lowest ? mapY + 62 : mapY - 62)
+                .transition(.scale.combined(with: .opacity))
+            }
         }
+        .animation(.smooth, value: showsLight)
+    }
+
+    /// The light only matters for the 3D terrain (over the camera the outlines are drawn).
+    private var showsLight: Bool {
+        model.settings.finderStyle == .terrain && !model.showsCamera && !model.horizonStore.noDataHere
+    }
+}
+
+/// While the interface is hidden: one small button in the top corner that brings it back.
+struct ShowInterfaceButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button { model.hidesInterface = false } label: {
+            Image(systemName: "eye")
+                .font(.callout.weight(.semibold))
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+                .glassEffect(.regular, in: .circle)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Show interface")
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .padding(.top, 4)
+        .padding(.trailing, 16)
+        .transition(.opacity)
     }
 }
 

@@ -111,6 +111,9 @@ final class AppModel {
     var showSearch = false
     /// The peak finder's light controls (date and time the 3D terrain is lit for).
     var showFinderLight = false
+    /// All controls hidden (layers menu › Hide interface), in the finder and on the map, except one small button
+    /// that brings them back; the view itself (labels, sun, the layers' settings) stays as it is.
+    var hidesInterface = false
     /// The app's two modes: the 3D map (start screen) and the peak finder (camera / panorama).
     enum Screen { case map, finder }
     var screen = Screen.map

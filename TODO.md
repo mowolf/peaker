@@ -149,7 +149,7 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **M-3** Rendered background instead of the camera: sky gradient, ridge lines, optional shaded terrain.
 - [x] **M-6** Second style for the drawn view, "3D terrain" (bottom bar, Settings › View › Style): the terrain
       seen from the viewpoint in 3D, coloured like the map (more saturated), lit by the sun with cast shadows
-      (`TerrainShadow`) for noon today or any chosen day and time (layers menu › Light…), with earth curvature,
+      (`TerrainShadow`) for noon today or any chosen day and time (the sun button on the right edge), with earth curvature,
       aerial haze and a sky (`FinderScene`); the outlines stay the default and are always used over the camera.
       Smooth (Catmull–Rom) heights for its lighting, so 90 m cells show no facets; land cover borders wander
       (`LandCoverTile.organicValue`) instead of showing the cells' squares. The map's layers menu in the bottom
@@ -355,6 +355,14 @@ Still open:
       `MapLabelMemory`): one shared helper.
 - [ ] **RV-9** UI tests cover only the peak book (3 tests): add the finder (style switch, Light sheet), the map
       (place picking) and downloads.
+- [x] **RV-10** The 3D terrain's light (day and time) has its own sun button on the finder's right edge, next to
+      the map button (the bottom bar has no room left on a phone in portrait), instead of the layers menu.
+- [x] **RV-11** Layers menu › *Hide interface*, in the finder and on the map: every control (and the map's book
+      sheet) goes, the view and its layer settings stay; a small eye button in the top corner brings them back.
+- [ ] **RV-12** Past peaks from the photo library: scan the photos' locations (and dates) for summits of the
+      downloaded countries (`PhotoKit`, limited or full access; photos within ~100 m of a summit, and near its
+      height where the photo has an altitude) and offer them for review like the history import (H-5): one entry per peak
+      and day, the photos optionally attached. Another way to fill the peak book besides tracks.
 
 ---
 

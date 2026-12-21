@@ -65,19 +65,30 @@ struct MapScreen: View {
         }
         .ignoresSafeArea()
         .overlay {
-            if model.isPickingViewpoint { PickCrosshair() }
+            if model.isPickingViewpoint && !model.hidesInterface { PickCrosshair() }
         }
         .overlay(alignment: .top) {
-            VStack(spacing: 10) {
-                if model.isPickingViewpoint {
-                    PickPlaceCard().transition(.move(edge: .top).combined(with: .opacity))
+            if !model.hidesInterface {
+                VStack(spacing: 10) {
+                    if model.isPickingViewpoint {
+                        PickPlaceCard().transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    MapTopControls()
                 }
-                MapTopControls()
+                .animation(.smooth, value: model.isPickingViewpoint)
+                .transition(.opacity)
             }
-            .animation(.smooth, value: model.isPickingViewpoint)
         }
-        .overlay { MapBottomControls() }
-        .sheet(isPresented: .constant(true)) { BookSheet() }
+        .overlay {
+            if model.hidesInterface {
+                ShowInterfaceButton()
+            } else {
+                MapBottomControls().transition(.opacity)
+            }
+        }
+        .animation(.smooth, value: model.hidesInterface)
+        // The book sheet is always there, except while the interface is hidden.
+        .sheet(isPresented: Binding(get: { !model.hidesInterface }, set: { _ in })) { BookSheet() }
         // The start view the first time (waits for a position), afterwards just what changed meanwhile.
         .task {
             model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
@@ -691,8 +702,8 @@ private struct MapTopControls: View {
 }
 
 /// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks,
-/// height exaggeration. The peak finder shows which peaks are labelled, the height lines and rivers of its 3D
-/// terrain, and its light (date and time).
+/// height exaggeration. The peak finder shows which peaks are labelled and the height lines and rivers of its 3D
+/// terrain. Both can hide the interface.
 struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     /// The peak finder's menu.
@@ -711,7 +722,6 @@ struct MapStyleMenu: View {
                 Section("3D terrain") {
                     Toggle("Height lines", isOn: $settings.mapContours)
                     Toggle("Rivers", isOn: $settings.mapRivers)
-                    Button("Light…", systemImage: "sun.max") { model.showFinderLight = true }
                 }
             } else {
                 Toggle("Height lines", isOn: $settings.mapContours)
@@ -721,6 +731,9 @@ struct MapStyleMenu: View {
                     ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
                 }
                 .pickerStyle(.menu)
+            }
+            Section {
+                Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
             }
         } label: {
             Image(systemName: "square.3.layers.3d")

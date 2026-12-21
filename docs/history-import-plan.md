@@ -83,3 +83,4 @@ files, the same as hand-written ones, so the import adds no new storage.
 - [x] **H-15** Automatic check (*Check Apple Health for new tours*, off by default): when the app opens (at most
       every 10 minutes) new workouts are read; if one would be picked, a *New Tours* sheet shows the review, where
       the user picks, imports, skips them (*Don't Import These*) or leaves them for *Later*.
+- [ ] **H-16** Photo library as a source: summits found from the photos' locations and dates (TODO.md, RV-12).
