@@ -50,6 +50,10 @@ public struct TrackRibbon: Sendable {
             if dashed, i > 0, let q = dense[i - 1] {
                 // Angle the step covers seen from the eye.
                 let step = simd_distance(p, q) / max(0.05, simd_distance(p, eye))
+                guard step > 1e-9, step.isFinite else {
+                    if inDash { run.append(p) }
+                    continue
+                }
                 along += step
                 let limit = inDash ? Self.dash : Self.gap
                 if along >= limit {
@@ -58,7 +62,7 @@ public struct TrackRibbon: Sendable {
                     let cut = q + (p - q) * t
                     if inDash { run.append(cut); flush() } else { run = [cut] }
                     inDash.toggle()
-                    along -= limit
+                    along = min(along - limit, inDash ? Self.dash : Self.gap)
                 }
             }
             if !dashed || inDash { run.append(p) }
@@ -67,6 +71,7 @@ public struct TrackRibbon: Sendable {
     }
 
     private mutating func strip(_ run: [SIMD3<Float>], eye: SIMD3<Float>) {
+        guard run.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { return }
         let base = UInt32(positions.count)
         for (i, p) in run.enumerated() {
             let prev = run[max(0, i - 1)], next = run[min(run.count - 1, i + 1)]

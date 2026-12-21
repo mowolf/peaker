@@ -81,10 +81,17 @@ enum FinderEdges {
     nonisolated private static func encode(_ context: ARView.PostProcessContext, pipeline: MTLComputePipelineState) {
         let source = context.sourceColorTexture, target = context.targetColorTexture
         let depth = context.sourceDepthTexture
-        guard depth.textureType == .type2D, depth.pixelFormat == .depth32Float,
-              let encoder = context.commandBuffer.makeComputeCommandEncoder() else {
-            // No depth to read: the frame as it is.
-            if let blit = context.commandBuffer.makeBlitCommandEncoder() {
+        // The kernel reads colour and depth texel by texel and writes the target: only when the textures allow
+        // exactly that. Otherwise the frame is copied as it is (when the two match), without lines.
+        let fits = depth.textureType == .type2D && depth.pixelFormat == .depth32Float
+            && depth.usage.contains(.shaderRead)
+            && source.textureType == .type2D && source.usage.contains(.shaderRead)
+            && target.textureType == .type2D && target.usage.contains(.shaderWrite)
+            && source.width >= target.width && source.height >= target.height
+        guard fits, let encoder = context.commandBuffer.makeComputeCommandEncoder() else {
+            if source.pixelFormat == target.pixelFormat, source.width == target.width,
+               source.height == target.height, source.sampleCount == target.sampleCount,
+               let blit = context.commandBuffer.makeBlitCommandEncoder() {
                 blit.copy(from: source, to: target)
                 blit.endEncoding()
             }

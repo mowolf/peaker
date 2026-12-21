@@ -104,8 +104,18 @@ final class FinderScene {
         requested = key
         task?.cancel()
         isBuilding = true
+        Self.isPending = true
         task = Task { await self.build(key, packs: packs) }
     }
+
+    /// Set while 3D terrain is being built and for its first seconds on screen. Still set at launch, the app ended
+    /// there (crashed, or ran out of memory): the finder then starts with its outlines (`AppSettings`), so it can't
+    /// fail the same way again and again.
+    static var isPending: Bool {
+        get { UserDefaults.standard.bool(forKey: pendingKey) }
+        set { UserDefaults.standard.set(newValue, forKey: pendingKey) }
+    }
+    nonisolated static let pendingKey = "finderTerrainPending"
 
     /// Drop the layers (the outline style is shown): their textures take tens of MB.
     func clear() {
@@ -114,6 +124,7 @@ final class FinderScene {
         requested = nil
         layers = nil
         isBuilding = false
+        Self.isPending = false
         trackTask?.cancel()
         trackTask = nil
         trackEntities = []
@@ -190,6 +201,10 @@ final class FinderScene {
         updateSun()
         updateTracks()
         finish(key)
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            if layers?.key == key { Self.isPending = false }
+        }
     }
 
     private func finish(_ key: Key) {
@@ -351,7 +366,9 @@ final class FinderScene {
         let lines = try await MapModel.rawTexture(terrain.lines, width: size, height: size)
         var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
-        material.normal = .init(texture: .init(normals))
+        // In the emissive slot: the shader reads it itself (the normal slot is a tangent-space normal map to
+        // RealityKit, which the terrain's meshes have no tangents for).
+        material.emissiveColor = .init(texture: .init(normals))
         material.custom = .init(value: parameter, texture: .init(lines))
         return ModelEntity(mesh: mesh, materials: [material])
     }

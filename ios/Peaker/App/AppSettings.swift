@@ -96,6 +96,11 @@ final class AppSettings {
         units = UnitSystem(rawValue: defaults.string(forKey: "units") ?? "") ?? .metric
         labelDensity = LabelDensity(rawValue: defaults.string(forKey: "labelDensity") ?? "") ?? .normal
         finderStyle = FinderStyle(rawValue: defaults.string(forKey: "finderStyle") ?? "") ?? .outline
+        if defaults.bool(forKey: FinderScene.pendingKey) {
+            // The app ended while the 3D terrain was being built or had just appeared: start with the outlines.
+            finderStyle = .outline
+            defaults.removeObject(forKey: FinderScene.pendingKey)
+        }
         fixedViewpointID = defaults.string(forKey: "fixedViewpointID") ?? ""
         allowsMobileDataDownloads = defaults.bool(forKey: "allowsMobileDataDownloads")  // default false
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""

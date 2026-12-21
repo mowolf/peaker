@@ -555,7 +555,8 @@ private struct ControlBar: View {
 
     var body: some View {
         GlassEffectContainer(spacing: 16) {
-            HStack(spacing: 12) {
+            // Three buttons and the three-part pill: 10 pt apart they fit a 393 pt wide phone.
+            HStack(spacing: 10) {
                 ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
                              icon: "gyroscope", isOn: model.isFollowingDevice) {
                     model.setFollowing(!model.isFollowingDevice)

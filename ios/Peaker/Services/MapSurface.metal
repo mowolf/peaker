@@ -160,7 +160,8 @@ static float daylightOf(float4 custom) {
 // others only in the light of the sky, everything dim after sunset. Then aerial perspective: with distance colours
 // pale and turn blue-grey, light is added by the haze and the land's own contrast fades more slowly, so snow and
 // rock still read far away. The viewpoint is the scene's origin. Textures: base colour, the surface normals in the
-// normal slot (`HeightGrid.normalTexture`), the line data in the custom slot (`MapLines.texture`).
+// emissive slot (`HeightGrid.normalTexture`; not the normal slot, which RealityKit treats as a tangent-space normal
+// map), the line data in the custom slot (`MapLines.texture`).
 [[visible]]
 void finderSurface(realitykit::surface_parameters params)
 {
@@ -181,7 +182,7 @@ void finderSurface(realitykit::surface_parameters params)
     float metresPerTexel = dxKm / max(du, 1e-9) * 1000.0 / float(lines.get_width());
     color = drawLines(color, lines, uv, finderContourInterval, flags, finderIndexEvery, metresPerTexel);
 
-    float3 normal = float3(params.textures().normal().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
+    float3 normal = float3(params.textures().emissive_color().sample(linearSampler, uv).rgb) * 2.0 - 1.0;
     normal = normalize(normal + float3(0.0, 1e-4, 0.0));
     float skyOpen = 0.55 + 0.45 * saturate(normal.y);  // steep faces see less of the sky
     float direct = saturate(dot(normal, sun)) * daylight;
