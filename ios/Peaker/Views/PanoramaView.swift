@@ -88,6 +88,9 @@ struct PanoramaView: View {
                                 drawTerrain(&context, horizon: horizon, pose: pose, size: size)
                             }
                             drawRidges(&context, horizon: horizon, pose: pose, size: size)
+                        } else {
+                            // The 3D terrain's outlines: the same ridges, as dark lines.
+                            drawRidges(&context, horizon: horizon, pose: pose, size: size, ink: true)
                         }
                     }
                     drawLabels(&context, labels: labels)
@@ -229,7 +232,9 @@ struct PanoramaView: View {
             startPoint: CGPoint(x: 0, y: size.height * 0.35), endPoint: CGPoint(x: 0, y: size.height)))
     }
 
-    private func drawRidges(_ context: inout GraphicsContext, horizon: HorizonResult, pose: CameraPose, size: CGSize) {
+    /// - Parameter ink: dark lines over the 3D terrain, like a drawn panorama (instead of the light outlines).
+    private func drawRidges(_ context: inout GraphicsContext, horizon: HorizonResult, pose: CameraPose, size: CGSize,
+                            ink: Bool = false) {
         let viewAz = pose.azimuth
         let maxOff = pose.maxVisibleAngle(width: size.width, height: size.height) + 2
         let camera = cameraVisible
@@ -262,6 +267,14 @@ struct PanoramaView: View {
             guard !path.isEmpty else { continue }
             // Aerial perspective: distant ridges are thinner and fainter.
             let t: Double = min(1, ridge.meanDistance / 120_000)
+            if ink {
+                let width = CGFloat((ridge.isSkyline ? 1.8 : 1.4) - 0.7 * t)
+                let opacity = (ridge.isSkyline ? 0.8 : 0.65) - 0.4 * t
+                let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+                context.stroke(path, with: .color(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(opacity)),
+                               style: style)
+                continue
+            }
             let baseWidth: Double = ridge.isSkyline ? 2.6 : 2.0
             let width = CGFloat(baseWidth - 1.3 * t)
             let baseOpacity: Double = ridge.isSkyline ? 1.0 : 0.9

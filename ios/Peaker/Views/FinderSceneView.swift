@@ -3,9 +3,12 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// The peak finder's 3D terrain on screen (`FinderScene`): a RealityKit view following the finder's camera, with
-/// outlines drawn where the depth jumps (`FinderEdges`). Updated with every move of the phone, so an update only
+/// The peak finder's 3D terrain on screen (`FinderScene`): a RealityKit view following the finder's camera (the
+/// ridge outlines are drawn over it by `PanoramaView`). Updated with every move of the phone, so an update only
 /// moves the camera: the lens and the models are touched only when they change.
+///
+/// No RealityKit post-process here: setting `renderCallbacks.postProcess` on this view stops the app (a trap in
+/// RealityKit's setter on iOS 27).
 struct FinderSceneView: UIViewRepresentable {
     let camera: SceneCamera
     let entities: [ModelEntity]
@@ -29,9 +32,6 @@ struct FinderSceneView: UIViewRepresentable {
         let c = context.coordinator
         c.anchor.addChild(c.cameraEntity)
         view.scene.addAnchor(c.anchor)
-        if let postProcess = FinderEdges.postProcess() {
-            view.renderCallbacks.postProcess = postProcess
-        }
         return view
     }
 
@@ -51,63 +51,5 @@ struct FinderSceneView: UIViewRepresentable {
             c.lens = lens
         }
         c.cameraEntity.look(at: camera.target, from: camera.eye, upVector: camera.up, relativeTo: nil)
-    }
-}
-
-/// The outline pass (`FinderEdges.metal`) as RealityKit's post-process: it reads the rendered colour and depth
-/// and writes the frame with the lines. Runs on RealityKit's render thread, so it touches nothing else.
-enum FinderEdges {
-    /// How dark the lines are (0…1).
-    static let strength: Float = 1
-
-    /// The post-process, or nil when its kernel can't be made (the terrain then shows without lines).
-    @MainActor
-    static func postProcess() -> ((ARView.PostProcessContext) -> Void)? {
-        guard let function = MapModel.device.makeDefaultLibrary()?.makeFunction(name: "finderEdges"),
-              let pipeline = try? MapModel.device.makeComputePipelineState(function: function) else { return nil }
-        return make(Pipeline(state: pipeline))
-    }
-
-    /// The compute pipeline, made once; Metal pipeline states may be used from any thread.
-    private final class Pipeline: @unchecked Sendable {
-        let state: MTLComputePipelineState
-        init(state: MTLComputePipelineState) { self.state = state }
-    }
-
-    nonisolated private static func make(_ pipeline: Pipeline) -> (ARView.PostProcessContext) -> Void {
-        { context in encode(context, pipeline: pipeline.state) }
-    }
-
-    nonisolated private static func encode(_ context: ARView.PostProcessContext, pipeline: MTLComputePipelineState) {
-        let source = context.sourceColorTexture, target = context.targetColorTexture
-        let depth = context.sourceDepthTexture
-        // The kernel reads colour and depth texel by texel and writes the target: only when the textures allow
-        // exactly that. Otherwise the frame is copied as it is (when the two match), without lines.
-        let fits = depth.textureType == .type2D && depth.pixelFormat == .depth32Float
-            && depth.usage.contains(.shaderRead)
-            && source.textureType == .type2D && source.usage.contains(.shaderRead)
-            && target.textureType == .type2D && target.usage.contains(.shaderWrite)
-            && source.width >= target.width && source.height >= target.height
-        guard fits, let encoder = context.commandBuffer.makeComputeCommandEncoder() else {
-            if source.pixelFormat == target.pixelFormat, source.width == target.width,
-               source.height == target.height, source.sampleCount == target.sampleCount,
-               let blit = context.commandBuffer.makeBlitCommandEncoder() {
-                blit.copy(from: source, to: target)
-                blit.endEncoding()
-            }
-            return
-        }
-        let projection = context.projection
-        var params = SIMD4<Float>(projection.columns.3.z, projection.columns.2.z, strength, 0)
-        encoder.setComputePipelineState(pipeline)
-        encoder.setTexture(source, index: 0)
-        encoder.setTexture(depth, index: 1)
-        encoder.setTexture(target, index: 2)
-        encoder.setBytes(&params, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
-        let w = pipeline.threadExecutionWidth
-        let h = max(1, pipeline.maxTotalThreadsPerThreadgroup / w)
-        encoder.dispatchThreads(MTLSize(width: target.width, height: target.height, depth: 1),
-                                threadsPerThreadgroup: MTLSize(width: w, height: h, depth: 1))
-        encoder.endEncoding()
     }
 }

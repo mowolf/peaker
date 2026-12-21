@@ -149,7 +149,7 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **M-6** Second style for the drawn view, "3D terrain" (bottom bar, Settings › View › Style): the terrain
       seen from the viewpoint in 3D, coloured like the map but lit by the real sun (dim after sunset), with earth
       curvature, aerial haze and a sky (`FinderScene`); the outlines stay the default and are always used over the
-      camera. Outlines where the depth jumps (ridges, skyline), smoothed slopes and colours (no data squares), the
+      camera. Dark ridge outlines (the horizon engine's ridges, as in the outline style), smoothed slopes and colours (no data squares), the
       map's layers menu in the bottom bar (peak filter; height lines, rivers and tracks on the 3D terrain). Device
       motion is coalesced off the main thread so a slow frame never builds a backlog. Not yet: cast shadows (a
       mountain shading the valley behind it).
