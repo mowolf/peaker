@@ -30,8 +30,12 @@ final class HorizonStore {
     private(set) var isComputing = false
     /// No elevation data at the viewpoint (pack not downloaded).
     private(set) var noDataHere = false
-    /// Today's sun path with rise/set over the terrain; refreshed with the horizon and at midnight.
+    /// The sun path with rise/set over the terrain for `sunDate`'s day (today unless another is chosen);
+    /// refreshed with the horizon and at midnight.
     private(set) var sunDay: Sun.Day?
+    /// The moment the sun is shown for: nil for now (and today's path), else a chosen date and time (the 3D
+    /// terrain's light, `FinderScene.lightDate`).
+    private(set) var sunDate: Date?
     /// Increases whenever a new result is shown; views key caches of per-result work on it.
     private(set) var resultID = 0
 
@@ -98,13 +102,21 @@ final class HorizonStore {
                                       to: new.viewpoint, newAccuracy: new.accuracy)
     }
 
-    /// Recompute the sun's day when the horizon changed (`force`) or a new day began.
+    /// Show the sun for `date` (nil: now): its path for that day and the sun itself at that moment.
+    func showSun(at date: Date?) {
+        guard date != sunDate else { return }
+        sunDate = date
+        refreshSun()
+    }
+
+    /// Recompute the sun's day when the horizon changed (`force`) or its day changed (midnight, another date).
     func refreshSun(force: Bool = false) {
         guard let horizon else { sunDay = nil; return }
-        let today = Calendar.current.startOfDay(for: Date())
-        guard force || sunDayStart != today else { return }
-        sunDayStart = today
-        sunDay = Sun.day(containing: Date(), at: horizon.observer, timeZone: .current, horizon: horizon,
+        let moment = sunDate ?? Date()
+        let day = Calendar.current.startOfDay(for: moment)
+        guard force || sunDayStart != day else { return }
+        sunDayStart = day
+        sunDay = Sun.day(containing: moment, at: horizon.observer, timeZone: .current, horizon: horizon,
                          observerHeight: horizon.observerHeight)
     }
 

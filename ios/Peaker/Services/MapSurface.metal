@@ -228,6 +228,9 @@ void finderSky(realitykit::surface_parameters params)
     float toSun = saturate(dot(direction, normalize(sun)));
     float glow = pow(toSun, 6.0) * lowSun(sun) * saturate(daylight * 1.5) * (1.0 - saturate(abs(altitude) * 3.0));
     color = mix(color, duskGlow, glow * 0.45);
+    // The sun itself: a bright halo around it by day (the disc is drawn over the view with the sun path).
+    float halo = pow(toSun, 400.0) * 0.6 + pow(toSun, 30.0) * 0.12;
+    color += float3(1.0, 0.93, 0.75) * halo * saturate(daylight * 1.5) * step(0.0, sun.y + 0.02);
     params.surface().set_emissive_color(half3(color));
     params.surface().set_base_color(half3(color));
 }

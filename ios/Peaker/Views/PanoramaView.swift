@@ -114,6 +114,10 @@ struct PanoramaView: View {
         .onChange(of: model.showsCamera) { model.updateFinderScene() }
         .onChange(of: model.settings.mapContours) { model.updateFinderScene() }
         .onChange(of: model.settings.mapRivers) { model.updateFinderScene() }
+        // The sun path and disc follow the 3D terrain's light (its chosen day and time); now otherwise.
+        .onChange(of: model.finderScene.lightDate, initial: true) { model.updateSunDate() }
+        .onChange(of: model.settings.finderStyle) { model.updateSunDate() }
+        .onChange(of: model.showsCamera) { model.updateSunDate() }
     }
 
     /// The scene camera of the "3D terrain" style when it is chosen, the camera is off and the terrain is built;
@@ -392,8 +396,9 @@ struct PanoramaView: View {
         context.stroke(path, with: .color(sunColor.opacity(0.55)),
                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
 
-        // Sun now: a glowing disc, faded when it is behind the mountains or below the horizon.
-        let now = Sun.position(at: Date(), coordinate: horizon.observer)
+        // The sun now (or at the chosen time of the 3D terrain's light): a glowing disc, faded when it is behind
+        // the mountains or below the horizon.
+        let now = Sun.position(at: model.horizonStore.sunDate ?? Date(), coordinate: horizon.observer)
         if let s = pose.project(azimuth: now.azimuth, altitude: now.altitude) {
             let visible: Bool = now.altitude + Sun.semiDiameter > horizon.skylineAltitude(azimuth: now.azimuth)
             let discRadius = CGFloat(Swift.max(9, pose.focalLength * tan(Sun.semiDiameter * Double.pi / 180)))

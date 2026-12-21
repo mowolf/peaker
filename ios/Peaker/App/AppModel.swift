@@ -599,6 +599,13 @@ final class AppModel {
         return GeoCoordinate(latitude: c.latitude, longitude: c.longitude)
     }
 
+    /// The finder shows the sun (path and disc) for the 3D terrain's light, its chosen day and time; over the
+    /// outlines and the camera for now.
+    func updateSunDate() {
+        let terrain = settings.finderStyle == .terrain && !showsCamera
+        horizonStore.showSun(at: terrain ? finderScene.lightDate : nil)
+    }
+
     /// Build the finder's 3D terrain for the current result when the "3D terrain" style is chosen and the finder
     /// shows the drawn view (not the camera); drop it for the outline style.
     func updateFinderScene() {
