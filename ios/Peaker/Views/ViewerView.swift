@@ -190,6 +190,10 @@ private struct SensorLifecycle: ViewModifier {
                 }
             }
             .onChange(of: model.screen) { _, screen in model.setActive(screen == .finder) }
+            .onChange(of: model.power.savesPower, initial: true) { _, saves in
+                model.motion.savesPower = saves
+                model.map.pausesCinematic = saves
+            }
             .onAppear { model.setActive(model.screen == .finder) }
     }
 }

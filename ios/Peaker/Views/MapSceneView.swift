@@ -9,6 +9,8 @@ struct MapSceneView: UIViewRepresentable {
     /// Terrain layers (or the globe) to show.
     let entities: [ModelEntity]
     let background: UIColor
+    /// Render with fewer pixels (the phone is hot or in Low Power Mode).
+    let savesPower: Bool
 
     @MainActor
     final class Coordinator {
@@ -35,6 +37,7 @@ struct MapSceneView: UIViewRepresentable {
     func updateUIView(_ view: ARView, context: Context) {
         let c = context.coordinator
         view.environment.background = .color(background)
+        view.setRenderScale(displayScale: context.environment.displayScale, savesPower: savesPower)
         let wanted = entities
         if wanted.map(ObjectIdentifier.init) != c.shown.map(ObjectIdentifier.init) {
             for entity in c.shown where !wanted.contains(where: { $0 === entity }) { entity.removeFromParent() }

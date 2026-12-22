@@ -64,7 +64,8 @@ struct PanoramaView: View {
             ZStack {
                 // "3D terrain": the landscape itself instead of the outlines, once built.
                 if let terrainCamera {
-                    FinderSceneView(camera: terrainCamera, entities: model.finderScene.entities, snapshotter: snapshotter)
+                    FinderSceneView(camera: terrainCamera, entities: model.finderScene.entities,
+                                    savesPower: model.power.savesPower, snapshotter: snapshotter)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }

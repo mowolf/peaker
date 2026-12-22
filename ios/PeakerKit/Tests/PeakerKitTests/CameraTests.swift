@@ -53,3 +53,15 @@ func close(_ a: Double, _ b: Double, _ eps: Double = 1e-6) -> Bool { abs(a - b) 
 @Test func focalLength() {
     #expect(close(CameraPose.focalLength(fieldOfView: 90, pixelsAcross: 400), 200))
 }
+
+@Test func angleBetweenAttitudes() {
+    func turned(_ degrees: Double) -> Quaternion {
+        let half = degrees * .pi / 360
+        return Quaternion(x: 0, y: 0, z: sin(half), w: cos(half))
+    }
+    let q = turned(40)
+    #expect(q.angle(to: q) < 1e-7)
+    #expect(abs(q.angle(to: turned(40.03)) * 180 / .pi - 0.03) < 1e-6)
+    let r = turned(130)
+    #expect(abs(q.angle(to: Quaternion(x: -r.x, y: -r.y, z: -r.z, w: -r.w)) * 180 / .pi - 90) < 1e-9)
+}

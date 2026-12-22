@@ -36,7 +36,8 @@ struct MapScreen: View {
             let showsBookMarkers = model.settings.mapPeakFilter != .hidden
             ZStack {
                 MapSceneView(camera: map.sceneCamera, entities: entities,
-                             background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor)
+                             background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor,
+                             savesPower: model.power.savesPower)
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
                     _ = trackState

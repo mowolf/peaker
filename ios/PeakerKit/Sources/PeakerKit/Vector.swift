@@ -55,6 +55,11 @@ public struct Quaternion: Sendable, Hashable {
         self.x = x; self.y = y; self.z = z; self.w = w
     }
 
+    /// Angle (radians) of the rotation between two unit quaternions; q and -q are the same rotation.
+    public func angle(to q: Quaternion) -> Double {
+        2 * acos(min(1, abs(x * q.x + y * q.y + z * q.z + w * q.w)))
+    }
+
     /// Rotate `v` by this quaternion (q v q*).
     public func act(_ v: Vec3) -> Vec3 {
         let u = Vec3(x, y, z)

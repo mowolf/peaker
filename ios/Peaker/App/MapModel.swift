@@ -315,10 +315,14 @@ final class MapModel {
                 var camera = self.camera
                 camera.heading += Float(now.timeIntervalSince(last)) * 3  // degrees per second
                 last = now
+                if self.pausesCinematic { continue }
                 self.camera = camera.clamped()
             }
         }
     }
+
+    /// The start animation stands still (it saves power) until this is off again.
+    @ObservationIgnored var pausesCinematic = false
 
     func stopCinematic() {
         guard isCinematic else { return }

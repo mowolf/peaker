@@ -12,6 +12,8 @@ import UIKit
 struct FinderSceneView: UIViewRepresentable {
     let camera: SceneCamera
     let entities: [ModelEntity]
+    /// Render with fewer pixels (the phone is hot or in Low Power Mode).
+    let savesPower: Bool
     /// Takes pictures of this view (for the saved picture of the finder, R-6).
     var snapshotter: FinderSnapshotter?
 
@@ -40,6 +42,7 @@ struct FinderSceneView: UIViewRepresentable {
 
     func updateUIView(_ view: ARView, context: Context) {
         snapshotter?.view = view
+        view.setRenderScale(displayScale: context.environment.displayScale, savesPower: savesPower)
         let c = context.coordinator
         let wanted = entities
         if wanted.map(ObjectIdentifier.init) != c.shown.map(ObjectIdentifier.init) {
@@ -55,6 +58,15 @@ struct FinderSceneView: UIViewRepresentable {
             c.lens = lens
         }
         c.cameraEntity.look(at: camera.target, from: camera.eye, upVector: camera.up, relativeTo: nil)
+    }
+}
+
+extension ARView {
+    /// RealityKit draws every frame, also when nothing moves, and has no setting for the frame rate: fewer pixels
+    /// are the way to spare the GPU. Set only when it changes.
+    func setRenderScale(displayScale: CGFloat, savesPower: Bool) {
+        let scale = savesPower ? min(displayScale, 2) : displayScale
+        if contentScaleFactor != scale { contentScaleFactor = scale }
     }
 }
 

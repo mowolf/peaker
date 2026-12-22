@@ -18,6 +18,7 @@ final class AppModel {
     let horizonStore: HorizonStore
     /// Climbed peaks, wishlist and diary entries (Markdown files in Documents).
     let peakBook = PeakBook()
+    let power = PowerState()
     /// What earlier imports read, and the automatic check for new Apple Health workouts.
     let imports = TourImports()
     /// The 3D map (kept while closed, so reopening shows the same place at once).
@@ -515,6 +516,7 @@ final class AppModel {
             self.setFieldOfView(self.fieldOfView)
         }
         camera.prepare()
+        setFieldOfView(fieldOfView)
         setFollowing(true)  // the peak finder starts with automatic direction when the device has the sensors
         setActive(screen == .finder)  // sensors run only in the peak finder (the app starts on the map)
         // Catalog and first view at the same time (the catalog only needs the network).
@@ -609,6 +611,8 @@ final class AppModel {
         } else {
             fieldOfView = min(max(value, 10), 120)
         }
+        // About one pixel: the long side has ~2,000–2,900 of them.
+        motion.tolerance = fieldOfView / 2000 * .pi / 180
     }
 
     /// App became active / inactive: pause or resume camera and motion sensors without changing the modes.
