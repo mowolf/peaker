@@ -312,8 +312,8 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
       `EntryPhotos`)* Store them next to the entries in `images/` (HEIC, max size setting) and insert a relative Markdown link.
 - [ ] **I-3** Privacy: remove EXIF location by default, with a setting to keep it. *(location always removed; the
       setting is open)*
-- [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak. *(thumbnails are kept in memory while the
-      app runs; no disk cache or gallery yet)*
+- [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak. *(cache done: `ThumbnailFiles`; the
+      gallery is open: docs/huts-photos-plan.md)*
 - [ ] **I-5** Delete photos with their entry; find unused photos. *(deleted with the entry and when removed in the
       editor, unless another entry links them; finding unused photos is open)*
 
