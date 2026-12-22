@@ -29,6 +29,26 @@ struct PeakEntryTests {
             """)
     }
 
+    @Test func importedFromRoundTripsAndStaysUntouched() {
+        var entry = PeakEntry(date: DayDate("2026-08-14"), status: .summited, peaks: [])
+        entry.importedFrom = ["health:0A1B", "Strava/activities/12.gpx.gz", "file:Tour, 2019.gpx#1200"]
+        let text = entry.markdown()
+        #expect(text == """
+            ---
+            date: 2026-08-14
+            status: summited
+            imported_from: [health:0A1B, Strava/activities/12.gpx.gz, "file:Tour, 2019.gpx#1200"]
+            ---
+
+            """)
+        var read = PeakEntry(markdown: text)
+        #expect(read.importedFrom == entry.importedFrom)
+        // Editing something else keeps the line as written.
+        read.date = DayDate("2026-08-15")
+        #expect(read.markdown().contains("imported_from: [health:0A1B, Strava/activities/12.gpx.gz, \"file:Tour, 2019.gpx#1200\"]"))
+        #expect(PeakEntry(markdown: read.markdown()).importedFrom == entry.importedFrom)
+    }
+
     @Test func wishlistEntryHasNoDateAndNoBody() {
         let entry = PeakEntry(date: nil, status: .planned, peaks: [PeakEntry.Peak(id: "osm:n42", name: "Piz Palü")])
         #expect(entry.markdown() == "---\nstatus: planned\npeaks:\n  - id: osm:n42\n    name: Piz Palü\n---\n")

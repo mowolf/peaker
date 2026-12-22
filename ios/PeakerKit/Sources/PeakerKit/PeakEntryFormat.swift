@@ -18,11 +18,12 @@ struct FrontMatter: Sendable, Equatable {
     var companions: [String]
     var tags: [String]
     var tour: PeakEntry.Tour
+    var importedFrom: [String]
 }
 
 extension PeakEntry {
     static let knownKeys = ["date", "status", "peaks", "companions", "tags", "weather", "temperature", "ascent", "descent",
-                            "distance", "time", "moving_time", "huts", "difficulty", "track"]
+                            "distance", "time", "moving_time", "huts", "difficulty", "track", "imported_from"]
 
     // MARK: - Reading
 
@@ -44,10 +45,12 @@ extension PeakEntry {
         let companions = byKey["companions"].map(Self.stringList) ?? []
         let tags = EntryTags.cleaned(byKey["tags"].map(Self.stringList) ?? [])
         let tour = Self.tour(byKey)
+        let importedFrom = byKey["imported_from"].map(Self.stringList) ?? []
 
         self.init(date: date, status: status, peaks: peaks, companions: companions, tags: tags, tour: tour, body: body)
+        self.importedFrom = importedFrom
         source = FrontMatter(blocks: blocks, date: date, status: status, peaks: peaks, companions: companions,
-                             tags: tags, tour: tour)
+                             tags: tags, tour: tour, importedFrom: importedFrom)
     }
 
     private static func tour(_ byKey: [String: FrontMatter.Block]) -> Tour {
@@ -322,6 +325,7 @@ extension PeakEntry {
         case "huts": tour.huts == source.tour.huts
         case "difficulty": tour.difficulty == source.tour.difficulty
         case "track": tour.track == source.tour.track
+        case "imported_from": importedFrom == source.importedFrom
         default: true
         }
     }
@@ -337,6 +341,8 @@ extension PeakEntry {
             return Self.places("peaks", peaks)
         case "companions":
             return Self.flow("companions", companions)
+        case "imported_from":
+            return Self.flow("imported_from", importedFrom)
         case "tags":
             return Self.flow("tags", tags)
         case "weather":

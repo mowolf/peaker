@@ -103,6 +103,9 @@ public struct PeakEntry: Sendable, Equatable {
     public var tour: Tour
     /// Markdown after the front matter, as written.
     public var body: String
+    /// Where an imported tour came from (`imported_from`: the import's source keys, such as `health:<UUID>` or
+    /// `Strava/activities/123.gpx.gz`), so a later import knows the tour even after its date or peaks were edited.
+    public var importedFrom: [String] = []
     /// The front matter as read, so writing can keep what the app didn't change. Nil for new entries.
     var source: FrontMatter?
 

@@ -68,8 +68,9 @@ files, the same as hand-written ones, so the import adds no new storage.
       time per tour, and check the ascent values against the services'.
 - [ ] **H-8** komoot → Apple Health: does komoot save routes there? If not, the guide should say "GPX per tour" only.
 - [ ] **H-9** Huts along the imported tracks (`HutsAlongTrack`; left out for speed: one more query per tour).
-- [ ] **H-10** Re-import without duplicates when an entry was edited (the date or peaks changed): store the source
-      ID (`source: strava:123`) as a front-matter key.
+- [x] **H-10** Re-import without duplicates when an entry was edited (the date or peaks changed): the import's
+      source keys are stored as `imported_from: [health:<UUID>, …]` in the entry's front matter, and a tour with one
+      of those keys counts as already in the peak book, whatever was edited since.
 - [ ] **H-11** "Open in Peaker" for GPX/FIT shared from other apps (also L-8).
 - [ ] **H-12** Planned routes (GPX without times) as wishlist entries instead of being left unpicked.
 - [x] **H-13** Tours without a summit: hikes, mountaineering, climbing, ski and snowshoe tours are shown and picked

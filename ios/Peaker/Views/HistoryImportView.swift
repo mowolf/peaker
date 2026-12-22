@@ -172,7 +172,8 @@ final class HistoryImporter {
         scanCompleted = false
         record = app.imports
         known = app.peakBook.entries.map { stored in
-            HistoryImport.Known(date: stored.entry.date, peakIDs: Set(stored.peakIDs), distance: stored.entry.tour.distance)
+            HistoryImport.Known(date: stored.entry.date, peakIDs: Set(stored.peakIDs), distance: stored.entry.tour.distance,
+                                sources: Set(stored.entry.importedFrom))
         }
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -203,7 +204,8 @@ final class HistoryImporter {
 
     private func add(_ candidate: HistoryCandidate) {
         var c = candidate
-        c.isKnown = HistoryImport.isKnown(day: c.day, peakIDs: Set(c.peaks.map(\.id)), distance: c.stats.distance, in: known)
+        c.isKnown = HistoryImport.isKnown(day: c.day, peakIDs: Set(c.peaks.map(\.id)), distance: c.stats.distance,
+                                          sources: Set(c.keys), in: known)
         // The same tour from two sources: keep the copy with more points.
         if let i = candidates.firstIndex(where: { $0.fingerprint.isSameTour(as: c.fingerprint) }) {
             guard c.fingerprint.points > candidates[i].fingerprint.points else {
@@ -269,11 +271,14 @@ final class HistoryImporter {
                     for c in chunk {
                         // Again here: two picked tours may be the same one (and the book may have changed).
                         let ids = Set(c.peaks.map(\.id))
-                        guard !HistoryImport.isKnown(day: c.day, peakIDs: ids, distance: c.stats.distance, in: known)
+                        let sources = Set(c.keys)
+                        guard !HistoryImport.isKnown(day: c.day, peakIDs: ids, distance: c.stats.distance,
+                                                     sources: sources, in: known)
                         else { continue }
                         do {
                             try save(c, in: book, language: language)
-                            known.append(HistoryImport.Known(date: c.day, peakIDs: ids, distance: c.stats.distance))
+                            known.append(HistoryImport.Known(date: c.day, peakIDs: ids, distance: c.stats.distance,
+                                                             sources: sources))
                             imported += 1
                         } catch {
                             notSaved += 1
@@ -322,6 +327,7 @@ final class HistoryImporter {
                                              fileExtension: c.fileExtension)
             }
             entry.tour = t
+            entry.importedFrom += c.keys.filter { !entry.importedFrom.contains($0) }
             if entry.title == nil, let heading { entry.body = "# \(heading)\n\n" + entry.body }
             try book.save(planned, as: entry)
         } else {
@@ -329,6 +335,7 @@ final class HistoryImporter {
                                   body: heading.map { "# \($0)\n" } ?? "")
             entry.tour.track = try book.saveTrack(data, stem: String(entry.suggestedFileName.dropLast(3)),
                                                   fileExtension: c.fileExtension)
+            entry.importedFrom = c.keys
             try book.create(entry, resolvedIDs: c.peaks.map(\.id))
         }
     }

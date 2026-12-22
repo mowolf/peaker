@@ -216,6 +216,16 @@ struct HistoryImportTests {
         #expect(!HistoryImport.isKnown(day: DayDate(year: 2026, month: 8, day: 15), peakIDs: [], distance: 20, in: known))
         #expect(!HistoryImport.isKnown(day: nil, peakIDs: ["wd:Q1"], distance: 14, in: known))
     }
+
+    @Test func knownBySourceAfterEdits() {
+        // Imported from a Health workout, then the date and the peak were changed by hand.
+        let known = [HistoryImport.Known(date: DayDate(year: 2026, month: 8, day: 20), peakIDs: ["wd:Q9"],
+                                         distance: 5, sources: ["health:ABC"])]
+        let day = DayDate(year: 2026, month: 8, day: 14)
+        #expect(HistoryImport.isKnown(day: day, peakIDs: ["wd:Q1"], distance: 14, sources: ["health:ABC"], in: known))
+        #expect(HistoryImport.isKnown(day: nil, peakIDs: [], distance: 14, sources: ["x", "health:ABC"], in: known))
+        #expect(!HistoryImport.isKnown(day: day, peakIDs: ["wd:Q1"], distance: 14, sources: ["health:DEF"], in: known))
+    }
 }
 
 private extension Int {

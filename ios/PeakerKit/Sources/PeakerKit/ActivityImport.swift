@@ -309,15 +309,19 @@ public enum HistoryImport {
         public var peakIDs: Set<String>
         /// Kilometres.
         public var distance: Double?
+        /// The import's source keys the entry came from (`PeakEntry.importedFrom`).
+        public var sources: Set<String>
 
-        public init(date: DayDate?, peakIDs: Set<String>, distance: Double?) {
-            self.date = date; self.peakIDs = peakIDs; self.distance = distance
+        public init(date: DayDate?, peakIDs: Set<String>, distance: Double?, sources: Set<String> = []) {
+            self.date = date; self.peakIDs = peakIDs; self.distance = distance; self.sources = sources
         }
     }
 
-    /// Already in the peak book: an entry of the same day with one of the same peaks, or (tours without a peak)
-    /// of about the same distance.
-    public static func isKnown(day: DayDate?, peakIDs: Set<String>, distance: Double, in known: [Known]) -> Bool {
+    /// Already in the peak book: an entry imported from the same source (whatever was edited since), or of the same
+    /// day with one of the same peaks, or (tours without a peak) of about the same distance.
+    public static func isKnown(day: DayDate?, peakIDs: Set<String>, distance: Double, sources: Set<String> = [],
+                               in known: [Known]) -> Bool {
+        if !sources.isEmpty, known.contains(where: { !$0.sources.isDisjoint(with: sources) }) { return true }
         guard let day else { return false }
         return known.contains { k in
             guard k.date == day else { return false }
