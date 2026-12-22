@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import HealthKit
 import PeakerKit
+import UIKit
 import UniformTypeIdentifiers
 
 // Where a tour history comes from (docs/history-import-plan.md): files, folders and ZIP exports (Strava, Garmin,
@@ -20,19 +21,26 @@ typealias SkipActivity = @Sendable (String) -> Bool
 
 /// What a source couldn't hand over.
 struct ScanCounts: Sendable {
-    /// Files or workouts that couldn't be read.
-    var failed = 0
+    /// Files or workouts that couldn't be read, by why (shown to the user). Not remembered as read, so the next
+    /// import tries them again.
+    var failures: [String: Int] = [:]
     /// Read fine but without a track: indoor activities, empty routes.
     var empty = 0
     /// Read in an earlier import, so not read again.
     var skipped = 0
 
+    var failed: Int { failures.values.reduce(0, +) }
+
+    mutating func fail(_ reason: String, count: Int = 1) {
+        failures[reason, default: 0] += count
+    }
+
     mutating func count(_ error: Error) {
-        if ActivityFile.isEmpty(error) { empty += 1 } else { failed += 1 }
+        if ActivityFile.isEmpty(error) { empty += 1 } else { fail(error.localizedDescription) }
     }
 
     mutating func add(_ other: ScanCounts) {
-        failed += other.failed
+        failures.merge(other.failures, uniquingKeysWith: +)
         empty += other.empty
         skipped += other.skipped
     }
@@ -149,9 +157,13 @@ enum HistoryFiles {
         return try result.get()
     }
 
+    private static var unreadableZip: String { String(localized: "A ZIP archive couldn't be opened.") }
+
     private static func scanZip(_ url: URL, skip: SkipActivity, found: FoundActivity) async -> ScanCounts {
         guard let data = try? contents(of: url, mapped: true), let zip = try? ZipArchive(data) else {
-            return ScanCounts(failed: 1)
+            var counts = ScanCounts()
+            counts.fail(unreadableZip)
+            return counts
         }
         return await scanZip(zip, label: url.lastPathComponent, depth: 0, skip: skip, found: found)
     }
@@ -176,7 +188,7 @@ enum HistoryFiles {
                 if let data = try? zip.contents(of: entry), let inner = try? ZipArchive(data) {
                     counts.add(await scanZip(inner, label: label, depth: depth + 1, skip: skip, found: found))
                 } else {
-                    counts.failed += 1
+                    counts.fail(unreadableZip)
                 }
             } else if ActivityFile.isTrackFile(name) {
                 // Strava's archive: "Strava/activities/123.gpx.gz", the same in every archive of the account.
@@ -246,19 +258,7 @@ enum HealthHistory {
             let key = "health:\(workout.uuid.uuidString)"
             if skip(key) { counts.skipped += 1; continue }
             do {
-                let routes = try await HKSampleQueryDescriptor(
-                    predicates: [.sample(type: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: workout))],
-                    sortDescriptors: [SortDescriptor(\.startDate)]
-                ).result(for: store)
-                var segments: [[Track.Point]] = []
-                for case let route as HKWorkoutRoute in routes {
-                    var points: [Track.Point] = []
-                    for try await location in HKWorkoutRouteQueryDescriptor(route).results(for: store) {
-                        points.append(point(location))
-                    }
-                    segments.append(points)
-                }
-                let track = Track(type: nil, segments: segments)
+                let track = Track(type: nil, segments: try await route(of: workout, store: store))
                 // No route: indoor, or the app that wrote the workout didn't save one. Not counted: most workouts
                 // of most people are like this.
                 guard !track.isEmpty else { continue }
@@ -267,10 +267,64 @@ enum HealthHistory {
                 await found(activity, nil)
             } catch {
                 if Task.isCancelled { break }
-                counts.failed += 1
+                counts.fail(reason(error))
             }
         }
-        return (counts, newAnchor)
+        // Workouts that failed come again only without the new anchor (they aren't remembered as read).
+        return (counts, counts.failed == 0 ? newAnchor : nil)
+    }
+
+    /// The workout's route as segments (none without a route). Apple Health shares nothing while the iPhone is
+    /// locked (it locked during a long read, or the automatic check ran just before): wait until it is unlocked and
+    /// read again. Other errors get one more try (a route still being written or synced).
+    private static func route(of workout: HKWorkout, store: HKHealthStore) async throws -> [[Track.Point]] {
+        var retried = false, waits = 0
+        while true {
+            do {
+                return try await readRoute(of: workout, store: store)
+            } catch {
+                if isLocked(error), waits < 5 {
+                    waits += 1
+                    while !(await MainActor.run { UIApplication.shared.isProtectedDataAvailable }) {
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                } else if !retried {
+                    retried = true
+                    try await Task.sleep(for: .milliseconds(300))
+                } else {
+                    throw error
+                }
+            }
+        }
+    }
+
+    private static func readRoute(of workout: HKWorkout, store: HKHealthStore) async throws -> [[Track.Point]] {
+        let routes = try await HKSampleQueryDescriptor(
+            predicates: [.sample(type: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: workout))],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        ).result(for: store)
+        var segments: [[Track.Point]] = []
+        for case let route as HKWorkoutRoute in routes {
+            var points: [Track.Point] = []
+            for try await location in HKWorkoutRouteQueryDescriptor(route).results(for: store) {
+                points.append(point(location))
+            }
+            segments.append(points)
+        }
+        return segments
+    }
+
+    private static func isLocked(_ error: Error) -> Bool {
+        let e = error as NSError
+        return e.domain == HKError.errorDomain && e.code == HKError.Code.errorDatabaseInaccessible.rawValue
+    }
+
+    /// Why a workout couldn't be read, in words for the summary.
+    private static func reason(_ error: Error) -> String {
+        if isLocked(error) {
+            return String(localized: "The iPhone was locked: Apple Health shares no data then.")
+        }
+        return String(localized: "Apple Health: \(error.localizedDescription)")
     }
 
     private static func point(_ l: CLLocation) -> Track.Point {

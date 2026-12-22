@@ -80,8 +80,11 @@ final class HistoryImporter {
     private(set) var candidates: [HistoryCandidate] = []
     var selected: Set<String> = []
     private(set) var source = Source.files
-    /// Files or workouts that couldn't be read (or entries that couldn't be written).
-    private(set) var failed = 0
+    /// Files or workouts that couldn't be read, by why (`ScanCounts.failures`).
+    private(set) var failures: [String: Int] = [:]
+    var failed: Int { failures.values.reduce(0, +) }
+    /// Picked tours that couldn't be written to the peak book.
+    private(set) var notSaved = 0
     /// Files without a track (indoor activities).
     private(set) var empty = 0
     /// Read in an earlier import and skipped.
@@ -139,7 +142,8 @@ final class HistoryImporter {
         let newest = candidates.compactMap(\.start).max()
         record.update { log in
             log.record(keys: candidates.flatMap(\.keys), newest: newest, source: source == .health ? "health" : "files")
-            if source == .health, scanCompleted, let healthAnchor { log.healthAnchor = healthAnchor }
+            // Not past workouts that failed: the next import reads them again.
+            if source == .health, scanCompleted, failed == 0, let healthAnchor { log.healthAnchor = healthAnchor }
         }
         self.record = nil  // once
     }
@@ -160,7 +164,7 @@ final class HistoryImporter {
         task?.cancel()
         candidates = []
         selected = []
-        failed = 0
+        failures = [:]
         empty = 0
         skipped = 0
         error = nil
@@ -182,7 +186,7 @@ final class HistoryImporter {
                                                                         tiles: tiles, folder: folder)
                         await self.add(candidate)
                     } catch {
-                        await self.countFailure()
+                        await self.countFailure(error)
                     }
                 }
                 await self.finishScan(counts)
@@ -219,11 +223,14 @@ final class HistoryImporter {
         if c.isPickedByDefault { selected.insert(c.id) }
     }
 
-    private func countFailure() { failed += 1 }
+    private func countFailure(_ error: Error) {
+        let reason = String(localized: "The track couldn't be stored for review: \(error.localizedDescription)")
+        failures[reason, default: 0] += 1
+    }
 
     private func finishScan(_ counts: ScanCounts) {
         guard phase == .scanning else { return }  // cancelled and closed meanwhile
-        failed += counts.failed
+        failures.merge(counts.failures, uniquingKeysWith: +)
         empty += counts.empty
         skipped += counts.skipped
         // "Stop and Review" leaves the rest unread: Apple Health's anchor would skip it next time.
@@ -251,7 +258,7 @@ final class HistoryImporter {
         processed = 0
         imported = 0
         phase = .importing
-        failed = 0
+        notSaved = 0
         task = Task { [self] in
             // In batches: the peak book is redrawn once per batch, and the progress shows in between.
             var rest = chosen[...]
@@ -269,7 +276,7 @@ final class HistoryImporter {
                             known.append(HistoryImport.Known(date: c.day, peakIDs: ids, distance: c.stats.distance))
                             imported += 1
                         } catch {
-                            failed += 1
+                            notSaved += 1
                         }
                     }
                 }
@@ -371,6 +378,12 @@ struct HistoryImportView: View {
                 }
         }
         .interactiveDismissDisabled(importer.phase != .start && importer.phase != .done)
+        // Reading thousands of workouts takes minutes; the screen stays on meanwhile (a locked iPhone pauses Apple
+        // Health).
+        .onChange(of: importer.phase, initial: true) { _, phase in
+            UIApplication.shared.isIdleTimerDisabled = phase == .scanning || phase == .importing
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
     @ViewBuilder
@@ -396,7 +409,7 @@ struct HistoryImportView: View {
             ContentUnavailableView {
                 Label("^[\(importer.imported) tour](inflect: true) imported", systemImage: "checkmark.circle")
             } description: {
-                Text(importer.failed > 0 ? "\(importer.failed) couldn't be saved." : "They're in your peak book, with their tracks.")
+                Text(importer.notSaved > 0 ? "\(importer.notSaved) couldn't be saved." : "They're in your peak book, with their tracks.")
             } actions: {
                 Button("Done") { dismiss() }
                     .buttonStyle(.glassProminent)
@@ -532,7 +545,14 @@ private struct HistoryReview: View {
             Section {
                 Toggle("Show all activities", isOn: $showsAll.animation())
             } footer: {
-                Text(summary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(summary)
+                    // Why some couldn't be read, most frequent first.
+                    let reasons = importer.failures.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                    ForEach(Array(reasons.prefix(5)), id: \.key) { item in
+                        Text(verbatim: "\(item.value) × \(item.key)")
+                    }
+                }
             }
             ForEach(years, id: \.self) { year in
                 Section(year) {
@@ -609,7 +629,10 @@ private struct HistoryReview: View {
         var parts = [String(localized: "\(all.count) tours found") + ", " + String(localized: "\(withSummit) with a summit.")]
         let known = all.count(where: { $0.isKnown })
         if known > 0 { parts.append(String(localized: "\(known) are already in your peak book.")) }
-        if importer.failed > 0 { parts.append(String(localized: "\(importer.failed) couldn't be read.")) }
+        if importer.failed > 0 {
+            parts.append(String(localized: "\(importer.failed) couldn't be read."))
+            parts.append(String(localized: "The next import tries them again."))
+        }
         if importer.empty > 0 { parts.append(String(localized: "\(importer.empty) had no track (indoor activities).")) }
         if importer.skipped > 0 { parts.append(String(localized: "\(importer.skipped) read before were skipped.")) }
         if model.packs.installed.isEmpty { parts.append(String(localized: "Download countries to find the peaks on your tours.")) }
