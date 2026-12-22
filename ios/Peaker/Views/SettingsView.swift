@@ -49,10 +49,17 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Use mobile data", isOn: $settings.allowsMobileDataDownloads)
+                    Toggle("Update countries automatically", isOn: $settings.autoUpdatePacks)
+                        .onChange(of: settings.autoUpdatePacks) { _, on in
+                            if on { model.updatePacksAutomatically() }
+                        }
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("Off: countries download only over Wi-Fi (not over mobile data, a personal hotspot or in Low Data Mode). Countries are often several hundred MB. You can still allow mobile data for a single download.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Off: countries download only over Wi-Fi (not over mobile data, a personal hotspot or in Low Data Mode). Countries are often several hundred MB. You can still allow mobile data for a single download.")
+                        Text("Updates of downloaded countries (new peaks and huts) download over Wi-Fi only, and only what changed.")
+                    }
                 }
 
                 Section("Units") {
@@ -118,6 +125,12 @@ private struct OfflineDataRow: View {
         return String(localized: "\(downloaded) countries") + " · " + size
     }
 
+    /// Updates waiting (not running): shown on the row, so they aren't only found inside Offline data.
+    private var waitingUpdates: Int {
+        let packs = model.packs
+        return packs.updatesAvailable.count(where: { packs.downloads[$0.code] == nil })
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "arrow.down.circle")
@@ -128,6 +141,15 @@ private struct OfflineDataRow: View {
                 Text(summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if !model.packs.automaticUpdates.isEmpty {
+                    Text("Updating downloaded countries…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if waitingUpdates > 0 {
+                    Text("\(waitingUpdates) updates available")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.orange)
+                }
             }
             Spacer()
             Image(systemName: "chevron.right")

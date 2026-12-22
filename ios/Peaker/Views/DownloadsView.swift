@@ -73,10 +73,15 @@ struct DownloadsView: View {
                 }
             }
         } footer: {
-            if !packs.updatesAvailable.isEmpty {
-                Text("Newer data is available (e.g. huts for the peak book). Updating downloads only what changed.")
-            } else if packs.downloadedBytes > 0 {
-                Text("\(ByteCountFormatter.string(fromByteCount: Int64(packs.downloadedBytes), countStyle: .file)) used")
+            VStack(alignment: .leading, spacing: 4) {
+                if !packs.updatesAvailable.isEmpty {
+                    Text("Newer data is available (e.g. huts for the peak book). Updating downloads only what changed.")
+                } else if packs.downloadedBytes > 0 {
+                    Text("\(ByteCountFormatter.string(fromByteCount: Int64(packs.downloadedBytes), countStyle: .file)) used")
+                }
+                if !packs.installed.isEmpty, let checked = packs.lastCatalogCheck {
+                    Text("Checked for updates \(checked, format: .relative(presentation: .named)).")
+                }
             }
         }
     }

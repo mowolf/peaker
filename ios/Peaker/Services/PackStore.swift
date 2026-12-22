@@ -64,6 +64,10 @@ final class PackStore {
     private(set) var catalog: Catalog?
     private(set) var catalogError: String?
     private(set) var isLoadingCatalog = false
+    /// When the catalog was last fetched (its saved copy's date at launch).
+    private(set) var lastCatalogCheck: Date?
+    /// Countries being updated by `installUpdates` (not started by the user).
+    private(set) var automaticUpdates: Set<String> = []
     private(set) var downloads: [String: DownloadState] = [:]
     /// Bumped whenever installed data changes, so the viewer knows to recompute.
     private(set) var version = 0
@@ -122,6 +126,8 @@ final class PackStore {
         }
         if let data = try? Data(contentsOf: catalogFile) {
             catalog = try? Catalog.decode(data)
+            lastCatalogCheck = (try? catalogFile.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate
         }
         if let data = try? Data(contentsOf: checksumsFile),
            let sums = try? JSONDecoder().decode([String: [String: String]].self, from: data) {
@@ -239,12 +245,29 @@ final class PackStore {
             let oldLand: [String: String]? = catalog?.landTiles
             catalog = fresh
             catalogError = nil
+            lastCatalogCheck = Date()
             try? data.write(to: catalogFile, options: .atomic)
             // Only the land tiles affect the terrain (sea vs. missing data): recompute only if they changed,
             // not on every launch.
             if oldLand != fresh.landTiles { version += 1 }
         } catch {
             catalogError = error.localizedDescription
+        }
+    }
+
+    /// Fetch the catalog again when the last check is older than `maxAge` (or failed).
+    func refreshCatalogIfStale(maxAge: TimeInterval = 6 * 3600) async {
+        guard !isLoadingCatalog else { return }
+        if let lastCatalogCheck, catalogError == nil, Date().timeIntervalSince(lastCatalogCheck) < maxAge { return }
+        await refreshCatalog()
+    }
+
+    /// Start updating every installed country the catalog has newer data for (O-7), over Wi-Fi only: a download
+    /// that would need mobile data waits for Wi-Fi. Only what changed is downloaded (`startInstall`).
+    func installUpdates() {
+        for entry in updatesAvailable where downloads[entry.code] == nil && downloadTasks[entry.code] == nil {
+            automaticUpdates.insert(entry.code)
+            startInstall(entry, allowsMobileData: false)
         }
     }
 
@@ -309,6 +332,7 @@ final class PackStore {
     // task group made the Swift 6.2 compiler hang (SIL ClosureLifetimeFixup pass).
     private func install(_ entry: Catalog.CountryEntry, allowsMobileData: Bool) async {
         defer {
+            automaticUpdates.remove(entry.code)
             downloadTasks[entry.code] = nil
             pending[entry.code] = nil
             savePending()
@@ -331,6 +355,10 @@ final class PackStore {
             saveChecksums()
             BackgroundDownloader.shared(allowsMobileData: allowsMobileData).cancel(group: entry.code)
             if Self.isCancellation(error) {
+                downloads[entry.code] = nil
+            } else if automaticUpdates.contains(entry.code) {
+                // An automatic update that failed (e.g. Wi-Fi gone) shows no error: the next check tries again,
+                // and the installed version keeps working.
                 downloads[entry.code] = nil
             } else if PackDownloader.isRefusedForMobileData(error) {
                 downloads[entry.code]?.error = PackError.needsWiFi.localizedDescription

@@ -180,7 +180,10 @@ private struct SensorLifecycle: ViewModifier {
         content
             .onChange(of: scenePhase) { _, phase in
                 model.setActive(phase == .active && model.screen == .finder)
-                if phase == .active { model.imports.checkAutomatically(app: model) }
+                if phase == .active {
+                    model.imports.checkAutomatically(app: model)
+                    model.updatePacksAutomatically()
+                }
             }
             .onChange(of: model.screen) { _, screen in model.setActive(screen == .finder) }
             .onAppear { model.setActive(model.screen == .finder) }

@@ -179,9 +179,10 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **O-5** *(TileLedger: also protects tiles of running downloads; unused tiles removed at launch)* Shared tile
       store with reference counting, so deleting a country only removes tiles no other installed pack uses.
 - [x] **O-6** Storage overview (used space per country) and delete.
-- [ ] **O-7** *(partly: stored tiles have recorded checksums, so a changed tile is downloaded again when a pack
-      is installed; no update check for installed packs / peak DBs yet)* Dataset updates: compare versions and
-      download only changed files (mostly the peak DBs).
+- [x] **O-7** Dataset updates: compare versions and download only changed files (mostly the peak DBs). *(the
+      catalog is checked at launch and when the app comes back, at most every 6 h; with "Update countries
+      automatically" (on by default) newer countries download in the background over Wi-Fi only; otherwise the
+      Settings row shows "N updates available"; Offline data says when it last checked)*
 - [x] **O-8** Handle a missing pack gracefully: show "download Switzerland to see peaks here" instead of an empty screen.
 
 ## Milestone 9 — V1 polish & release

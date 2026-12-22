@@ -524,6 +524,17 @@ final class AppModel {
         await catalog
         await book
         imports.checkAutomatically(app: self)
+        updatePacksAutomatically()
+    }
+
+    /// Look for newer data of the downloaded countries (at most every few hours) and, with the setting on and on
+    /// Wi-Fi, update them in the background (O-7). Otherwise Offline data offers the updates.
+    func updatePacksAutomatically() {
+        Task {
+            await packs.refreshCatalogIfStale()
+            guard settings.autoUpdatePacks, network.isUnmetered else { return }
+            packs.installUpdates()
+        }
     }
 
     /// Turn automatic direction (gyro + compass) on or off. Turning it off keeps the current view.

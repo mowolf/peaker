@@ -96,6 +96,8 @@ final class AppSettings {
     var mapTracks: Bool { didSet { defaults.set(mapTracks, forKey: "mapTracks") } }
     /// Look for new Apple Health workouts when the app opens, and offer them for import.
     var autoImportHealth: Bool { didSet { defaults.set(autoImportHealth, forKey: "autoImportHealth") } }
+    /// Update downloaded countries when the catalog has newer data, over Wi-Fi (O-7).
+    var autoUpdatePacks: Bool { didSet { defaults.set(autoUpdatePacks, forKey: "autoUpdatePacks") } }
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
@@ -118,6 +120,7 @@ final class AppSettings {
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
         mapTracks = defaults.object(forKey: "mapTracks") as? Bool ?? true
         autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
+        autoUpdatePacks = defaults.object(forKey: "autoUpdatePacks") as? Bool ?? true
     }
 
     /// Language for peak names: the device's language (OSM/Wikidata `name:<code>`).
