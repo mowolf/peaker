@@ -145,7 +145,7 @@ struct AppSheets: ViewModifier {
     }
 }
 
-/// Orientation, sun refresh, recomputing on setting and pack changes, pausing in the background.
+/// Orientation, recomputing on setting and pack changes, pausing in the background.
 private struct ViewerLifecycle: ViewModifier {
     @Environment(AppModel.self) private var model
 

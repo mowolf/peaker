@@ -258,6 +258,7 @@ final class PeakBook {
         let url = folder.appendingPathComponent(stored.fileName)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         let photos = EntryPhotos.paths(in: stored.entry.body)
+        unmatched.remove(stored.fileName)
         changed { $0.removeAll { $0.fileName == stored.fileName } }
         for path in photos { deletePhotoIfUnused(path) }
     }

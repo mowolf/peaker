@@ -6,8 +6,9 @@ import os
 enum Signposts {
     private static let subsystem = "com.moritzwolf.peaker"
 
-    /// Begin an interval with `beginInterval(_:)`, end it with `endInterval(_:_:)` under the same name.
-    static var poster: OSSignposter { OSSignposter(subsystem: subsystem, category: .pointsOfInterest) }
+    /// Begin an interval with `beginInterval(_:)`, end it with `endInterval(_:_:)` under the same name. (A cheap
+    /// value made per use: the interval's state carries its ID.)
+    static var signposter: OSSignposter { OSSignposter(subsystem: subsystem, category: .pointsOfInterest) }
 
     /// Log how much memory the app may still use before iOS ends it, after `moment`.
     static func logMemory(_ moment: String) {

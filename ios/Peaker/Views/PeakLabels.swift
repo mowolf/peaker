@@ -19,7 +19,7 @@ enum PeakLabelText {
 
     /// Width of a label's text as drawn by `text` (name + " " + detail).
     /// Character counts are far off for non-Latin scripts and wide letters.
-    static func textWidth(name: String, detail: String) -> Double {
+    private static func textWidth(name: String, detail: String) -> Double {
         let nameWidth = (name as NSString).size(withAttributes: [.font: nameFont]).width
         let detailWidth = ((" " + detail) as NSString).size(withAttributes: [.font: detailFont]).width
         return Double((nameWidth + detailWidth).rounded(.up))

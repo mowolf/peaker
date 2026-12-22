@@ -638,13 +638,15 @@ final class AppModel {
 
     /// The viewpoint's time zone for the sun's times and the 3D terrain's light: the phone's for the GPS position,
     /// the place's for a fixed or picked one (Apple's geocoder; offline, whole hours from the longitude).
-    func updateTimeZone() async {
+    func updateTimeZone() {
         guard let place = fixedViewpoint else { return applyTimeZone(.current) }
         if let zone = place.timeZone { return applyTimeZone(zone) }
         let c = place.coordinate
-        let zone = await countryLocator.timeZone(at: c) ?? Sun.approximateTimeZone(longitude: c.longitude)
-        guard fixedViewpoint?.coordinate == c else { return }  // another place meanwhile
-        applyTimeZone(zone)
+        Task {
+            let zone = await countryLocator.timeZone(at: c) ?? Sun.approximateTimeZone(longitude: c.longitude)
+            guard fixedViewpoint?.coordinate == c else { return }  // another place meanwhile
+            applyTimeZone(zone)
+        }
     }
 
     private func applyTimeZone(_ zone: TimeZone) {
@@ -670,7 +672,7 @@ final class AppModel {
     /// Nothing to compute before the first GPS fix (unless a fixed viewpoint is chosen).
     func recompute(force: Bool = false) async {
         guard let viewpoint = currentViewpoint else { return }
-        Task { await updateTimeZone() }
+        updateTimeZone()
         let request = HorizonStore.Request(viewpoint: viewpoint, accuracy: positionAccuracy,
                                            maxDistance: settings.maxDistanceKm * 1000, eyeHeight: settings.eyeHeight,
                                            packVersion: packs.version)

@@ -75,11 +75,11 @@ final class HorizonStore {
         while let job = next {
             pending = nil
             let loader = tileLoader
-            let signpost = Signposts.poster.beginInterval("Horizon")
+            let signpost = Signposts.signposter.beginInterval("Horizon")
             let output = await Task.detached(priority: .userInitiated) {
                 await Self.compute(job.request, packs: job.packs, loader: loader)
             }.value
-            Signposts.poster.endInterval("Horizon", signpost)
+            Signposts.signposter.endInterval("Horizon", signpost)
             // Always newer than what's on screen, so show it even if another request is waiting.
             apply(output, for: job.request)
             next = pending

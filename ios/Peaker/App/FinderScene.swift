@@ -136,8 +136,8 @@ final class FinderScene {
     // MARK: - Building
 
     private func build(_ key: Key, packs: PackSnapshot) async {
-        let signpost = Signposts.poster.beginInterval("Finder terrain")
-        defer { Signposts.poster.endInterval("Finder terrain", signpost) }
+        let signpost = Signposts.signposter.beginInterval("Finder terrain")
+        defer { Signposts.signposter.endInterval("Finder terrain", signpost) }
         let frame = MapFrame(center: key.center, exaggeration: 1, curvature: true)
         let regionalSize = min(2_000_000, max(160_000, key.maxDistance * 2.1))
         let requests: [MapTerrain.Request] = [
@@ -290,8 +290,8 @@ final class FinderScene {
                 guard !Task.isCancelled else { return }
             }
             let sun = Sun.position(at: date, coordinate: key.center)
-            let signpost = Signposts.poster.beginInterval("Finder shadows")
-            defer { Signposts.poster.endInterval("Finder shadows", signpost) }
+            let signpost = Signposts.signposter.beginInterval("Finder shadows")
+            defer { Signposts.signposter.endInterval("Finder shadows", signpost) }
             for (index, grid) in grids.enumerated() {
                 let samples = Self.shadowSamples[min(index, Self.shadowSamples.count - 1)]
                 let mask = await Self.shadowMask(grid, samples: samples, layers: grids, azimuth: sun.azimuth,
