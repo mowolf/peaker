@@ -347,8 +347,10 @@ Still open:
       time the app came back to the foreground. Now only new and changed files (by modification date) are read and
       matched; all of them again only when the installed peak data changes. Entries saved with edited peaks are
       matched again at the next reload.
-- [ ] **RV-6** Measure on a device (with M-7c and V-3): memory with the map and the 3D finder after RV-2, frame
-      rate in follow mode with the 3D terrain, the time the cast shadows take.
+- [ ] **RV-6** *(prepared: `Signposts` marks the horizon, map layer, finder terrain and finder shadow builds as
+      intervals in Instruments' Points of Interest, and logs the memory left after the big builds in the console,
+      category `memory`)* Measure on a device (with M-7c and V-3): memory with the map and the 3D finder after
+      RV-2, frame rate in follow mode with the 3D terrain, the time the cast shadows take.
 - [x] **RV-7** Large files split: `MapScreen.swift` (~1,000 → ~620 lines) into `MapControls` (top and bottom
       controls, layers menu), `MapPlacePicking` and `MapSceneView` (with the tilt gesture); the RealityKit uploads
       (meshes, images, raw textures with mip chains) from `MapModel` into `RealityResources`, shared with the

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import PeakerKit
 
 /// What the viewer shows for the current viewpoint: horizon and ridges, visible peaks, and the sun's day.
@@ -74,9 +75,11 @@ final class HorizonStore {
         while let job = next {
             pending = nil
             let loader = tileLoader
+            let signpost = Signposts.poster.beginInterval("Horizon")
             let output = await Task.detached(priority: .userInitiated) {
                 await Self.compute(job.request, packs: job.packs, loader: loader)
             }.value
+            Signposts.poster.endInterval("Horizon", signpost)
             // Always newer than what's on screen, so show it even if another request is waiting.
             apply(output, for: job.request)
             next = pending

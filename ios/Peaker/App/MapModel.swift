@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Metal
 import Observation
+import os
 import PeakerKit
 import RealityKit
 
@@ -577,6 +578,7 @@ final class MapModel {
             }
             if quick { await self.show(request, sources, .quick, packs: packs, outlines: outlines, relief: relief) }
             guard !Task.isCancelled else { return }
+            let signpost = Signposts.poster.beginInterval("Map layer")
             var terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
                                                  outlines: outlines, relief: relief)
             var entity: ModelEntity?
@@ -586,9 +588,11 @@ final class MapModel {
                 terrain?.texture = []
                 terrain?.lines = []
             }
+            Signposts.poster.endInterval("Map layer", signpost)
             guard !Task.isCancelled, self.requested[level] == request else { return }  // superseded meanwhile
             if let terrain, let entity, terrain.frame == self.frame {
                 self.install(terrain, entity: entity)
+                Signposts.logMemory("Map layer built")
                 self.setLines(contours: self.lineFlags.contours, rivers: self.lineFlags.rivers)
                 self.finish(request, installed: true)
             } else {
