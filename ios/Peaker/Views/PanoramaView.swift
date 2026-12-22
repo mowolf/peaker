@@ -10,6 +10,8 @@ struct PanoramaView: View {
     /// Per-result label data and the label rows of the last frame (not observed: no redraws).
     @State private var labelMemory = LabelMemory()
     @State private var labelRows = LabelRows()
+    @State private var snapshotter = FinderSnapshotter()
+    @Environment(\.displayScale) private var displayScale
 
     /// A visible peak's label, prepared once per horizon result (or units/language change), not every frame.
     struct LabelEntry {
@@ -62,26 +64,13 @@ struct PanoramaView: View {
             ZStack {
                 // "3D terrain": the landscape itself instead of the outlines, once built.
                 if let terrainCamera {
-                    FinderSceneView(camera: terrainCamera, entities: model.finderScene.entities)
+                    FinderSceneView(camera: terrainCamera, entities: model.finderScene.entities, snapshotter: snapshotter)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
                 Canvas(rendersAsynchronously: false) { context, size in
-                    if let horizon = model.horizonStore.horizon {
-                        if let day = sun.day {
-                            drawSun(&context, day: day, at: sun, horizon: horizon, pose: pose, size: size)
-                        }
-                        if terrainCamera == nil {
-                            if !cameraVisible {
-                                drawTerrain(&context, horizon: horizon, pose: pose, size: size)
-                            }
-                            drawRidges(&context, horizon: horizon, pose: pose, size: size)
-                        }
-                    }
-                    drawLabels(&context, labels: labels)
-                    if let target = model.searchTarget {
-                        drawSearchTarget(&context, target: target, pose: pose, size: size)
-                    }
+                    drawOverlay(&context, size: size, pose: pose, labels: labels, sun: sun,
+                                terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible)
                 }
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
@@ -93,6 +82,7 @@ struct PanoramaView: View {
                 }
             }
             .animation(.easeOut(duration: 0.3), value: terrainCamera == nil)
+            .onChange(of: model.pictureRequest) { Task { await savePicture(size: size) } }
         }
         // Build the 3D terrain for each new result (new place, view distance or downloads) and when the style or
         // the camera changes.
@@ -112,6 +102,105 @@ struct PanoramaView: View {
                 try? await Task.sleep(for: .seconds(30))
                 model.horizonStore.tickSun()
             }
+        }
+    }
+
+    /// Everything drawn over the landscape: the sun, the outlines (unless the 3D terrain shows the landscape; filled
+    /// in when nothing else shows it), the labels and the search target.
+    private func drawOverlay(_ context: inout GraphicsContext, size: CGSize, pose: CameraPose, labels: [PlacedLabel],
+                             sun: SunState, terrainShown: Bool, fillsTerrain: Bool) {
+        if let horizon = model.horizonStore.horizon {
+            if let day = sun.day {
+                drawSun(&context, day: day, at: sun, horizon: horizon, pose: pose, size: size)
+            }
+            if !terrainShown {
+                if fillsTerrain {
+                    drawTerrain(&context, horizon: horizon, pose: pose, size: size)
+                }
+                drawRidges(&context, horizon: horizon, pose: pose, size: size)
+            }
+        }
+        drawLabels(&context, labels: labels)
+        if let target = model.searchTarget {
+            drawSearchTarget(&context, target: target, pose: pose, size: size)
+        }
+    }
+
+    // MARK: - Picture (R-6)
+
+    /// The view as it is (the camera's photo, the 3D terrain or the drawn landscape, with the same sun, outlines and
+    /// labels on top, and the place and time below), saved to Photos with the viewpoint as its place. Composed from
+    /// its parts: a screenshot of the window shows neither the camera nor the 3D terrain.
+    private func savePicture(size: CGSize) async {
+        guard model.pictureState != .saving, size.width > 0, size.height > 0 else { return }
+        model.pictureState = .saving
+        let pose = model.cameraPose(size: size)
+        let terrainCamera = sceneCamera(pose: pose, size: size)
+        let labels = layoutLabels(pose: pose, size: size)
+        let store = model.horizonStore
+        let sun = SunState(day: store.sunDay, moment: store.sunDate ?? store.sunClock, zone: store.timeZone)
+        var photo: UIImage?
+        if terrainCamera != nil {
+            photo = await snapshotter.image()
+        } else if cameraVisible {
+            photo = await model.camera.capturePhoto(rotationAngle: model.cameraRotationAngle).flatMap { UIImage(data: $0) }
+        }
+        // Without the photo or the 3D terrain's picture (it failed): the drawn landscape instead.
+        let terrainShown = terrainCamera != nil && photo != nil
+        let fillsTerrain = photo == nil
+        let picture = ZStack {
+            if let photo {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()  // as the preview shows it
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            } else {
+                SkyBackground()
+            }
+            Canvas { context, size in
+                drawOverlay(&context, size: size, pose: pose, labels: labels, sun: sun, terrainShown: terrainShown,
+                            fillsTerrain: fillsTerrain)
+            }
+            PictureCaption(place: pictureCaptionPlace, moment: sun.moment, zone: sun.zone)
+        }
+        .frame(width: size.width, height: size.height)
+
+        let renderer = ImageRenderer(content: picture)
+        renderer.scale = displayScale
+        guard let jpeg = renderer.uiImage?.jpegData(compressionQuality: 0.9) else {
+            return showPictureState(.failed(String(localized: "The picture couldn't be made.")))
+        }
+        do {
+            try await PictureSaver.save(jpeg, place: store.observer)
+            showPictureState(.saved)
+        } catch {
+            showPictureState(.failed(error.localizedDescription))
+        }
+    }
+
+    /// The viewpoint's name when one from Settings is used, else its coordinates; with the ground's height.
+    private var pictureCaptionPlace: String {
+        let store = model.horizonStore
+        var place = ""
+        if let viewpoint = model.fixedViewpoint, viewpoint.id != "picked" {
+            place = viewpoint.name
+        } else if let c = store.observer {
+            place = String(format: "%.4f° %@, %.4f° %@", abs(c.latitude), c.latitude >= 0 ? "N" : "S",
+                           abs(c.longitude), c.longitude >= 0 ? "E" : "W")
+        }
+        if let ground = store.observerGround, !place.isEmpty {
+            place += " · " + model.settings.elevation(ground)
+        }
+        return place
+    }
+
+    /// The confirmation or the error shows for a moment.
+    private func showPictureState(_ state: AppModel.PictureState) {
+        model.pictureState = state
+        Task {
+            try? await Task.sleep(for: .seconds(state == .saved ? 2 : 5))
+            if model.pictureState == state { model.pictureState = .idle }
         }
     }
 
@@ -514,6 +603,35 @@ struct PanoramaView: View {
                 return LabelEntry(visible: v, name: name, detail: detail, width: width,
                                   priority: v.peak.importance + 0.15 * closeness, mark: mark)
             }
+        }
+    }
+}
+
+/// The place and time along the bottom of a saved picture, with the app's name.
+private struct PictureCaption: View {
+    let place: String
+    let moment: Date
+    let zone: TimeZone
+
+    var body: some View {
+        VStack {
+            Spacer()
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !place.isEmpty { Text(place).font(.subheadline.weight(.semibold)) }
+                    Text(moment, format: Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: zone))
+                        .font(.caption)
+                        .opacity(0.85)
+                }
+                Spacer()
+                Text(verbatim: "Peaker").font(.caption.weight(.bold)).opacity(0.85)
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.6), radius: 3)
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 16)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
         }
     }
 }

@@ -140,7 +140,9 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **R-4** **Compass calibration**: the user drags the overlay to line it up with the real horizon. Store the offset for
       the session. Show a hint when heading accuracy is poor.
 - [x] **R-5** *(portrait + landscape panorama)* Handle portrait/landscape orientation.
-- [ ] **R-6** Freeze/snapshot: capture a photo with the overlay and save it to Photos.
+- [x] **R-6** Freeze/snapshot: capture a photo with the overlay and save it to Photos. *(shutter button on the
+      finder's right edge: the camera's photo, the 3D terrain or the drawn landscape, with the sun, outlines and
+      labels on top and the place, height and time below; saved with the viewpoint as the photo's place)*
 
 ## Milestone 7 — Manual / touch mode (V1)
 

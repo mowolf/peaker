@@ -114,6 +114,11 @@ final class AppModel {
     /// All controls hidden (layers menu › Hide interface), in the finder and on the map, except one small button
     /// that brings them back; the view itself (labels, sun, the layers' settings) stays as it is.
     var hidesInterface = false
+    /// A picture of the finder's view to save (R-6): counted up by the shutter button, made by `PanoramaView`.
+    var pictureRequest = 0
+    enum PictureState: Equatable { case idle, saving, saved, failed(String) }
+    /// Where the last picture got to (the confirmation or the error shows for a moment).
+    var pictureState = PictureState.idle
     /// The app's two modes: the 3D map (start screen) and the peak finder (camera / panorama).
     enum Screen { case map, finder }
     var screen = Screen.map

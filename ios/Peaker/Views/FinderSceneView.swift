@@ -12,6 +12,8 @@ import UIKit
 struct FinderSceneView: UIViewRepresentable {
     let camera: SceneCamera
     let entities: [ModelEntity]
+    /// Takes pictures of this view (for the saved picture of the finder, R-6).
+    var snapshotter: FinderSnapshotter?
 
     @MainActor
     final class Coordinator {
@@ -29,6 +31,7 @@ struct FinderSceneView: UIViewRepresentable {
                               .disablePersonOcclusion, .disableFaceMesh, .disableAREnvironmentLighting]
         view.isUserInteractionEnabled = false
         view.environment.background = .color(FinderScene.background)
+        snapshotter?.view = view
         let c = context.coordinator
         c.anchor.addChild(c.cameraEntity)
         view.scene.addAnchor(c.anchor)
@@ -36,6 +39,7 @@ struct FinderSceneView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ARView, context: Context) {
+        snapshotter?.view = view
         let c = context.coordinator
         let wanted = entities
         if wanted.map(ObjectIdentifier.init) != c.shown.map(ObjectIdentifier.init) {
@@ -51,5 +55,19 @@ struct FinderSceneView: UIViewRepresentable {
             c.lens = lens
         }
         c.cameraEntity.look(at: camera.target, from: camera.eye, upVector: camera.up, relativeTo: nil)
+    }
+}
+
+/// A picture of the 3D terrain as it is on screen (RealityKit renders it; a screenshot of the window wouldn't show
+/// it).
+@MainActor
+final class FinderSnapshotter {
+    weak var view: ARView?
+
+    func image() async -> UIImage? {
+        guard let view else { return nil }
+        return await withCheckedContinuation { continuation in
+            view.snapshot(saveToHDR: false) { continuation.resume(returning: $0) }
+        }
     }
 }

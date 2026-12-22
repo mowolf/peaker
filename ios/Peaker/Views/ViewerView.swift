@@ -40,6 +40,7 @@ struct ViewerView: View {
             } else {
                 controls
             }
+            PictureFeedback()
         }
         .animation(.smooth, value: noData)
         .animation(.smooth, value: model.hidesInterface)
@@ -218,8 +219,9 @@ private struct TopBar: View {
 }
 
 /// Right edge: back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so
-/// the two modes swap with taps on one spot; with the 3D terrain, its light (day and time) next to it. Kept clear of
-/// the top bar and the bottom controls (which have no room left on a phone in portrait).
+/// the two modes swap with taps on one spot; next to it the shutter (a picture of the view, R-6) and, with the 3D
+/// terrain, its light (day and time). Kept clear of the top bar and the bottom controls (which have no room left on
+/// a phone in portrait).
 private struct EdgeButtons: View {
     @Environment(AppModel.self) private var model
 
@@ -237,21 +239,73 @@ private struct EdgeButtons: View {
                 Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
             }
             .position(x: x, y: mapY)
-            if showsLight {
-                // Below the map button where there is room, else above it.
+            // Below the map button where there is room, else above it.
+            let slots = [mapY + 62, mapY - 62, mapY + 124, mapY - 124].filter { $0 >= highest && $0 <= lowest }
+            if showsLight, let y = slots.first {
                 GlassCircleButton(title: "Light", action: { model.showFinderLight = true }) {
                     Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
                 }
-                .position(x: x, y: mapY + 62 <= lowest ? mapY + 62 : mapY - 62)
+                .position(x: x, y: y)
+                .transition(.scale.combined(with: .opacity))
+            }
+            if showsShutter, let y = slots.dropFirst(showsLight ? 1 : 0).first {
+                GlassCircleButton(title: "Save picture", action: { model.pictureRequest += 1 }) {
+                    Image(systemName: "camera.aperture").font(.title3).foregroundStyle(.white)
+                }
+                .disabled(model.pictureState == .saving)
+                .position(x: x, y: y)
                 .transition(.scale.combined(with: .opacity))
             }
         }
         .animation(.smooth, value: showsLight)
+        .animation(.smooth, value: showsShutter)
+    }
+
+    /// A picture needs something to show: a computed view.
+    private var showsShutter: Bool {
+        model.horizonStore.horizon != nil && !model.horizonStore.noDataHere
     }
 
     /// The light only matters for the 3D terrain (over the camera the outlines are drawn).
     private var showsLight: Bool {
         model.settings.finderStyle == .terrain && !model.showsCamera && !model.horizonStore.noDataHere
+    }
+}
+
+/// A picture of the view being saved: a short white flash for the shutter, then "Saved to Photos" or why not.
+private struct PictureFeedback: View {
+    @Environment(AppModel.self) private var model
+    @State private var flash = 0.0
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.white.opacity(flash).ignoresSafeArea().allowsHitTesting(false)
+            if let message {
+                Label(message.text, systemImage: message.icon)
+                    .font(.callout.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 110)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.smooth, value: model.pictureState)
+        .onChange(of: model.pictureRequest) {
+            flash = 0.7
+            withAnimation(.easeOut(duration: 0.35)) { flash = 0 }
+        }
+    }
+
+    private var message: (text: String, icon: String)? {
+        switch model.pictureState {
+        case .idle, .saving: nil
+        case .saved: (String(localized: "Saved to Photos"), "checkmark.circle.fill")
+        case .failed(let reason): (reason, "exclamationmark.triangle.fill")
+        }
     }
 }
 

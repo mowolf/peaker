@@ -21,6 +21,9 @@ final class CameraService {
         let queue = DispatchQueue(label: "peaker.camera")
         /// Set and used on `queue` only.
         var device: AVCaptureDevice?
+        /// Still pictures of the finder's view (R-6); its delegate is kept here until the photo is done.
+        var photoOutput: AVCapturePhotoOutput?
+        var photoDelegate: PhotoDelegate?
         var configured = false
     }
 
@@ -104,6 +107,47 @@ final class CameraService {
         }
     }
 
+    /// A photo of what the preview shows (JPEG or HEIC data, turned like the preview); nil while the camera isn't
+    /// running.
+    func capturePhoto(rotationAngle: CGFloat) async -> Data? {
+        let capture = capture
+        return await withCheckedContinuation { continuation in
+            capture.queue.async {
+                guard let output = capture.photoOutput, capture.session.isRunning, capture.photoDelegate == nil else {
+                    return continuation.resume(returning: nil)
+                }
+                if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(rotationAngle) {
+                    connection.videoRotationAngle = rotationAngle
+                }
+                let delegate = PhotoDelegate { data in
+                    capture.queue.async { capture.photoDelegate = nil }
+                    continuation.resume(returning: data)
+                }
+                capture.photoDelegate = delegate
+                output.capturePhoto(with: AVCapturePhotoSettings(), delegate: delegate)
+            }
+        }
+    }
+
+    /// Hands the finished photo's data over once.
+    final class PhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
+        private var done: (@Sendable (Data?) -> Void)?
+
+        init(done: @escaping @Sendable (Data?) -> Void) { self.done = done }
+
+        func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+            done?(error == nil ? photo.fileDataRepresentation() : nil)
+            done = nil
+        }
+
+        func photoOutput(_ output: AVCapturePhotoOutput,
+                         didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+            // No photo at all (an error before processing): still answer.
+            done?(nil)
+            done = nil
+        }
+    }
+
     private func configureIfNeeded(thenStart start: Bool) {
         let needsConfig = !configurationRequested
         configurationRequested = true
@@ -128,6 +172,11 @@ final class CameraService {
               let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return nil }
         session.addInput(input)
         capture.device = device
+        let photo = AVCapturePhotoOutput()
+        if session.canAddOutput(photo) {
+            session.addOutput(photo)
+            capture.photoOutput = photo
+        }
         return (Double(device.activeFormat.videoFieldOfView), min(6, Double(device.maxAvailableVideoZoomFactor)))
     }
 
