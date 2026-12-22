@@ -189,7 +189,13 @@ private struct SensorLifecycle: ViewModifier {
                     model.updatePacksAutomatically()
                 }
             }
-            .onChange(of: model.screen) { _, screen in model.setActive(screen == .finder) }
+            .onChange(of: scenePhase == .background) { _, inBackground in
+                if inBackground { model.enteredBackground() } else { model.leftBackground() }
+            }
+            .onChange(of: model.screen) { _, screen in
+                model.setActive(screen == .finder)
+                model.makeRoomForMap()
+            }
             .onChange(of: model.power.savesPower, initial: true) { _, saves in
                 model.motion.savesPower = saves
                 model.map.pausesCinematic = saves

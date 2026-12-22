@@ -263,6 +263,12 @@ final class MapModel {
     }
 
     private func resetFrame(center: GeoCoordinate, exaggeration: Float) {
+        dropLayers()
+        frame = MapFrame(center: center, exaggeration: exaggeration)
+    }
+
+    /// Stop all builds and drop the flat map's layers.
+    private func dropLayers() {
         for task in tasks.values { task.cancel() }
         tasks = [:]
         requested = [:]
@@ -272,13 +278,31 @@ final class MapModel {
         prefetched = [:]
         motion = nil
         isBuilding = false
-        frame = MapFrame(center: center, exaggeration: exaggeration)
         terrains = [:]
         entities = [:]
         holeFor = [:]
         for task in holeTasks.values { task.cancel() }
         holeTasks = [:]
         holeRequested = [:]
+    }
+
+    /// Drop the layers and the globe, to free memory while the map isn't on screen. The view stays where it is; the
+    /// map builds them again when it opens. The small startup globe stays: it is made only once. Meshes and textures
+    /// go at once, even if something still holds the entities.
+    func release() {
+        let old = Array(entities.values) + [globeEntity, globePatchEntity].compactMap { $0 }
+        dropLayers()
+        globeTask?.cancel()
+        globeTask = nil
+        globeRequest = nil
+        globeKey = nil
+        globeEntity = nil
+        globePatchTask?.cancel()
+        globePatchTask = nil
+        globePatchRequest = nil
+        globePatchKey = nil
+        globePatchEntity = nil
+        for entity in old { entity.model = nil }
     }
 
     /// Ground height under a scene position from the finest layer that covers it.

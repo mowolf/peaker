@@ -117,6 +117,15 @@ final class FinderScene {
         Self.isPending = false
     }
 
+    /// Drop the layers to free memory (the finder isn't on screen; it builds them again). Their meshes and textures
+    /// go at once: a view that still holds the entities (none updates in the background) would keep them alive.
+    func release() {
+        let old = layers?.entities ?? []
+        clear()
+        skyEntity = nil
+        for entity in old { entity.model = nil }
+    }
+
     /// The scene camera for the finder's pose: at the viewpoint, at the horizon's eye height (above the near
     /// layer's surface at least), looking where the pose looks, with the same vertical field of view.
     func camera(pose: CameraPose, size: CGSize, viewpoint: GeoCoordinate, eyeHeight: Double) -> SceneCamera? {

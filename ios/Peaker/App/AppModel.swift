@@ -41,15 +41,47 @@ final class AppModel {
     }
 
     /// iOS is low on memory: drop what is rebuilt on demand (decoded tiles and land cover, the finder's 3D terrain
-    /// while it isn't shown).
+    /// or the map's layers, whichever isn't shown).
     func releaseMemory() {
-        if screen != .finder { finderScene.clear() }
-        let tiles = horizonStore.tileLoader, landCover = map.landCover, overview = map.overviewTiles
-        Task {
-            await tiles.releaseMemory()
-            await landCover.releaseMemory()
-            await overview.releaseMemory()
+        if screen == .finder { map.release() } else { finderScene.release() }
+        Task { await releaseCaches() }
+    }
+
+    private func releaseCaches() async {
+        await horizonStore.tileLoader.releaseMemory()
+        await map.landCover.releaseMemory()
+        await map.overviewTiles.releaseMemory()
+    }
+
+    @ObservationIgnored private var backgroundRelease: Task<Void, Never>?
+
+    /// In the background: free the finder's 3D terrain, the map's layers if the finder is open, and the caches, so
+    /// iOS is less likely to end the suspended app. Only after a moment: coming right back (a message, a look at another app) finds everything as it was.
+    func enteredBackground() {
+        guard backgroundRelease == nil else { return }
+        let time = BackgroundTime(name: "Free memory") { [weak self] in self?.finderScene.release() }
+        backgroundRelease = Task {
+            try? await Task.sleep(for: .seconds(15))
+            if !Task.isCancelled {
+                finderScene.release()
+                if screen == .finder { map.release() }
+                await releaseCaches()
+            }
+            time.end()
         }
+    }
+
+    /// Back in the foreground: what was freed is built again if it's on screen.
+    func leftBackground() {
+        backgroundRelease?.cancel()
+        backgroundRelease = nil
+        updateFinderScene()
+    }
+
+    /// The map was opened and has layers to build: the finder's 3D terrain (~400 MB) goes first, both together made
+    /// the app's highest memory peak. Without a build it is kept, so switching back is instant.
+    func makeRoomForMap() {
+        if screen == .map, map.isBuilding || map.sceneEntities.isEmpty { finderScene.release() }
     }
 
     /// Current interface orientation (portrait, or landscape for the wide panorama view).
