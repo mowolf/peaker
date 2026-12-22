@@ -82,6 +82,12 @@ targets:
         NSHealthUpdateUsageDescription: Peaker doesn't write to Apple Health; it only reads your workouts and their routes for your peak book.
         NSMotionUsageDescription: Peaker uses the compass and motion sensors to know where you are pointing the iPhone.
         PeakerDataURL: $(PEAKER_DATA_URL)
+        # "Open in Peaker" for tracks shared from other apps or Files (H-11): reviewed like the history import.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: GPS track
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, com.garmin.tcx, com.garmin.fit]
         # GPX/KML tracks for the peak book (file importer); declared here as iOS doesn't know them.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.topografix.gpx

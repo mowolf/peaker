@@ -527,6 +527,27 @@ final class AppModel {
         updatePacksAutomatically()
     }
 
+    /// A track opened in Peaker from another app or Files (GPX, KML, TCX, FIT; H-11): read like the history import
+    /// and shown for review, even if an earlier import read it (the review says when it's already in the peak book).
+    func openTrackFile(_ url: URL) {
+        let importer = HistoryImporter(isOpenedFile: true)
+        importer.skipsSeen = false
+        // Copies handed over by other apps land in an "Inbox" folder: not needed once read.
+        importer.onScanFinished = { _ in
+            if url.pathComponents.contains(where: { $0.hasSuffix("Inbox") }) {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        Task {
+            // Opened at launch: the peak book's entries first, so the review knows what's in it already.
+            if !peakBook.isLoaded { await peakBook.reload() }
+            importer.scanFiles([url], app: self)
+            // Shown while it reads (not its empty start page).
+            imports.pending?.cancel()
+            imports.pending = importer
+        }
+    }
+
     /// Look for newer data of the downloaded countries (at most every few hours) and, with the setting on and on
     /// Wi-Fi, update them in the background (O-7). Otherwise Offline data offers the updates.
     func updatePacksAutomatically() {

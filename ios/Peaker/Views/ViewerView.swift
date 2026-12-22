@@ -15,6 +15,10 @@ struct RootView: View {
             }
         }
         .modifier(ViewerLifecycle())
+        // GPX, KML, TCX or FIT opened in Peaker from another app or Files.
+        .onOpenURL { url in
+            if url.isFileURL { model.openTrackFile(url) }
+        }
         // Low on memory: caches go, and the finder's 3D terrain when it isn't shown (all rebuilt when needed).
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             model.releaseMemory()

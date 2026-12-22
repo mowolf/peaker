@@ -155,7 +155,7 @@ Decisions:
         both stay empty (user types them).
       - Also from the track: highest point (and whether it matches a peak of the entry), start point (for a
         future weather lookup), bounding box.
-- [x] **L-8** *(`TrackImportView.swift`: review sheet with recorded vs. map heights, fill empty or replace, date from the track; "Open in Peaker" still open)* Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
+- [x] **L-8** *(`TrackImportView.swift`: review sheet with recorded vs. map heights, fill empty or replace, date from the track; "Open in Peaker": H-11 in docs/history-import-plan.md)* Import UI: "Import track" (`.fileImporter` with GPX/KML UTTypes; declare `com.topografix.gpx`
       and KML as imported types in `project.yml`). Copies the file to `Tracks/<entry name>.gpx`, sets `track:`,
       fills ascent/descent/distance/time/moving time — overwriting only empty fields, or after asking. Shows a summary sheet
       first ("⬆️1412 ⬇️1398 · 14.3 km · 6:31 — use these?"). Also: open a GPX from Files/AirDrop/another app

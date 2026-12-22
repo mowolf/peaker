@@ -71,7 +71,9 @@ files, the same as hand-written ones, so the import adds no new storage.
 - [x] **H-10** Re-import without duplicates when an entry was edited (the date or peaks changed): the import's
       source keys are stored as `imported_from: [health:<UUID>, …]` in the entry's front matter, and a tour with one
       of those keys counts as already in the peak book, whatever was edited since.
-- [ ] **H-11** "Open in Peaker" for GPX/FIT shared from other apps (also L-8).
+- [x] **H-11** "Open in Peaker" for GPX/FIT shared from other apps (also L-8). *(Peaker is a viewer for GPX,
+      KML, TCX and FIT (`CFBundleDocumentTypes`); an opened file is reviewed in the import sheet ("Import Tour"):
+      always shown, picked unless already in the peak book, imported with its track)*
 - [ ] **H-12** Planned routes (GPX without times) as wishlist entries instead of being left unpicked.
 - [x] **H-13** Tours without a summit: hikes, mountaineering, climbing, ski and snowshoe tours are shown and picked
       even when they pass no peak (the peak book is a tour book too); runs, rides and walks only with *Show all

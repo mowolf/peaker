@@ -110,8 +110,12 @@ final class HistoryImporter {
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("HistoryImport-\(UUID().uuidString)", isDirectory: true)
 
-    init(isAutomatic: Bool = false) {
+    /// A file opened in Peaker from another app (H-11), not picked in the import sheet.
+    let isOpenedFile: Bool
+
+    init(isAutomatic: Bool = false, isOpenedFile: Bool = false) {
         self.isAutomatic = isAutomatic
+        self.isOpenedFile = isOpenedFile
     }
 
     func scanFiles(_ urls: [URL], app: AppModel) {
@@ -222,7 +226,8 @@ final class HistoryImporter {
             let at = candidates.firstIndex { ($0.start ?? .distantPast) < (c.start ?? .distantPast) } ?? candidates.endIndex
             candidates.insert(c, at: at)
         }
-        if c.isPickedByDefault { selected.insert(c.id) }
+        // An opened file was chosen on purpose: picked unless it is in the peak book already.
+        if c.isPickedByDefault || (isOpenedFile && !c.isKnown && c.day != nil) { selected.insert(c.id) }
     }
 
     private func countFailure(_ error: Error) {
@@ -357,7 +362,7 @@ struct HistoryImportView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(importer.isAutomatic ? "New Tours" : "Import History")
+                .navigationTitle(importer.isAutomatic ? "New Tours" : importer.isOpenedFile ? "Import Tour" : "Import History")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -540,7 +545,8 @@ private struct HistoryReview: View {
     @State private var showsAll = false
 
     private var shown: [HistoryCandidate] {
-        showsAll ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
+        // An opened file always shows (a run without a summit too).
+        showsAll || importer.isOpenedFile ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
     }
 
     var body: some View {
@@ -550,7 +556,9 @@ private struct HistoryReview: View {
         let years = byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
         List {
             Section {
-                Toggle("Show all activities", isOn: $showsAll.animation())
+                if !importer.isOpenedFile {
+                    Toggle("Show all activities", isOn: $showsAll.animation())
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(summary)
