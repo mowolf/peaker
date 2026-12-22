@@ -384,6 +384,36 @@ Still open:
 
 ---
 
+## Device measurements: fixes and what is left (22 Dec 2026)
+
+Done (commits on `master`):
+
+- [x] **DM-1** Peak book: an entry file that can't be read no longer loses data or photos (`22e7eda`).
+- [x] **DM-2** Finder: no redraws while the phone is still; saves power when hot or in Low Power Mode (`3471af1`).
+- [x] **DM-3** Memory: freed after 15 s in the background (1,347 → 712–790 MB) and before the map builds
+      (peak 1,826 MB, before up to 2,150 MB) (`f1f58e3`).
+- [x] **DM-4** Finder no longer starts with the outlines when the app ended in the background (`3d63082`).
+
+Open:
+
+- [ ] **DM-5** Full test run after these fixes: all PeakerKit tests (only the changed parts were rerun) and the UI
+      tests; then CI on `master` once pushed.
+- [ ] **DM-6** The memory log only writes when a build is done, so it misses the peaks: also log "MB left" during
+      the builds.
+- [ ] **DM-7** DM-2 on a phone that is really in Low Power Mode or hot (so far only with the setting forced).
+- [ ] **DM-8** Map after more than 15 s in the background with the finder open: check on a phone that it builds
+      again quickly (so far in the simulator, without downloaded data). The 1,826 MB peak was measured before the
+      map's layers were freed too: measure switching between map and finder once more.
+- [ ] **DM-9** Judge terrain, labels and shadows against real mountain photos, and at the Zugspitze (not from
+      Munich). Checked so far: Gornergrat, one direction.
+- [ ] **DM-10** Compare the peak book on the test phone with the backup made before the fix builds.
+- [ ] **DM-11** Clean up after the measurements: the Driver-Runner app and six test pictures on the phone, the local
+      branch `throwaway/icloud-test` with its worktree, and the measurement folder.
+- [ ] **DM-12** iCloud (B-13 to B-16): the container and the App ID's capability exist and a test build could write,
+      read and delete a file; the app itself doesn't use it yet.
+
+---
+
 ## Later ideas (V3+)
 
 - [x] Sun path overlay with real sunrise/sunset over the terrain *(done in V1)*; moon still open
