@@ -357,8 +357,10 @@ Still open:
       symbol and its measured width (`PeakLabelText`), the rows of the last frame (`LabelRows`) and the peak filter
       (`MapPeakFilter.shows`). Their data caches stay apart (visible peaks per result vs. peaks of the map's
       layers).
-- [ ] **RV-9** UI tests cover only the peak book (3 tests): add the finder (style switch, Light sheet), the map
-      (place picking) and downloads.
+- [x] **RV-9** UI tests beyond the peak book (`FinderMapUITests`): the finder's style switch, its Light sheet,
+      hiding and showing the interface in the finder and on the map, picking a place on the map (and cancelling),
+      the offline data list from Settings. The simulator has no offline data, so the Light sheet and place picking
+      start from launch arguments (`-UITestFinderLight`, `-UITestPickPlace`); the 3D terrain itself isn't built.
 - [x] **RV-10** The 3D terrain's light (day and time) has its own sun button on the finder's right edge, next to
       the map button (the bottom bar has no room left on a phone in portrait), instead of the layers menu.
 - [x] **RV-11** Layers menu › *Hide interface*, in the finder and on the map: every control (and the map's book

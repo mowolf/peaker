@@ -136,14 +136,4 @@ final class EntryEditorUITests: XCTestCase {
     private func screens(_ app: XCUIApplication) -> String {
         app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ")
     }
-
-    /// Location/camera permission prompts at launch.
-    @MainActor
-    private func allowSystemAlerts() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow While Using App", "Allow Once", "OK", "Allow"] {
-            let button = springboard.buttons[label]
-            if button.waitForExistence(timeout: 3) { button.tap() }
-        }
-    }
 }

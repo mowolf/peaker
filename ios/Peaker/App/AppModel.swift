@@ -489,8 +489,15 @@ final class AppModel {
     }
 
     func start() async {
-        // UI tests (PeakerUITests) start in the peak book.
-        if ProcessInfo.processInfo.arguments.contains("-UITestOpenPeakBook") { bookDetent = .full }
+        // UI tests (PeakerUITests) start in the peak book, with the finder's Light sheet, or picking a place on the
+        // map (whose buttons need offline data, which the simulator doesn't have).
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-UITestOpenPeakBook") { bookDetent = .full }
+        if arguments.contains("-UITestFinderLight") {
+            screen = .finder
+            showFinderLight = true
+        }
+        if arguments.contains("-UITestPickPlace") { startPickingViewpoint() }
         location.onUpdate = { [weak self] _ in
             Task { await self?.recompute() }
         }
