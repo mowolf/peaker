@@ -88,21 +88,29 @@ final class FinderScene {
             task?.cancel()
             task = nil
             requested = nil
+            isUnproven = false
             return
         }
         let key = Key(center: viewpoint, maxDistance: maxDistance, style: style, packVersion: packVersion)
         requested = key
         task?.cancel()
-        Self.isPending = true
+        isUnproven = true
         task = Task { await self.build(key, packs: packs) }
     }
 
-    /// Set while 3D terrain is being built and for its first seconds on screen. Still set at launch, the app ended
-    /// there (crashed, or ran out of memory): the finder then starts with its outlines (`AppSettings`), so it can't
-    /// fail the same way again and again.
-    static var isPending: Bool {
-        get { UserDefaults.standard.bool(forKey: pendingKey) }
-        set { UserDefaults.standard.set(newValue, forKey: pendingKey) }
+    /// 3D terrain is being built or in its first seconds on screen: not yet known to work on this device.
+    @ObservationIgnored private var isUnproven = false { didSet { storePending() } }
+    /// The app is on screen. When it isn't, its end says nothing about the terrain: the user swiped it away, or iOS
+    /// ended it while suspended.
+    @ObservationIgnored var isAppActive = true { didSet { storePending() } }
+
+    /// Stored while unproven terrain is on screen. Still stored at launch, the app ended there (crashed, or ran out
+    /// of memory): the finder then starts with its outlines (`AppSettings`), so it can't fail the same way again and
+    /// again.
+    private func storePending() {
+        let isPending = isUnproven && isAppActive
+        guard isPending != UserDefaults.standard.bool(forKey: Self.pendingKey) else { return }
+        UserDefaults.standard.set(isPending, forKey: Self.pendingKey)
     }
     nonisolated static let pendingKey = "finderTerrainPending"
 
@@ -114,7 +122,7 @@ final class FinderScene {
         layers = nil
         shadowTask?.cancel()
         shadowTask = nil
-        Self.isPending = false
+        isUnproven = false
     }
 
     /// Drop the layers to free memory (the finder isn't on screen; it builds them again). Their meshes and textures
@@ -196,7 +204,7 @@ final class FinderScene {
         finish(key)
         Task {
             try? await Task.sleep(for: .seconds(20))
-            if layers?.key == key { Self.isPending = false }
+            if layers?.key == key, requested == nil { isUnproven = false }
         }
     }
 
@@ -204,6 +212,7 @@ final class FinderScene {
         guard requested == key else { return }
         requested = nil
         task = nil
+        if layers?.key != key { isUnproven = false }  // nothing was built
     }
 
     // MARK: - Sun and lines

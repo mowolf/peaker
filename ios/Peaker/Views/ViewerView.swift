@@ -184,6 +184,7 @@ private struct SensorLifecycle: ViewModifier {
         content
             .onChange(of: scenePhase) { _, phase in
                 model.setActive(phase == .active && model.screen == .finder)
+                model.finderScene.isAppActive = phase == .active
                 if phase == .active {
                     model.imports.checkAutomatically(app: model)
                     model.updatePacksAutomatically()
