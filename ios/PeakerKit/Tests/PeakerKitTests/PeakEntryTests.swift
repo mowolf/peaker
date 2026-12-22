@@ -186,6 +186,11 @@ struct PeakEntryTests {
 
     // MARK: Names and dates
 
+    @Test func entryFileNamesIncludeFilesNotDownloaded() {
+        let names = ["A.md", ".B.md.icloud", "C.MD", "Photos", ".hidden.md", "track.gpx", ".D.heic.icloud"]
+        #expect(PeakEntry.entryFileNames(in: names) == ["A.md", "B.md", "C.MD"])
+    }
+
     @Test func fileNames() {
         let entry = PeakEntry(date: DayDate("2026-08-14"), status: .summited, peaks: [matterhorn])
         #expect(entry.suggestedFileName == "2026-08-14 Matterhorn.md")

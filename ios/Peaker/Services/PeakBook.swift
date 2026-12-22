@@ -37,6 +37,9 @@ final class PeakBook {
     /// Changes whenever `marks` does (cheap to compare, for caches keyed on the marks).
     private(set) var marksVersion = 0
     private(set) var isLoaded = false
+    /// Entry files in the folder that couldn't be read (damaged, or not downloaded from iCloud yet), by name. They
+    /// are listed, their names stay taken, and no photo is deleted meanwhile: they may link to it.
+    private(set) var unreadable: [String] = []
 
     let folder: URL
     @ObservationIgnored private var databases: [URL] = []
@@ -77,12 +80,15 @@ final class PeakBook {
         guard current == generation else { return }  // a newer reload or a write happened meanwhile
         matchedWith = databases
         unmatched = []
-        apply(loaded)
+        apply(loaded.entries)
+        if unreadable != loaded.unreadable { unreadable = loaded.unreadable }
         isLoaded = true
     }
 
-    /// The folder's entries: `known` ones whose file is unchanged as they are, the others read and matched.
-    nonisolated private static func load(_ folder: URL, known: [String: StoredEntry], databases: [URL]) -> [StoredEntry] {
+    /// The folder's entries: `known` ones whose file is unchanged as they are, the others read and matched. Files
+    /// that can't be read are returned by name.
+    nonisolated private static func load(_ folder: URL, known: [String: StoredEntry], databases: [URL])
+        -> (entries: [StoredEntry], unreadable: [String]) {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey],
@@ -100,7 +106,22 @@ final class PeakBook {
             let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
             read.append((name, PeakEntry(markdown: text), modified))
         }
-        return kept + resolve(read, databases: databases)
+        let entries = kept + resolve(read, databases: databases)
+        let names = (try? entryFileNames(in: folder)) ?? Set(urls.map(\.lastPathComponent)).filter { $0.lowercased().hasSuffix(".md") }
+        let unreadable = names.subtracting(entries.map(\.fileName)).sorted()
+        return (entries, unreadable)
+    }
+
+    /// Names of all entry files in the folder, readable or not.
+    nonisolated private static func entryFileNames(in folder: URL) throws -> Set<String> {
+        PeakEntry.entryFileNames(in: try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
+    /// Names a new or renamed entry can't have: every entry file in the folder (also ones that couldn't be read or
+    /// came in since the last reload: writing would replace them) and the entries in memory.
+    private func takenNames() throws -> Set<String> {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try Self.entryFileNames(in: folder).union(latestEntries.map(\.fileName))
     }
 
     nonisolated private static func modificationDate(_ url: URL) -> Date? {
@@ -213,7 +234,7 @@ final class PeakBook {
     /// Write a new entry file.
     @discardableResult
     func create(_ entry: PeakEntry, resolvedIDs: [String?]) throws -> StoredEntry {
-        let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: Set(latestEntries.map(\.fileName)))
+        let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: try takenNames())
         try write(entry, to: name)
         let stored = StoredEntry(fileName: name, entry: entry, modified: fileDate(name), resolvedIDs: resolvedIDs)
         changed { $0.append(stored) }
@@ -230,7 +251,7 @@ final class PeakBook {
               namedAfter: PeakEntry? = nil) throws -> StoredEntry {
         var name = stored.fileName
         if rename, (namedAfter ?? stored.entry).hasAutomaticName(stored.fileName), !entry.hasAutomaticName(stored.fileName) {
-            let others = Set(latestEntries.map(\.fileName)).subtracting([stored.fileName])
+            let others = try takenNames().subtracting([stored.fileName])
             name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: others)
         }
         try write(entry, to: name)
@@ -308,10 +329,13 @@ final class PeakBook {
         path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
     }
 
-    /// Delete a photo file of the Photos folder unless another entry still links to it.
+    /// Delete a photo file of the Photos folder unless another entry still links to it. Kept while the folder has
+    /// an entry file that isn't loaded (unreadable, or new since the last reload): it may link to the photo.
     func deletePhotoIfUnused(_ path: String) {
         guard path.hasPrefix(EntryPhotos.folder + "/"), !path.contains("..") else { return }
         guard !entries.contains(where: { EntryPhotos.paths(in: $0.entry.body).contains(path) }) else { return }
+        guard unreadable.isEmpty, let files = try? Self.entryFileNames(in: folder),
+              files.isSubset(of: latestEntries.map(\.fileName)) else { return }
         try? FileManager.default.removeItem(at: photoURL(path))
     }
 

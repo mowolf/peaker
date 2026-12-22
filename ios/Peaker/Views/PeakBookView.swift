@@ -85,8 +85,18 @@ struct PeakBookView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            if book.isLoaded, entries.isEmpty, model.bookDetent != .bar {
+            if book.isLoaded, entries.isEmpty, book.unreadable.isEmpty, model.bookDetent != .bar {
                 Section { emptyState }
+            }
+            if !book.unreadable.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("\(book.unreadable.count) couldn't be read.", systemImage: "exclamationmark.triangle")
+                        ForEach(book.unreadable, id: \.self) { name in
+                            Text(verbatim: name).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             ForEach(sections(entries), id: \.title) { section in
                 Section(section.title) {

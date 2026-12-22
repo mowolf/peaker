@@ -209,6 +209,16 @@ public struct PeakEntry: Sendable, Equatable {
         return "\(stem) \(n).md"
     }
 
+    /// The entry files among a folder's file names, whether or not they can be read: also those iCloud hasn't
+    /// downloaded yet, whose placeholder is named ".<name>.icloud".
+    public static func entryFileNames(in names: [String]) -> Set<String> {
+        Set(names.compactMap { name in
+            var name = name
+            if name.hasPrefix("."), name.hasSuffix(".icloud") { name = String(name.dropFirst().dropLast(7)) }
+            return !name.hasPrefix(".") && name.lowercased().hasSuffix(".md") ? name : nil
+        })
+    }
+
     /// True if `fileName` is the name the app would give this entry, possibly numbered ("… 2.md"), i.e. the user
     /// hasn't renamed the file. Such files are renamed when the entry changes (a wishlist entry gets its date).
     public func hasAutomaticName(_ fileName: String) -> Bool {
