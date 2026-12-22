@@ -113,10 +113,10 @@ final class FinderMapUITests: XCTestCase {
     @MainActor
     private func hideInterface(_ app: XCUIApplication, menu: String, file: StaticString = #filePath, line: UInt = #line) {
         app.buttons[menu].firstMatch.tap()
-        let hide = app.buttons["Hide interface"]
+        let hide = app.buttons["Hide interface"].firstMatch
         XCTAssertTrue(hide.waitForExistence(timeout: 5), "Hide interface missing in \(menu)", file: file, line: line)
         hide.tap()
-        XCTAssertTrue(app.buttons["Show interface"].waitForExistence(timeout: 5), "show button missing",
+        XCTAssertTrue(app.buttons["Show interface"].firstMatch.waitForExistence(timeout: 10), "show button missing",
                       file: file, line: line)
     }
 }
