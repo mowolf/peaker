@@ -69,6 +69,7 @@ huts:
   - name: Postalm         # typed by hand: no id/coordinates
 activity: [hike, via-ferrata]
 difficulty: ["SAC T4", "Via ferrata B", easy]
+effort: 6
 track: Tracks/2026-08-14 Großvenediger.gpx
 ---
 ```
@@ -87,6 +88,7 @@ Decisions:
   ride. Without it the app goes by the scales in `difficulty`, then by the tags older imports gave (`skitour`, …).
 - `difficulty` is a flow list of plain strings. Known scales are written with their scale name ("SAC T4",
   "Via ferrata B") so "B" can't be misread; anything else is kept as typed ("easy", "einfach").
+- `effort` is how hard it felt, 1 to 9 (1–3 easy, 4–6 medium, 7–9 hard).
 - `track` is a path relative to the peak book folder; the file itself is copied into `Tracks/` there, so it
   shows in the Files app next to the entries and is backed up with them.
 

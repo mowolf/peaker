@@ -453,6 +453,8 @@ struct EntryEditorView: View {
         let hasActivity = !graded.activities.isEmpty || !graded.others.isEmpty
         return EntrySection(String(localized: "Route")) {
             VStack(spacing: 0) {
+                EffortSlider(value: $entry.tour.effort).padding(.vertical, 14)
+                Divider()
                 ForEach(graded.activities, id: \.kind) { activity in
                     if activity.kind != graded.activities.first?.kind { Divider().padding(.leading, 44) }
                     RouteRow(systemImage: activity.kind.systemImage, tint: Color.alpine, title: activity.localizedText,

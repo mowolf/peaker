@@ -191,7 +191,7 @@ struct EntryStory: View {
                     .entryCard()
                 }
             }
-            if !entry.activities.isEmpty || !tour.difficulty.isEmpty || !tour.huts.isEmpty {
+            if !entry.activities.isEmpty || !tour.difficulty.isEmpty || !tour.huts.isEmpty || tour.effort != nil {
                 EntrySection(String(localized: "Route")) {
                     RouteRows(entry: entry).entryCard()
                 }
@@ -367,7 +367,12 @@ private struct RouteRows: View {
 
     var body: some View {
         let graded = entry.gradedActivities
+        let hasActivity = !graded.activities.isEmpty || !graded.others.isEmpty
         VStack(spacing: 0) {
+            if let effort = entry.tour.effort {
+                EffortRow(value: effort)
+                if hasActivity || !entry.tour.huts.isEmpty { Divider().padding(.leading, 44) }
+            }
             ForEach(graded.activities, id: \.kind) { activity in
                 if activity.kind != graded.activities.first?.kind { Divider().padding(.leading, 44) }
                 RouteRow(systemImage: activity.kind.systemImage, tint: Color.alpine, title: activity.localizedText,
@@ -380,7 +385,7 @@ private struct RouteRows: View {
                          subtitle: String(localized: "Difficulty"))
             }
             ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { index, hut in
-                if index > 0 || !graded.activities.isEmpty || !graded.others.isEmpty { Divider().padding(.leading, 44) }
+                if index > 0 || hasActivity { Divider().padding(.leading, 44) }
                 let row = RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
                                    subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
                 if hut.coordinate == nil {

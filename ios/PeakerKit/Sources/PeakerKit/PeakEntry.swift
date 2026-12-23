@@ -55,6 +55,7 @@ public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
 /// time: "6:30"
 /// activity: [hike, via-ferrata]
 /// difficulty: [SAC T4, Via ferrata B]
+/// effort: 6
 /// ---
 /// # Matterhorn via the Hörnli ridge
 /// ```

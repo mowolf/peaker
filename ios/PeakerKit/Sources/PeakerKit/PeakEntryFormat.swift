@@ -23,7 +23,7 @@ struct FrontMatter: Sendable, Equatable {
 
 extension PeakEntry {
     static let knownKeys = ["date", "status", "peaks", "companions", "tags", "weather", "temperature", "ascent", "descent",
-                            "distance", "time", "moving_time", "huts", "activity", "difficulty", "track", "imported_from"]
+                            "distance", "time", "moving_time", "huts", "activity", "difficulty", "effort", "track", "imported_from"]
 
     // MARK: - Reading
 
@@ -76,6 +76,7 @@ extension PeakEntry {
         tour.huts = byKey["huts"].map(peaks) ?? []
         tour.activity = byKey["activity"].map(stringList) ?? []
         tour.difficulty = byKey["difficulty"].map(stringList) ?? []
+        tour.effort = value("effort").flatMap { Int($0) }.flatMap { Effort.range.contains($0) ? $0 : nil }
         tour.track = value("track")
         return tour
     }
@@ -326,6 +327,7 @@ extension PeakEntry {
         case "huts": tour.huts == source.tour.huts
         case "activity": tour.activity == source.tour.activity
         case "difficulty": tour.difficulty == source.tour.difficulty
+        case "effort": tour.effort == source.tour.effort
         case "track": tour.track == source.tour.track
         case "imported_from": importedFrom == source.importedFrom
         default: true
@@ -371,6 +373,8 @@ extension PeakEntry {
             return Self.flow("activity", tour.activity)
         case "difficulty":
             return Self.flow("difficulty", tour.difficulty)
+        case "effort":
+            return tour.effort.map { ["effort: \($0)"] }
         case "track":
             return tour.track.map { ["track: \(Self.quoted($0))"] }
         default:

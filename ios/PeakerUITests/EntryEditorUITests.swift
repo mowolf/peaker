@@ -39,6 +39,11 @@ final class EntryEditorUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "activity")
 
+        let effort = app.descendants(matching: .any)["tour.effort"].firstMatch
+        XCTAssertTrue(effort.exists, "effort slider missing")
+        effort.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(effort.value as? String, "Medium, 5")
+
         open(app, "tour.addHut", expecting: "Add hut or place to eat")
         app.buttons["Close"].firstMatch.tap()
         assertEditorStillOpen(app, after: "huts")

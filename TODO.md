@@ -403,6 +403,8 @@ Still open:
 - [x] **RV-20** Activity and difficulty are one setting (`activity:` in the entry file, `TourActivity.swift`): activities
       to tick with their grades below. Imports store it instead of a tag; older entries get it from their grades or
       import tags. The lists filter and sort by it.
+- [x] **RV-21** Perceived effort, 1 to 9 in three groups (easy, medium, hard), set with a slider in the editor
+      (`effort:` in the entry file, `EffortSlider`).
 
 ---
 

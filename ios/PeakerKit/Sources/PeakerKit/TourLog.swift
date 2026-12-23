@@ -26,15 +26,18 @@ extension PeakEntry {
         public var difficulty: [String] = []
         /// What was done: `ActivityKind` words ("hike", "ski-tour"); unknown words are kept. See `PeakEntry.activities`.
         public var activity: [String] = []
+        /// How hard it felt, 1 to 9 (see `Effort`).
+        public var effort: Int?
         /// Track file, relative to the peak book folder ("Tracks/2026-08-14 Matterhorn.gpx").
         public var track: String?
 
         public init(weather: [String] = [], temperature: ClosedRange<Double>? = nil, ascent: Double? = nil,
                     descent: Double? = nil, distance: Double? = nil, time: Int? = nil, movingTime: Int? = nil,
-                    huts: [Peak] = [], difficulty: [String] = [], activity: [String] = [], track: String? = nil) {
+                    huts: [Peak] = [], difficulty: [String] = [], activity: [String] = [], effort: Int? = nil,
+                    track: String? = nil) {
             self.weather = weather; self.temperature = temperature; self.ascent = ascent; self.descent = descent
             self.distance = distance; self.time = time; self.movingTime = movingTime; self.huts = huts
-            self.difficulty = difficulty; self.activity = activity; self.track = track
+            self.difficulty = difficulty; self.activity = activity; self.effort = effort; self.track = track
         }
 
         public var isEmpty: Bool { self == Tour() }
@@ -97,6 +100,29 @@ public enum WeatherCondition: String, Sendable, CaseIterable, Identifiable {
         guard let found else { return nil }
         self = found
     }
+}
+
+// MARK: - Effort
+
+/// How hard a tour felt to the user, 1 to 9 in three groups of three (unlike `Difficulty`, which grades the route).
+public enum Effort {
+    public static let range = 1...9
+
+    public enum Level: Sendable, CaseIterable {
+        case easy, medium, hard
+
+        public var range: ClosedRange<Int> {
+            switch self {
+            case .easy: 1...3
+            case .medium: 4...6
+            case .hard: 7...9
+            }
+        }
+    }
+
+    public static func level(of value: Int) -> Level? { Level.allCases.first { $0.range.contains(value) } }
+
+    public static func clamped(_ value: Int) -> Int { min(max(value, range.lowerBound), range.upperBound) }
 }
 
 // MARK: - Difficulty

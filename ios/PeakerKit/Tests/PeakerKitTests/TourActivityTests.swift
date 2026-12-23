@@ -54,6 +54,20 @@ struct TourActivityTests {
         #expect(!PeakEntry(date: nil, status: .planned, peaks: []).markdown().contains("activity"))
     }
 
+    @Test func effort() {
+        var e = PeakEntry(markdown: "---\nstatus: summited\neffort: 6\n---\n")
+        #expect(e.tour.effort == 6 && Effort.level(of: 6) == .medium && !e.tour.isEmpty)
+        e.tour.effort = 7
+        #expect(e.markdown().contains("effort: 7\n") && PeakEntry(markdown: e.markdown()).tour.effort == 7)
+        e.tour.effort = nil
+        #expect(!e.markdown().contains("effort"))
+        // Not on the scale: not read, but left in the file.
+        let odd = PeakEntry(markdown: "---\nstatus: summited\neffort: 12\n---\n")
+        #expect(odd.tour.effort == nil && odd.markdown().contains("effort: 12\n"))
+        #expect(Effort.range.map { Effort.level(of: $0) } == [.easy, .easy, .easy, .medium, .medium, .medium, .hard, .hard, .hard])
+        #expect(Effort.clamped(0) == 1 && Effort.clamped(10) == 9 && Effort.level(of: 0) == nil)
+    }
+
     @Test func filter() {
         var filter = TourFilter()
         filter.activities = [.skiTour, .other]

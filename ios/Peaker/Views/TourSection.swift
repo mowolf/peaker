@@ -281,6 +281,7 @@ enum TourSummary {
         let graded = entry.gradedActivities
         let activity = graded.activities.map(\.localizedText) + graded.others.map(\.localizedText)
         if !activity.isEmpty { parts.append(activity.joined(separator: ", ")) }
+        if let effort = tour.effort { parts.append(String(localized: "Effort \(effort)/9")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
