@@ -24,7 +24,8 @@ enum PeakMark: Sendable { case climbed, wishlist }
 
 /// The peak book: Markdown files in the app's Documents folder (Files › On My iPhone › Peaker).
 ///
-/// The files are the only source of truth. This keeps them in memory, matched to the installed peaks, and
+/// With iCloud sync on, `PeakBookSync` keeps a copy of the folder in iCloud Drive in line with it; everything else
+/// only knows this folder. The files are the only source of truth. This keeps them in memory, matched to the installed peaks, and
 /// re-reads the folder at launch, when the app comes back to the foreground (files may have been edited in
 /// the Files app) and when the installed peak data changes. Only new and changed files (by modification date) are
 /// read and matched again, unless the peak data changed; there is no on-disk index.
@@ -68,6 +69,18 @@ final class PeakBook {
     /// Re-read the entry files and match them to peaks (off the main thread): files whose modification date is
     /// unchanged keep their entry and its matched peaks, as long as the peak databases are the same.
     func reload() async {
+        _ = await reloadOnce()
+    }
+
+    /// Reload until no change of the peak book got in between (which drops a reload): for files that a sync brought.
+    func reloadAfterSync() async {
+        for _ in 0..<5 {
+            if await reloadOnce() { return }
+        }
+    }
+
+    /// False: dropped, because of a newer reload or a change meanwhile.
+    private func reloadOnce() async -> Bool {
         generation += 1
         let current = generation
         let folder = folder, databases = databases
@@ -78,12 +91,13 @@ final class PeakBook {
         let loaded = await Task.detached(priority: .utility) {
             Self.load(folder, known: known, databases: databases)
         }.value
-        guard current == generation else { return }  // a newer reload or a write happened meanwhile
+        guard current == generation else { return false }  // a newer reload or a write happened meanwhile
         matchedWith = databases
         unmatched = []
         apply(loaded.entries)
         if unreadable != loaded.unreadable { unreadable = loaded.unreadable }
         isLoaded = true
+        return true
     }
 
     /// The folder's entries: `known` ones whose file is unchanged as they are, the others read and matched. Files
@@ -248,6 +262,7 @@ final class PeakBook {
     @discardableResult
     func save(_ stored: StoredEntry, as entry: PeakEntry, rename: Bool = true,
               namedAfter: PeakEntry? = nil) throws -> StoredEntry {
+        try keepChangedVersion(of: stored)
         var name = stored.fileName
         if rename, (namedAfter ?? stored.entry).hasAutomaticName(stored.fileName), !entry.hasAutomaticName(stored.fileName) {
             let others = try takenNames().subtracting([stored.fileName])
@@ -271,6 +286,28 @@ final class PeakBook {
             list.append(updated)
         }
         return updated
+    }
+
+    /// The entry's file was changed since `stored` was read (by a sync or in the Files app, while the entry was open in
+    /// the editor): saving would replace that version, so it becomes a copy, like any conflict (B-15).
+    private func keepChangedVersion(of stored: StoredEntry) throws {
+        let url = folder.appendingPathComponent(stored.fileName)
+        guard let modified = Self.modificationDate(url), modified != stored.modified,
+              let data = try? Data(contentsOf: url) else { return }
+        let entry = PeakEntry(markdown: String(decoding: data, as: UTF8.self))
+        guard entry != stored.entry else { return }
+        let name = PeakEntry.uniqueFileName(CloudSync.conflictName(for: stored.fileName, modified: modified),
+                                            existing: try takenNames())
+        try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+        unmatched.insert(name)
+        let copy = StoredEntry(fileName: name, entry: entry, modified: fileDate(name), resolvedIDs: entry.peaks.map(\.id))
+        changed { $0.append(copy) }
+    }
+
+    /// Whether this is the older version of an entry that was changed on two devices, with the newer one still there.
+    func isConflictCopy(_ stored: StoredEntry) -> Bool {
+        guard let original = CloudSync.original(of: stored.fileName) else { return false }
+        return entries.contains { $0.fileName == original }
     }
 
     /// Delete an entry file, with its photos (those no other entry links to).

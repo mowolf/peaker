@@ -28,8 +28,8 @@ final class MapModel {
 
     var detail: MapTerrain? { terrains[.detail] }
     var regional: MapTerrain? { terrains[.regional] }
-    /// Peak to highlight (search result, "Show on map").
-    var highlightedPeakID: String?
+    /// Peak that always has its label (search result, tapped, "Show on map").
+    var pinnedPeakID: String?
 
     /// Flat map (terrain layers) or, zoomed out beyond the flat map's range, the globe.
     enum Mode { case flat, globe }
@@ -321,7 +321,7 @@ final class MapModel {
 
     /// Circle the summit of `peak` from close by, once around every two minutes.
     func startCinematic(around peak: PeakInfo, settings: AppSettings, packs: PackSnapshot, packVersion: Int) {
-        highlightedPeakID = peak.id
+        pinnedPeakID = peak.id
         camera.pitch = 30
         camera.heading = 200
         focus(on: peak.coordinate, distance: 7, settings: settings, packs: packs, packVersion: packVersion)

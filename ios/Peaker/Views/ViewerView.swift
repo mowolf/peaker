@@ -176,6 +176,7 @@ private struct ViewerLifecycle: ViewModifier {
             .onChange(of: model.horizonStore.resultID) { model.refreshSearchTarget() }
             .modifier(SensorLifecycle())
             .modifier(OfflinePhotosLifecycle())
+            .modifier(PeakBookSyncLifecycle())
     }
 }
 
@@ -207,6 +208,23 @@ private struct SensorLifecycle: ViewModifier {
                 model.map.pausesCinematic = saves
             }
             .onAppear { model.setActive(model.screen == .finder) }
+    }
+}
+
+/// Runs the peak book's iCloud sync, as the setting says: on every change here, and when the app comes to the front.
+private struct PeakBookSyncLifecycle: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.settings.syncsPeakBook, initial: true) { _, on in
+                model.peakBookSync.setOn(on, book: model.peakBook)
+            }
+            .onChange(of: model.peakBook.entries) { model.peakBookSync.request() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.peakBookSync.request() }
+            }
     }
 }
 

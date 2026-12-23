@@ -399,6 +399,12 @@ struct BookRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if model.peakBook.isConflictCopy(stored) {
+                    Label("Older version, edited on two devices", systemImage: "exclamationmark.icloud")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                }
                 if !entry.companions.isEmpty {
                     Label(entry.companions.joined(separator: ", "), systemImage: "person.2")
                         .font(.caption2)

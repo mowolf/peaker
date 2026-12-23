@@ -214,7 +214,7 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - **Each entry stores a snapshot of its peaks** (ID, name, elevation, coordinates), so the peak book works without
   the country's data on the phone and survives peak data rebuilds.
 - **Local first, iCloud second.** Milestones 10–11 store files in the app's Documents folder (visible in Files ›
-  On My iPhone › Peaker); milestone 12 moves them to iCloud Drive. Each step is usable on its own.
+  On My iPhone › Peaker); milestone 12 mirrors them to iCloud Drive. Each step is usable on its own.
 - **No third-party dependencies:** a small front matter reader/writer in PeakerKit (tested on Linux), SwiftUI
   `TextEditor` for editing, `AttributedString(markdown:)` for the preview.
 - **Wishlist = entries with `status: planned`.** No date needed; the body holds plans (route, huts, notes). "Mark as
@@ -268,13 +268,22 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 
 ## Milestone 12 — iCloud Drive
 
-- [ ] **B-13** iCloud container (`NSUbiquitousContainers`, `NSUbiquitousContainerIsDocumentScopePublic = YES`), so
-      the files appear as **iCloud Drive › Peaker**. Needs the iCloud capability on the App ID (Apple Developer
-      portal) before TestFlight builds can use it.
-- [ ] **B-14** File access through `NSFileCoordinator`; changes from other devices via `NSMetadataQuery`; download
-      evicted files on demand (`startDownloadingUbiquitousItem`).
-- [ ] **B-15** Conflicts (`NSFileVersion`): keep both as separate files and show a badge. No merge UI in v0.2.
-- [ ] **B-16** Move local entries to iCloud when it becomes available; keep working locally when it is off.
+The peak book stays in the app's folder and is mirrored to iCloud Drive (`PeakBookSync`, `CloudFiles`; rules and tests:
+`CloudSync` in PeakerKit), instead of moving there: it works offline, and switching off can't lose anything.
+
+- [x] **B-13** iCloud container, public in iCloud Drive › Peaker; entitlements in `project.yml`. Off by default
+      (Settings › Sync with iCloud).
+- [x] **B-14** Changes from other devices via `NSMetadataQuery`, access to iCloud Drive through `NSFileCoordinator`,
+      downloads on demand. Three-way comparison with the state of the last sync, by content.
+- [x] **B-15** Conflicts: the newer version keeps the name, the older one is kept as "… (conflict <date>).md", with a
+      badge. Also for `NSFileVersion` conflicts and when a file changes while it is open in the editor.
+- [x] **B-16** First sync merges both sides after a local backup (Backups folder). Many deletions at once, or another
+      Apple Account, pause the sync; files deleted elsewhere are kept for 30 days.
+- [ ] **B-17** Check on two devices: first sync, edit on each, the same entry on both while offline, delete, off and on.
+- [ ] **B-18** Before the App Store: guideline 5.1.3 forbids storing personal health information in iCloud. Decide
+      whether routes and values imported from Apple Health may sync.
+- [ ] **B-19** Free the space of the iCloud copies on the device (`evictUbiquitousItem` for photos and tracks once
+      uploaded); so far iOS does it when storage runs low.
 
 # V0.3 — Map and photos
 
@@ -436,8 +445,8 @@ Open:
 - [ ] **DM-10** Compare the peak book on the test phone with the backup made before the fix builds.
 - [ ] **DM-11** Clean up after the measurements: the Driver-Runner app and six test pictures on the phone, the local
       branch `throwaway/icloud-test` with its worktree, and the measurement folder.
-- [ ] **DM-12** iCloud (B-13 to B-16): the container and the App ID's capability exist and a test build could write,
-      read and delete a file; the app itself doesn't use it yet.
+- [x] **DM-12** iCloud (B-13 to B-16): the container and the App ID's capability exist and a test build could write,
+      read and delete a file; used since the iCloud sync.
 - [x] **DM-13** From a viewpoint right below a summit (Kleinkaiser, ~50 m away) the 3D terrain drew the summit many
       degrees too low, so the sun path and its times didn't match it. *(`FocusedGrid`: mesh points every 2.5 m at the
       viewer, fewer further out; the outlines sample more closely nearby too. To check on the phone.)*

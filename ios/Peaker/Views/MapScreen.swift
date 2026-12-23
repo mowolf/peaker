@@ -287,7 +287,6 @@ struct MapScreen: View {
         var summit: CGPoint
         var frame: CGRect
         var mark: PeakMark?
-        var isHighlighted: Bool
     }
 
     private func layoutLabels(size: CGSize) -> [MapLabel] {
@@ -300,7 +299,8 @@ struct MapScreen: View {
         let w = Float(size.width), h = Float(size.height)
         let topInset: Float = 140, bottomInset: Float = 110
         let marks = model.peakBook.marks
-        let highlighted = map.highlightedPeakID
+        /// Found by search, tapped or shown on the map: always labelled, but drawn like the others.
+        let pinned = map.pinnedPeakID
         var candidates: [LabelLayout.Candidate] = []
         var byID: [String: (MapLabelMemory.Entry, PeakMark?)] = [:]
         var visibilityChecks = 0
@@ -310,12 +310,12 @@ struct MapScreen: View {
             ? entries.sorted { ($0.peak.elevation ?? 0) > ($1.peak.elevation ?? 0) } : entries
         for e in ordered {
             let mark = marks[e.peak.id]
-            let isHighlighted = e.peak.id == highlighted
-            guard model.settings.mapPeakFilter.shows(mark: mark, pinned: isHighlighted) else { continue }
+            let isPinned = e.peak.id == pinned
+            guard model.settings.mapPeakFilter.shows(mark: mark, pinned: isPinned) else { continue }
             guard let s = camera.project(e.point, width: w, height: h),
                   s.x > -20, s.x < w + 20, s.y > topInset, s.y < h - bottomInset else { continue }
             // Visibility tests cost a few hundred samples each: plenty for the labels that can fit.
-            if mark == nil && !isHighlighted {
+            if mark == nil && !isPinned {
                 if visibilityChecks >= 220 { continue }
                 visibilityChecks += 1
             }
@@ -323,7 +323,7 @@ struct MapScreen: View {
             guard layer.grid.isVisible(e.point, from: eye, frame: layer.frame) else { continue }
             let dot = camera.project(e.ground, width: w, height: h) ?? s
             // Peaks from the peak book come first (after a search result), so they keep their names.
-            let priority = e.peak.importance + (mark == nil ? 0 : 2) + (isHighlighted ? 100 : 0)
+            let priority = e.peak.importance + (mark == nil ? 0 : 2) + (isPinned ? 100 : 0)
             candidates.append(.init(id: e.peak.id, x: Double(dot.x), y: Double(dot.y),
                                     width: e.width + (mark == nil ? 0 : PeakLabelText.markWidth),
                                     priority: priority))
@@ -333,7 +333,7 @@ struct MapScreen: View {
         }
         if density == .few {
             candidates = LabelLayout.highest(candidates, count: density.maxLabels,
-                                             pinned: highlighted.map { [$0] } ?? []) { id in
+                                             pinned: pinned.map { [$0] } ?? []) { id in
                 byID[id]?.0.peak.elevation
             }
         }
@@ -345,7 +345,7 @@ struct MapScreen: View {
             let e = found.0
             return MapLabel(peak: e.peak, name: e.name, detail: e.detail, summit: CGPoint(x: p.summitX, y: p.summitY),
                             frame: CGRect(x: p.x, y: p.y + 2, width: p.width, height: p.height - 4),
-                            mark: found.1, isHighlighted: p.id == highlighted)
+                            mark: found.1)
         }
     }
 
@@ -355,10 +355,9 @@ struct MapScreen: View {
             var leader = Path()
             leader.move(to: label.summit)
             leader.addLine(to: CGPoint(x: label.summit.x, y: label.frame.capsuleBottom(at: label.summit.x)))
-            let color: Color = label.isHighlighted ? .blue : .white
-            context.stroke(leader, with: .color(color.opacity(0.9)), lineWidth: label.isHighlighted ? 2 : 1)
+            context.stroke(leader, with: .color(.white.opacity(0.9)), lineWidth: 1)
             context.fill(Path(ellipseIn: CGRect(x: label.summit.x - 3, y: label.summit.y - 3, width: 6, height: 6)),
-                         with: .color(color))
+                         with: .color(.white))
         }
     }
 
@@ -366,8 +365,7 @@ struct MapScreen: View {
     private func drawLabels(_ context: inout GraphicsContext, labels: [MapLabel]) {
         for label in labels {
             let background = Path(roundedRect: label.frame, cornerRadius: label.frame.height / 2)
-            // The selected peak (search result, "Show on map"): blue.
-            context.fill(background, with: .color(label.isHighlighted ? .blue : .black.opacity(0.55)))
+            context.fill(background, with: .color(.black.opacity(0.55)))
             let text = PeakLabelText.text(name: label.name, detail: label.detail, mark: label.mark, color: .white,
                                           detailOpacity: 0.75)
             context.draw(text, at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY), anchor: .leading)

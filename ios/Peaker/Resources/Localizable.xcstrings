@@ -3752,6 +3752,58 @@
         }
       }
     },
+    "Connecting to iCloud…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Připojování k iCloudu…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung mit iCloud…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectando con iCloud…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à iCloud…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connessione a iCloud…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud に接続中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 연결 중…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Łączenie z iCloud…"
+          }
+        }
+      }
+    },
     "Country, region, peak" : {
       "localizations" : {
         "cs" : {
@@ -4554,6 +4606,58 @@
         }
       }
     },
+    "Everything is in iCloud" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vše je na iCloudu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles ist in iCloud"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo está en iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout est dans iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto è su iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて iCloud に保存されています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모두 iCloud에 있습니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wszystko jest w iCloud"
+          }
+        }
+      }
+    },
     "Filter" : {
       "localizations" : {
         "cs" : {
@@ -4810,6 +4914,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jak ciężko było?"
+          }
+        }
+      }
+    },
+    "iCloud isn’t available. Sign in to your Apple Account in the Settings app and turn on iCloud Drive, also for Peaker." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud není dostupný. V aplikaci Nastavení se přihlas k účtu Apple a zapni iCloud Drive, i pro Peaker."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist nicht verfügbar. Melde dich in der App „Einstellungen“ bei deinem Apple Account an und schalte iCloud Drive ein, auch für Peaker."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud no está disponible. Inicia sesión en tu cuenta de Apple en la app Ajustes y activa iCloud Drive, también para Peaker."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud n’est pas disponible. Connectez-vous à votre compte Apple dans l’app Réglages et activez iCloud Drive, y compris pour Peaker."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud non è disponibile. Accedi al tuo account Apple nell’app Impostazioni e attiva iCloud Drive, anche per Peaker."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud を利用できません。設定アプリで Apple Account にサインインし、iCloud Drive をオンにしてください（Peaker でもオンにします）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud를 사용할 수 없습니다. 설정 앱에서 Apple 계정으로 로그인하고 iCloud Drive를 켜세요. Peaker에도 켜야 합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud jest niedostępny. Zaloguj się na konto Apple w aplikacji Ustawienia i włącz iCloud Drive, także dla Peakera."
           }
         }
       }
@@ -5330,6 +5486,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wczytuj zdjęcia z iCloud do Peakera"
+          }
+        }
+      }
+    },
+    "Loading from iCloud: %lld files" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Načítá se z iCloudu, souborů: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird aus iCloud geladen, Dateien: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando de iCloud, archivos: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement depuis iCloud, fichiers : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caricamento da iCloud, file: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud から読み込み中：%lld 件"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에서 불러오는 중: 파일 %lld개"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wczytywanie z iCloud, pliki: %lld"
           }
         }
       }
@@ -5958,6 +6166,58 @@
         }
       }
     },
+    "Not everything could be synced: %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vše se nepodařilo synchronizovat: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht alles konnte synchronisiert werden: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido sincronizar todo: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout n’a pas pu être synchronisé : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile sincronizzare tutto: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部を同期できませんでした：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부를 동기화하지 못했습니다: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie wszystko udało się zsynchronizować: %@"
+          }
+        }
+      }
+    },
     "Not selected" : {
       "localizations" : {
         "cs" : {
@@ -6162,6 +6422,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Teraz"
+          }
+        }
+      }
+    },
+    "Older version, edited on two devices" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starší verze, upraveno na dvou zařízeních"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ältere Version, auf zwei Geräten bearbeitet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión anterior, editada en dos dispositivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancienne version, modifiée sur deux appareils"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versione precedente, modificata su due dispositivi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い版（2台のデバイスで編集）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 버전, 두 기기에서 편집됨"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starsza wersja, edytowana na dwóch urządzeniach"
           }
         }
       }
@@ -6371,6 +6683,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kontury"
+          }
+        }
+      }
+    },
+    "Paused: a different Apple Account is signed in. To sync your peak book with it, turn the sync off and on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozastaveno: je přihlášen jiný účet Apple. Chceš-li s ním vrcholovou knihu synchronizovat, vypni a zapni synchronizaci."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert: Ein anderer Apple Account ist angemeldet. Um dein Gipfelbuch damit zu synchronisieren, schalte die Synchronisierung aus und wieder ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pausa: hay otra cuenta de Apple conectada. Para sincronizar tu libro de cumbres con ella, desactiva y activa la sincronización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause : un autre compte Apple est connecté. Pour synchroniser votre carnet de sommets avec lui, désactivez puis réactivez la synchronisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In pausa: è stato effettuato l’accesso con un altro account Apple. Per sincronizzare il libro di vetta con questo account, disattiva e riattiva la sincronizzazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止中：別の Apple Account でサインインしています。登頂記録をこのアカウントと同期するには、同期をオフにしてからオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지됨: 다른 Apple 계정으로 로그인되어 있습니다. 등정 기록을 이 계정과 동기화하려면 동기화를 껐다가 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymano: zalogowano się na inne konto Apple. Aby zsynchronizować z nim dziennik szczytów, wyłącz i włącz synchronizację."
+          }
+        }
+      }
+    },
+    "Paused: most entries are gone from iCloud Drive. Nothing was deleted on this iPhone. To upload them again, turn the sync off and on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozastaveno: většina záznamů z iCloud Drivu zmizela. V tomto iPhonu se nic nesmazalo. Chceš-li je znovu nahrát, vypni a zapni synchronizaci."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert: Die meisten Einträge fehlen in iCloud Drive. Auf diesem iPhone wurde nichts gelöscht. Um sie erneut hochzuladen, schalte die Synchronisierung aus und wieder ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pausa: la mayoría de las entradas ya no están en iCloud Drive. En este iPhone no se ha borrado nada. Para volver a subirlas, desactiva y activa la sincronización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause : la plupart des entrées ont disparu d’iCloud Drive. Rien n’a été supprimé sur cet iPhone. Pour les envoyer à nouveau, désactivez puis réactivez la synchronisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In pausa: la maggior parte delle voci non è più in iCloud Drive. Su questo iPhone non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止中：ほとんどの記録が iCloud Drive からなくなっています。この iPhone では何も削除されていません。もう一度アップロードするには、同期をオフにしてからオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지됨: 대부분의 기록이 iCloud Drive에서 사라졌습니다. 이 iPhone에서는 아무것도 삭제되지 않았습니다. 다시 올리려면 동기화를 껐다가 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymano: większość wpisów zniknęła z iCloud Drive. Na tym iPhonie niczego nie usunięto. Aby wysłać je ponownie, wyłącz i włącz synchronizację."
+          }
+        }
+      }
+    },
+    "Paused: most entries are gone from this iPhone. Nothing was deleted in iCloud. To load them again, turn the sync off and on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pozastaveno: většina záznamů z tohoto iPhonu zmizela. Na iCloudu se nic nesmazalo. Chceš-li je znovu načíst, vypni a zapni synchronizaci."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert: Die meisten Einträge fehlen auf diesem iPhone. In iCloud wurde nichts gelöscht. Um sie wieder zu laden, schalte die Synchronisierung aus und wieder ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pausa: la mayoría de las entradas ya no están en este iPhone. En iCloud no se ha borrado nada. Para volver a cargarlas, desactiva y activa la sincronización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En pause : la plupart des entrées ont disparu de cet iPhone. Rien n’a été supprimé dans iCloud. Pour les charger à nouveau, désactivez puis réactivez la synchronisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In pausa: la maggior parte delle voci non è più su questo iPhone. Su iCloud non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時停止中：ほとんどの記録がこの iPhone からなくなっています。iCloud では何も削除されていません。もう一度読み込むには、同期をオフにしてからオンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시 정지됨: 대부분의 기록이 이 iPhone에서 사라졌습니다. iCloud에서는 아무것도 삭제되지 않았습니다. 다시 불러오려면 동기화를 껐다가 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymano: większość wpisów zniknęła z tego iPhone’a. W iCloud niczego nie usunięto. Aby wczytać je ponownie, wyłącz i włącz synchronizację."
           }
         }
       }
@@ -24397,6 +24865,110 @@
       },
       "comment" : "Compass: south-west"
     },
+    "Sync with iCloud" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronizovat s iCloudem"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar con iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser avec iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizza con iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud と同期"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud와 동기화"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronizuj z iCloud"
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronizace…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisieren…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizzazione…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同期中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동기화 중…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronizowanie…"
+          }
+        }
+      }
+    },
     "Tag" : {
       "localizations" : {
         "cs" : {
@@ -25849,6 +26421,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ta wersja nie ma skonfigurowanego serwera danych. Regiony oznaczone jako „W zestawie” działają offline."
+          }
+        }
+      }
+    },
+    "This entry was edited on two devices. This is the older version; the newer one is in your peak book too. Delete the one you don’t need." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tento záznam byl upraven na dvou zařízeních. Toto je starší verze, novější je ve vrcholové knize také. Smaž tu, kterou nepotřebuješ."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Eintrag wurde auf zwei Geräten bearbeitet. Das ist die ältere Version; die neuere ist auch in deinem Gipfelbuch. Lösche die, die du nicht brauchst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta entrada se editó en dos dispositivos. Esta es la versión anterior; la más reciente también está en tu libro de cumbres. Borra la que no necesites."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette entrée a été modifiée sur deux appareils. Voici l’ancienne version ; la plus récente se trouve aussi dans votre carnet de sommets. Supprimez celle dont vous n’avez pas besoin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa voce è stata modificata su due dispositivi. Questa è la versione precedente; anche la più recente è nel tuo libro di vetta. Elimina quella che non ti serve."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この記録は2台のデバイスで編集されました。これは古い版です。新しい版も登頂記録にあります。不要な方を削除してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기록은 두 기기에서 편집되었습니다. 이것은 이전 버전이며, 최신 버전도 등정 기록에 있습니다. 필요 없는 것을 삭제하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten wpis edytowano na dwóch urządzeniach. To starsza wersja; nowsza też jest w dzienniku szczytów. Usuń tę, której nie potrzebujesz."
           }
         }
       }
@@ -27358,6 +27982,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktualizowanie pobranych krajów…"
+          }
+        }
+      }
+    },
+    "Uploading to iCloud: %lld files" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nahrává se do iCloudu, souborů: %lld"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird zu iCloud geladen, Dateien: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subiendo a iCloud, archivos: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoi vers iCloud, fichiers : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caricamento su iCloud, file: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud にアップロード中：%lld 件"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 올리는 중: 파일 %lld개"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wysyłanie do iCloud, pliki: %lld"
           }
         }
       }
@@ -29493,6 +30169,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Twój dziennik szczytów jest pusty"
+          }
+        }
+      }
+    },
+    "Your peak book stays on this iPhone and is also kept in iCloud Drive › Peaker, for your other devices with the same Apple Account. It works without a connection too. Before the first sync Peaker makes a backup (Files › On My iPhone › Peaker › Backups). Off: the files stay in both places, but changes are no longer passed on." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vrcholová kniha zůstává v tomto iPhonu a je také na iCloud Drivu › Peaker pro tvá další zařízení se stejným účtem Apple. Funguje i bez připojení. Před první synchronizací Peaker vytvoří zálohu (Soubory › V mém iPhonu › Peaker › Backups). Vypnuto: soubory zůstanou na obou místech, ale změny se už nepřenášejí."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Gipfelbuch bleibt auf diesem iPhone und liegt zusätzlich in iCloud Drive › Peaker, für deine anderen Geräte mit demselben Apple Account. Es funktioniert auch ohne Verbindung. Vor der ersten Synchronisierung legt Peaker ein Backup an (Dateien › Auf meinem iPhone › Peaker › Backups). Aus: Die Dateien bleiben an beiden Orten, Änderungen werden aber nicht mehr übertragen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu libro de cumbres se queda en este iPhone y también se guarda en iCloud Drive › Peaker, para tus otros dispositivos con la misma cuenta de Apple. También funciona sin conexión. Antes de la primera sincronización, Peaker hace una copia de seguridad (Archivos › En mi iPhone › Peaker › Backups). Desactivado: los archivos permanecen en ambos sitios, pero los cambios ya no se transmiten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre carnet de sommets reste sur cet iPhone et se trouve aussi dans iCloud Drive › Peaker, pour vos autres appareils avec le même compte Apple. Il fonctionne aussi sans connexion. Avant la première synchronisation, Peaker fait une sauvegarde (Fichiers › Sur mon iPhone › Peaker › Backups). Désactivé : les fichiers restent aux deux endroits, mais les modifications ne sont plus transmises."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo libro di vetta resta su questo iPhone e si trova anche in iCloud Drive › Peaker, per gli altri tuoi dispositivi con lo stesso account Apple. Funziona anche senza connessione. Prima della prima sincronizzazione Peaker crea un backup (File › Su iPhone › Peaker › Backups). Disattivato: i file restano in entrambi i posti, ma le modifiche non vengono più trasmesse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登頂記録はこの iPhone に残り、同じ Apple Account の他のデバイスのために iCloud Drive › Peaker にも保存されます。オフラインでも使えます。最初の同期の前に Peaker がバックアップを作成します（ファイル › このiPhone内 › Peaker › Backups）。オフ：ファイルは両方に残りますが、変更は反映されなくなります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "등정 기록은 이 iPhone에 그대로 있으며, 같은 Apple 계정을 쓰는 다른 기기를 위해 iCloud Drive › Peaker에도 저장됩니다. 연결 없이도 사용할 수 있습니다. 첫 동기화 전에 Peaker가 백업을 만듭니다(파일 › 나의 iPhone › Peaker › Backups). 끔: 파일은 양쪽에 남지만 변경 사항은 더 이상 전달되지 않습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dziennik szczytów pozostaje na tym iPhonie i jest też w iCloud Drive › Peaker dla innych Twoich urządzeń z tym samym kontem Apple. Działa także bez połączenia. Przed pierwszą synchronizacją Peaker tworzy kopię zapasową (Pliki › Na moim iPhonie › Peaker › Backups). Wyłączone: pliki pozostają w obu miejscach, ale zmiany nie są już przekazywane."
           }
         }
       }

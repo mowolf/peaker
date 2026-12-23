@@ -86,6 +86,8 @@ struct SettingsView: View {
 
                 peakBookSection
 
+                PeakBookSyncSection()
+
                 libraryPhotosSection
 
                 photosSection
@@ -170,6 +172,71 @@ struct SettingsView: View {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(v) (\(b))"
+    }
+}
+
+/// The iCloud switch, and how the sync is doing.
+private struct PeakBookSyncSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var settings = model.settings
+        Section {
+            Toggle("Sync with iCloud", isOn: $settings.syncsPeakBook)
+            if settings.syncsPeakBook {
+                Label {
+                    Text(statusText)
+                } icon: {
+                    Image(systemName: symbol).foregroundStyle(isProblem ? Color.orange : Color.secondary)
+                }
+                .font(.footnote)
+                .accessibilityIdentifier("settings.syncStatus")
+            }
+        } footer: {
+            Text("Your peak book stays on this iPhone and is also kept in iCloud Drive › Peaker, for your other devices with the same Apple Account. It works without a connection too. Before the first sync Peaker makes a backup (Files › On My iPhone › Peaker › Backups). Off: the files stay in both places, but changes are no longer passed on.")
+        }
+    }
+
+    private var sync: PeakBookSync { model.peakBookSync }
+
+    private var isProblem: Bool {
+        switch sync.status {
+        case .paused, .unavailable, .failed: true
+        case .off, .starting, .syncing, .upToDate: false
+        }
+    }
+
+    private var symbol: String {
+        switch sync.status {
+        case .paused, .unavailable, .failed: "exclamationmark.icloud"
+        case .off, .starting, .syncing: "arrow.triangle.2.circlepath.icloud"
+        case .upToDate: sync.downloading + sync.uploading > 0 ? "arrow.triangle.2.circlepath.icloud" : "checkmark.icloud"
+        }
+    }
+
+    private var statusText: String {
+        switch sync.status {
+        case .off, .starting: String(localized: "Connecting to iCloud…")
+        case .syncing: String(localized: "Syncing…")
+        case .upToDate:
+            if sync.downloading > 0 {
+                String(localized: "Loading from iCloud: \(sync.downloading) files")
+            } else if sync.uploading > 0 {
+                String(localized: "Uploading to iCloud: \(sync.uploading) files")
+            } else {
+                String(localized: "Everything is in iCloud")
+            }
+        case .paused(.missingInCloud):
+            String(localized: "Paused: most entries are gone from iCloud Drive. Nothing was deleted on this iPhone. To upload them again, turn the sync off and on.")
+        case .paused(.missingHere):
+            String(localized: "Paused: most entries are gone from this iPhone. Nothing was deleted in iCloud. To load them again, turn the sync off and on.")
+        case .paused(.otherAccount):
+            String(localized: "Paused: a different Apple Account is signed in. To sync your peak book with it, turn the sync off and on.")
+        case .unavailable:
+            String(localized: "iCloud isn’t available. Sign in to your Apple Account in the Settings app and turn on iCloud Drive, also for Peaker.")
+        case .failed(let message):
+            String(localized: "Not everything could be synced: \(message)")
+        }
     }
 }
 

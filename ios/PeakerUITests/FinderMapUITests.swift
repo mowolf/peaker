@@ -95,14 +95,38 @@ final class FinderMapUITests: XCTestCase {
         app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unused photos'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "no row for unused photos")
+        scroll(app, to: row)
+        XCTAssertTrue(row.exists, "no row for unused photos")
         row.tap()
         XCTAssertTrue(app.navigationBars["Unused photos"].waitForExistence(timeout: 10), "unused photos didn't open")
         // A new simulator has no photos.
         XCTAssertTrue(app.staticTexts["No unused photos"].waitForExistence(timeout: 10), "the check didn't finish")
     }
 
+    /// The simulator has no Apple Account: the iCloud sync says so, and the app goes on without it.
+    @MainActor
+    func testSyncWithoutICloud() {
+        let app = launch(["-syncsPeakBook", "YES"])
+        openFinder(app)
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
+        let status = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'iCloud isn’t available'")).firstMatch
+        scroll(app, to: status)
+        XCTAssertTrue(status.exists, "no message about iCloud")
+        assertStillRunning(app, after: "starting the sync without iCloud")
+    }
+
     // MARK: - Helpers
+
+    /// Rows below the fold aren't created until scrolled to.
+    @MainActor
+    private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
+        var swipes = 0
+        while !(element.waitForExistence(timeout: 3) && element.isHittable) && swipes < 5 {
+            app.swipeUp()
+            swipes += 1
+        }
+    }
 
     @MainActor
     private func launch(_ arguments: [String] = []) -> XCUIApplication {

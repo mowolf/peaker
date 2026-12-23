@@ -53,6 +53,15 @@ struct EntryView: View {
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
                 }
+                if model.peakBook.isConflictCopy(stored) {
+                    Label("This entry was edited on two devices. This is the older version; the newer one is in your peak book too. Delete the one you don’t need.",
+                          systemImage: "exclamationmark.icloud")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                }
                 EntryStory(stored: stored) { edits = true }
                     .padding(.bottom, 32)
             }

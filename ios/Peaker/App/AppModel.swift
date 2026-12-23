@@ -18,6 +18,8 @@ final class AppModel {
     let horizonStore: HorizonStore
     /// Climbed peaks, wishlist and diary entries (Markdown files in Documents).
     let peakBook = PeakBook()
+    /// Keeps the peak book in line with iCloud Drive (with the setting on).
+    let peakBookSync = PeakBookSync()
     let power = PowerState()
     /// What earlier imports read, and the automatic check for new Apple Health workouts.
     let imports = TourImports()
@@ -207,11 +209,11 @@ final class AppModel {
         showSearch = false
     }
 
-    /// Show a place on the map (a peak: highlighted). Closes the finder's sheets, switches to the map.
+    /// Show a place on the map (a peak: always labelled). Closes the finder's sheets, switches to the map.
     /// - Parameter distance: of the camera (km); nil: as it is, closer for a peak.
     func showOnMap(coordinate: GeoCoordinate, peakID: String?, distance: Float? = nil) {
         map.stopCinematic()
-        map.highlightedPeakID = peakID
+        map.pinnedPeakID = peakID
         mapHuts.highlighted = nil
         closeFinderSheets()
         showSettings = false
@@ -256,7 +258,7 @@ final class AppModel {
             }.value
             guard let found else { return }
             map.stopCinematic()
-            map.highlightedPeakID = nil
+            map.pinnedPeakID = nil
             mapHuts.highlighted = nil
             closeFinderSheets()
             screen = .map
@@ -286,7 +288,7 @@ final class AppModel {
         if circle {
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         } else {
-            map.highlightedPeakID = peak.id
+            map.pinnedPeakID = peak.id
         }
     }
 
@@ -295,7 +297,7 @@ final class AppModel {
         while let last = bookPath.last, last.isTransient { bookPath.removeLast() }
         bookPath.append(.hut(hut))
         bookDetent = .peek
-        map.highlightedPeakID = nil
+        map.pinnedPeakID = nil
         mapHuts.highlighted = hut
     }
 
