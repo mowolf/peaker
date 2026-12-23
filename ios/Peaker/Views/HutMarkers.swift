@@ -94,6 +94,8 @@ final class MapHutMemory {
 
     private var key: Key?
     private var cached: [Entry] = []
+    /// Widths by name: the entries are made anew with every layer built, measuring over a thousand names each time.
+    private var widths: [String: Double] = [:]
 
     /// The highlighted hut first, then as in `MapHuts.huts`.
     func entries(map: MapModel, huts: MapHuts, language: String?) -> [Entry] {
@@ -110,7 +112,9 @@ final class MapHutMemory {
                 guard let ground = layer.groundHeight(x: p.x, z: p.z) else { continue }
                 p.y = ground
                 let name = hut.displayName(language: language)
-                return Entry(hut: hut, name: name, width: HutMarker.width(of: name), point: p, layer: index)
+                let width = widths[name] ?? HutMarker.width(of: name)
+                widths[name] = width
+                return Entry(hut: hut, name: name, width: width, point: p, layer: index)
             }
             return nil
         }

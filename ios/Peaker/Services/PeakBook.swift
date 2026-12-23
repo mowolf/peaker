@@ -282,7 +282,7 @@ final class PeakBook {
         let photos = EntryPhotos.paths(in: stored.entry.body)
         unmatched.remove(stored.fileName)
         changed { $0.removeAll { $0.fileName == stored.fileName } }
-        for path in photos { deletePhotoIfUnused(path) }
+        deletePhotosIfUnused(photos)
     }
 
     // MARK: - Tracks
@@ -321,7 +321,8 @@ final class PeakBook {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
         let name = EntryPhotos.uniqueFileName(stem: stem, fileExtension: encoded.fileExtension, existing: existing)
-        try encoded.data.write(to: dir.appendingPathComponent(name), options: .atomic)  // the name is free (checked above); .withoutOverwriting cannot be combined with .atomic (it raises)
+        // The name is free (checked above); .withoutOverwriting can't be combined with .atomic (it raises).
+        try encoded.data.write(to: dir.appendingPathComponent(name), options: .atomic)
         return "\(EntryPhotos.folder)/\(name)"
     }
 
@@ -330,13 +331,14 @@ final class PeakBook {
         path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
     }
 
-    /// Delete a photo file of the Photos folder unless another entry still links to it. Kept while the folder has
-    /// an entry file that isn't loaded (unreadable, or new since the last reload): it may link to the photo.
-    func deletePhotoIfUnused(_ path: String) {
-        guard path.hasPrefix(EntryPhotos.folder + "/"), !path.contains("..") else { return }
-        guard !entries.contains(where: { EntryPhotos.paths(in: $0.entry.body).contains(path) }) else { return }
-        guard hasLoadedEveryEntry else { return }
-        try? FileManager.default.removeItem(at: photoURL(path))
+    /// Delete photo files of the Photos folder that no entry links to. All are kept while the folder has an entry
+    /// file that isn't loaded (unreadable, or new since the last reload): it may link to them.
+    func deletePhotosIfUnused(_ paths: [String]) {
+        guard !paths.isEmpty, hasLoadedEveryEntry else { return }
+        let linked = Set(latestEntries.flatMap { EntryPhotos.paths(in: $0.entry.body) })
+        for path in paths where path.hasPrefix(EntryPhotos.folder + "/") && !path.contains("..") && !linked.contains(path) {
+            try? FileManager.default.removeItem(at: photoURL(path))
+        }
     }
 
     /// Every entry file in the folder is loaded: none unreadable, none new since the last reload.
@@ -397,7 +399,7 @@ final class PeakBook {
     /// Delete photos the user picked from `unusedPhotos()`, checked once more. Returns those still unused.
     func deleteUnusedPhotos(_ paths: Set<String>) async -> [UnusedPhoto]? {
         guard let unused = await unusedPhotos() else { return nil }
-        for photo in unused where paths.contains(photo.path) { deletePhotoIfUnused(photo.path) }
+        deletePhotosIfUnused(unused.map(\.path).filter(paths.contains))
         return unused.filter { FileManager.default.fileExists(atPath: photoURL($0.path).path) }
     }
 

@@ -651,7 +651,7 @@ struct EntryEditorView: View {
     private func removePhoto(_ path: String) {
         entry.body = EntryPhotos.removing(path, from: entry.body)
         save(rename: false)
-        model.peakBook.deletePhotoIfUnused(path)
+        model.peakBook.deletePhotosIfUnused([path])
     }
 
     // MARK: Saving

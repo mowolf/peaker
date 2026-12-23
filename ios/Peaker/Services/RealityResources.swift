@@ -29,7 +29,7 @@ enum RealityResources {
 
     /// Every device that runs the app has Metal (iOS 27; RealityKit needs it anyway). Thread-safe (Metal devices
     /// are), used off the main actor to stage uploads.
-    nonisolated(unsafe) static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
+    nonisolated static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
 
     /// RGBA bytes copied as they are into a GPU texture (`.rgba8Unorm`), bypassing the image pipeline.
     /// `mipmapped`: with smaller versions down to 1×1 (each pixel the mean of four), for data that is filtered when

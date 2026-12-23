@@ -58,7 +58,8 @@ final class AppModel {
     @ObservationIgnored private var backgroundRelease: Task<Void, Never>?
 
     /// In the background: free the finder's 3D terrain, the map's layers if the finder is open, and the caches, so
-    /// iOS is less likely to end the suspended app. Only after a moment: coming right back (a message, a look at another app) finds everything as it was.
+    /// iOS is less likely to end the suspended app. Only after a moment: coming right back (a message, a look at
+    /// another app) finds everything as it was.
     func enteredBackground() {
         guard backgroundRelease == nil else { return }
         let time = BackgroundTime(name: "Free memory") { [weak self] in self?.finderScene.release() }
@@ -195,15 +196,20 @@ final class AppModel {
 
     @ObservationIgnored private var startViewShown = false
 
+    /// Close the finder's peak and hut pages and its search.
+    private func closeFinderSheets() {
+        selectedPeak = nil
+        selectedHut = nil
+        showSearch = false
+    }
+
     /// Show a place on the map (a peak: highlighted). Closes the finder's sheets, switches to the map.
     /// - Parameter distance: of the camera (km); nil: as it is, closer for a peak.
     func showOnMap(coordinate: GeoCoordinate, peakID: String?, distance: Float? = nil) {
         map.stopCinematic()
         map.highlightedPeakID = peakID
         mapHuts.highlighted = nil
-        selectedPeak = nil
-        selectedHut = nil
-        showSearch = false
+        closeFinderSheets()
         showSettings = false
         showDownloads = false
         screen = .map
@@ -215,9 +221,7 @@ final class AppModel {
     /// (cinematic view). The entry stays open in the sheet.
     func circleOnMap(_ peak: PeakEntry.Peak, resolvedID: String? = nil) {
         guard let info = peakInfo(peak, resolvedID: resolvedID) else { return }
-        selectedPeak = nil
-        selectedHut = nil
-        showSearch = false
+        closeFinderSheets()
         screen = .map
         if bookDetent == .full { bookDetent = .peek }
         mapHuts.highlighted = nil
@@ -249,9 +253,8 @@ final class AppModel {
             guard let found else { return }
             map.stopCinematic()
             map.highlightedPeakID = nil
-            selectedPeak = nil
-            selectedHut = nil
-            showSearch = false
+            mapHuts.highlighted = nil
+            closeFinderSheets()
             screen = .map
             if bookDetent == .full { bookDetent = .peek }
             // Camera distance in km: about the track's extent, so it fits above the sheet.
@@ -469,9 +472,7 @@ final class AppModel {
 
     /// Open the map to pick a place for the finder's panorama: the sheet goes down so the crosshair is free.
     func startPickingViewpoint() {
-        selectedPeak = nil
-        selectedHut = nil
-        showSearch = false
+        closeFinderSheets()
         isPickingViewpoint = true
         bookDetent = .bar
         screen = .map

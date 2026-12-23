@@ -95,8 +95,8 @@ enum PhotoHistory {
         var out = Set<String>()
         for i in 0..<assets.count {
             let asset = assets.object(at: i)
-            if PHAssetResource.assetResources(for: asset)
-                .contains(where: { $0.originalFilename.hasPrefix(PictureSaver.fileNamePrefix) }) {
+            let names: [String?] = PHAssetResource.assetResources(for: asset).map(\.filename)
+            if names.contains(where: { $0?.hasPrefix(PictureSaver.fileNamePrefix) == true }) {
                 out.insert(asset.localIdentifier)
             }
         }

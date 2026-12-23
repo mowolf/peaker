@@ -87,6 +87,7 @@ final class FinderScene {
         }
         if fits(requested) { return }
         if fits(layers?.key) {
+            guard requested != nil else { return }  // nothing else is being built
             task?.cancel()
             task = nil
             requested = nil
