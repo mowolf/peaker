@@ -49,6 +49,42 @@ struct MapGeometryTests {
         #expect(half.width == 1 && half.height == 1 && half.pixels == [128, 255, 128, 255])
     }
 
+    /// A sharp summit 50 m ahead stands as high in the finder's 3D terrain as in the terrain itself and in the
+    /// outlines, wherever it falls between the samples.
+    @Test func focusedGridKeepsSummitsCloseBy() {
+        let frame = MapFrame(center: center, exaggeration: 1, curvature: true)
+        var settings = HorizonSettings()
+        settings.maxDistance = 5000
+        #expect(HorizonEngine.sampleDistances(settings).allSatisfy { $0 >= 25 })
+        for step in 0..<6 {
+            let distance = 50 + Double(step) * 5.3
+            let summitLatitude = center.latitude + distance / 111_320
+            let metresPerLon = 111_320 * cos(center.latitude * .pi / 180)
+            let height = { (lat: Double, lon: Double) -> Float? in
+                let north = (lat - summitLatitude) * 111_320, east = (lon - center.longitude) * metresPerLon
+                return Float(max(1500, 2039 - (north * north + east * east).squareRoot()))
+            }
+            let grid = FocusedGrid.sample(center: center, size: 30_000, samples: 801, innerCell: 2.5, heightAt: height)
+            let eye = 2039.0 - 24
+            let expected = atan(24 / distance) * 180 / .pi
+            let highest = TerrainMesh(grid: grid, frame: frame).positions.map { p -> Double in
+                let across = Double((p.x * p.x + p.z * p.z).squareRoot()) * 1000
+                return across < 10 ? -90 : atan((Double(p.y) * 1000 - eye) / across) * 180 / .pi
+            }.max()!
+            #expect(abs(highest - expected) < 1.5, "3D terrain, summit at \(distance) m")
+            // Between the samples the ground is as high as the terrain, to a fraction of a metre.
+            let ground = grid.sceneHeight(x: 0.011, z: 0.017, frame: frame)!
+            let place = frame.coordinate(x: 0.011, z: 0.017)
+            #expect(abs(ground * 1000 - height(place.latitude, place.longitude)!) < 0.5)
+        }
+        let grid = FocusedGrid.sample(center: center, size: 30_000, samples: 801, innerCell: 2.5) { _, _ in 0 }
+        #expect(grid.offsets[400] == 0 && abs(grid.offsets[401] - 2.5) < 0.01)
+        #expect(abs(grid.offsets[800] - 15_000) < 1e-6 && abs(grid.offsets[0] + 15_000) < 1e-6)
+        #expect(grid.sceneHeight(x: 15.1, z: 0, frame: frame) == nil)
+        let mesh = TerrainMesh(grid: grid, frame: frame)
+        #expect(mesh.uvs[0] == SIMD2(0, 0) && mesh.uvs[400 * 801 + 400] == SIMD2(0.5, 0.5))
+    }
+
     @Test func meshLayoutAndUpwardFaces() {
         // 3×3 grid, 1 km cells, a bump in the middle.
         let grid = HeightGrid(width: 3, height: 3, cellSize: 1000, center: center,

@@ -10,7 +10,8 @@ public struct HorizonSettings: Sendable, Hashable {
     /// A silhouette counts as a ridge only if the terrain behind it drops at least this far (metres)
     /// below the line of sight. Filters out bumps on slopes.
     public var minRidgeDrop: Double = 20
-    /// Sample spacing near the observer (metres); further out the spacing grows by `growth` per step.
+    /// Sample spacing near the observer (metres); further out the spacing grows by `growth` per step. Within ten
+    /// times this distance the samples lie closer, so the tip of a summit right ahead isn't stepped over.
     public var nearStep: Double = 25
     public var growth: Double = 0.006
 
@@ -237,7 +238,7 @@ public enum HorizonEngine {
         var d = s.nearStep
         while d <= s.maxDistance {
             out.append(d)
-            d += max(s.nearStep, d * s.growth)
+            d += max(min(s.nearStep, d * 0.1), d * s.growth)
         }
         return out
     }

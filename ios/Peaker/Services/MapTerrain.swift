@@ -10,8 +10,8 @@ import PeakerKit
 /// - `regional`: 160–2,000 km, from the 90 m tiles up to 320 km and from smaller versions of them beyond, with
 ///   the world around the downloaded data: countries without data in black, sea, lakes, borders.
 ///
-/// The peak finder's terrain view (`FinderScene`) adds `near`: 30 km around the viewer with a vertex every ~50 m,
-/// for the slopes close by that fill much of its picture. The map never shows it.
+/// The peak finder's terrain view (`FinderScene`) adds `near`: 30 km around the viewer, for the slopes close by that
+/// fill much of its picture. Its mesh is finest where the viewer stands (`FocusedGrid`). The map never shows it.
 struct MapTerrain: Sendable {
     /// Finest first.
     enum Level: Sendable, CaseIterable { case near, detail, regional }
@@ -24,6 +24,8 @@ struct MapTerrain: Sendable {
     /// Side of the square (metres).
     let size: Double
     let grid: HeightGrid
+    /// The heights `mesh` is made of, for the `near` layer (elsewhere it is made of `grid`).
+    var focused: FocusedGrid?
     let mesh: TerrainMesh
     /// Style colours without contours and borders: the GPU draws those sharp from `lines` (`MapSurface.metal`).
     /// Emptied once the RealityKit model is made (tens of MB).
@@ -58,6 +60,9 @@ struct MapTerrain: Sendable {
 
     /// Side of the peak finder's `near` layer.
     static let nearSize = 30_000.0
+    /// Its mesh: vertices per side, and metres between them at the viewer (~12 m at 1 km, ~150 m at the edge).
+    static let nearMeshSamples = 801
+    static let nearInnerCell = 2.5
 
     /// Up to this size (metres) the regional layer uses the full 90 m tiles.
     static let fullResolutionSize = 320_000.0
@@ -70,12 +75,12 @@ struct MapTerrain: Sendable {
     /// - `full`: the sharp texture, with contours, rivers and borders drawn by the GPU.
     enum Quality: Sendable { case preview, quick, full }
 
-    /// Mesh vertices per side.
+    /// Height samples per side, one per mesh vertex (but see `nearMeshSamples`).
     static func meshSamples(_ level: Level, _ quality: Quality) -> Int {
         switch quality {
         case .preview: 97
         case .quick: 257
-        case .full: level == .detail ? 961 : 641  // detail: ~125 m between vertices; near: ~47 m
+        case .full: level == .detail ? 961 : 641  // detail: ~125 m apart; near: ~47 m
         }
     }
 
@@ -165,7 +170,7 @@ struct MapTerrain: Sendable {
         if Task.isCancelled { return nil }
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below. Sampled on all cores
         // (`HeightGrid.sample`), the tiles read in place.
-        var (grid, textureGrid) = sources.tiles.withLookup { tiles in
+        let sampled = sources.tiles.withLookup { tiles in
             let heightAt: (Double, Double) -> Float? = { lat, lon in
                 tiles.withTile(latitude: lat, longitude: lon) { $0.height(latitude: lat, longitude: lon) }
             }
@@ -174,10 +179,18 @@ struct MapTerrain: Sendable {
             let smoothAt: (Double, Double) -> Float? = { lat, lon in
                 tiles.withTile(latitude: lat, longitude: lon) { $0.smoothHeight(latitude: lat, longitude: lon) }
             }
+            let focused = request.level != .near ? nil
+                : FocusedGrid.sample(center: center, size: request.size, samples: Self.nearMeshSamples,
+                                     innerCell: Self.nearInnerCell) { lat, lon in
+                    heightAt(lat, lon) ?? relief?.height(latitude: lat, longitude: lon)
+                }
             return (HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt),
                     HeightGrid.sample(center: center, size: request.size, samples: textureSamples,
-                                      heightAt: withNormals ? smoothAt : heightAt))
+                                      heightAt: withNormals ? smoothAt : heightAt),
+                    focused)
         }
+        var grid = sampled.0, textureGrid = sampled.1
+        let focused = sampled.2
         // Beyond the downloaded tiles: the shipped world relief (~5 km), drawn in grey.
         var known: [Bool]?
         if let relief {
@@ -231,8 +244,10 @@ struct MapTerrain: Sendable {
             let e = (p.coordinate.longitude - center.longitude) * 111_320 * cos(center.latitude * .pi / 180)
             return abs(n) < half && abs(e) < half
         }
+        let mesh = focused.map { TerrainMesh(grid: $0, frame: request.frame) }
+            ?? TerrainMesh(grid: grid, frame: request.frame, lowered: lowered)
         return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
-                          mesh: TerrainMesh(grid: grid, frame: request.frame, lowered: lowered), texture: texture, lines: lines,
+                          focused: focused, mesh: mesh, texture: texture, lines: lines,
                           textureSize: textureSamples, normals: normals?.pixels ?? [], normalSize: normals?.width ?? 0,
                           peaks: inside.sorted { $0.importance > $1.importance },
                           style: request.style, packVersion: request.packVersion, hasData: !sources.tiles.isEmpty,

@@ -412,6 +412,9 @@ Open:
       branch `throwaway/icloud-test` with its worktree, and the measurement folder.
 - [ ] **DM-12** iCloud (B-13 to B-16): the container and the App ID's capability exist and a test build could write,
       read and delete a file; the app itself doesn't use it yet.
+- [x] **DM-13** From a viewpoint right below a summit (Kleinkaiser, ~50 m away) the 3D terrain drew the summit many
+      degrees too low, so the sun path and its times didn't match it. *(`FocusedGrid`: mesh points every 2.5 m at the
+      viewer, fewer further out; the outlines sample more closely nearby too. To check on the phone.)*
 
 ---
 

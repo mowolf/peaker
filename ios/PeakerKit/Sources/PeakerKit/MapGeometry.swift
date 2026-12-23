@@ -53,27 +53,40 @@ public struct TerrainMesh: Sendable {
     ///     vertex goes through `frame.point`, like peaks and markers, so all layers line up.
     ///   - lowered: scene units to move the whole mesh down (a coarse layer under a detailed one).
     public init(grid: HeightGrid, frame: MapFrame, lowered: Float = 0) {
+        // The geographic-to-scene transform is affine across this grid. Project each
+        // column and row once instead of doing two coordinate transforms per vertex.
         let w = grid.width, h = grid.height
+        let xs = (0..<w).map { frame.point(grid.coordinate(row: 0, col: Double($0)), height: 0).x }
+        let zs = (0..<h).map { frame.point(grid.coordinate(row: Double($0), col: 0), height: 0).z }
+        self.init(xs: xs, zs: zs, us: (0..<w).map { Float($0) / Float(w - 1) },
+                  vs: (0..<h).map { Float($0) / Float(h - 1) }, heights: grid.heights, frame: frame, lowered: lowered)
+    }
+
+    /// The mesh of a grid that is finest in its middle.
+    public init(grid: FocusedGrid, frame: MapFrame) {
+        let n = grid.samples
+        let xs = (0..<n).map { frame.point(grid.coordinate(row: 0, col: $0), height: 0).x }
+        let zs = (0..<n).map { frame.point(grid.coordinate(row: $0, col: 0), height: 0).z }
+        let us = grid.offsets.map { Float($0 / grid.size + 0.5) }
+        self.init(xs: xs, zs: zs, us: us, vs: us, heights: grid.heights, frame: frame, lowered: 0)
+    }
+
+    /// - Parameters:
+    ///   - xs, zs: scene positions of the columns (west to east) and rows (north to south).
+    ///   - us, vs: their texture coordinates.
+    private init(xs: [Float], zs: [Float], us: [Float], vs: [Float], heights: [Float], frame: MapFrame,
+                 lowered: Float) {
+        let w = xs.count, h = zs.count
         positions = []
         uvs = []
         positions.reserveCapacity(w * h)
         uvs.reserveCapacity(w * h)
-        // The geographic-to-scene transform is affine across this grid. Project each
-        // column and row once instead of doing two coordinate transforms per vertex.
-        let xs = (0..<w).map { c in
-            frame.point(grid.coordinate(row: 0, col: Double(c)), height: 0).x
-        }
-        let zs = (0..<h).map { r in
-            frame.point(grid.coordinate(row: Double(r), col: 0), height: 0).z
-        }
-        let us = (0..<w).map { Float($0) / Float(w - 1) }
         for r in 0..<h {
-            let v = Float(r) / Float(h - 1)
             for c in 0..<w {
-                let height = grid.heights[r * w + c]
+                let height = heights[r * w + c]
                 let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered - frame.drop(x: xs[c], z: zs[r])
                 positions.append(SIMD3(xs[c], y, zs[r]))
-                uvs.append(SIMD2(us[c], v))
+                uvs.append(SIMD2(us[c], vs[r]))
             }
         }
         // Normals from the neighbouring vertices (central differences, one-sided at the edges).

@@ -14,7 +14,7 @@ import UIKit
 /// of a sky that darkens at dusk, as they do outdoors.
 ///
 /// Three layers around the viewpoint, built once per place (and rebuilt when it moves a few hundred metres):
-/// - `near`: 30 km, a vertex every ~47 m, for the slopes close by;
+/// - `near`: 30 km, a vertex every few metres around the viewpoint and ever fewer outwards, for the slopes close by;
 /// - `detail`: 120 km at ~125 m (30 m tiles in the middle where downloaded);
 /// - `regional`: twice the view distance, from the 90 m tiles or smaller versions of them.
 /// Each cuts a hole for the finer one inside it. The frame bends the ground with the Earth's curvature (less
@@ -37,8 +37,10 @@ final class FinderScene {
         let frame: MapFrame
         /// Finest first; the sky last.
         let entities: [ModelEntity]
-        /// Heights of every layer, finest first: the near one keeps the camera above its surface.
+        /// Heights of every layer, finest first, for the shadows.
         let grids: [HeightGrid]
+        /// The near layer's surface as drawn: keeps the camera above it.
+        let ground: FocusedGrid?
     }
 
     private(set) var layers: Layers?
@@ -139,7 +141,7 @@ final class FinderScene {
     func camera(pose: CameraPose, size: CGSize, viewpoint: GeoCoordinate, eyeHeight: Double) -> SceneCamera? {
         guard let layers, size.height > 0 else { return nil }
         var eye = layers.frame.point(viewpoint, height: eyeHeight)
-        if let ground = layers.grids.first?.sceneHeight(x: eye.x, z: eye.z, frame: layers.frame) {
+        if let ground = layers.ground?.sceneHeight(x: eye.x, z: eye.z, frame: layers.frame) {
             eye.y = max(eye.y, ground + 0.003)
         }
         let fieldOfView = 2 * atan(Double(size.height) / 2 / pose.focalLength) * 180 / Double.pi
@@ -170,6 +172,7 @@ final class FinderScene {
         let loader = loader, overview = map.overviewTiles, landCover = map.landCover
         var entities: [ModelEntity] = []
         var grids: [HeightGrid] = []
+        var ground: FocusedGrid?
         var finer: (minX: Float, minZ: Float, maxX: Float, maxZ: Float)?
         // Finest first: each layer's entity is made right away (its texture is then freed) with a hole for the
         // layer before it.
@@ -193,11 +196,12 @@ final class FinderScene {
             if request.level == .detail { entity.position.y = -0.008 }
             entities.append(entity)
             grids.append(terrain.grid)
+            ground = ground ?? terrain.focused
             finer = terrain.sceneRect
         }
         guard !Task.isCancelled, requested == key else { return }
         if let sky = try? makeSky() { entities.append(sky) }
-        layers = Layers(key: key, frame: frame, entities: entities, grids: grids)
+        layers = Layers(key: key, frame: frame, entities: entities, grids: grids, ground: ground)
         Signposts.logMemory("Finder terrain built")
         updateSun()
         updateShadows(after: .zero)
