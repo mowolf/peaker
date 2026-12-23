@@ -95,7 +95,7 @@ final class FinderMapUITests: XCTestCase {
         app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unused photos'")).firstMatch
-        if !row.waitForExistence(timeout: 5) || !row.isHittable { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no row for unused photos")
         row.tap()
         XCTAssertTrue(app.navigationBars["Unused photos"].waitForExistence(timeout: 10), "unused photos didn't open")
         // A new simulator has no photos.

@@ -25,7 +25,12 @@ struct SettingsView: View {
             NavigationLink {
                 UnusedPhotosView()
             } label: {
-                LabeledContent("Unused photos", value: unusedPhotosSummary)
+                // With an empty value the row would have no name for VoiceOver.
+                if unusedPhotos.isEmpty {
+                    Text("Unused photos")
+                } else {
+                    LabeledContent("Unused photos", value: unusedPhotosSummary)
+                }
             }
             // Again when coming back from the list, where some may have been deleted.
             .onAppear { Task { unusedPhotos = await model.peakBook.unusedPhotos() ?? [] } }
@@ -36,9 +41,8 @@ struct SettingsView: View {
         }
     }
 
-    /// "3 · 4.2 MB", empty when there are none.
+    /// "3 · 4.2 MB"
     private var unusedPhotosSummary: String {
-        guard !unusedPhotos.isEmpty else { return "" }
         let bytes = unusedPhotos.reduce(0) { $0 + Int64($1.bytes) }
         return "\(unusedPhotos.count) · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
