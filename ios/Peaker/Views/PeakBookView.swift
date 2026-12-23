@@ -25,6 +25,8 @@ struct PeakBookView: View {
     /// By place, tour date and last edit (`TourFilterView`).
     @State private var tourFilter = TourFilter()
     @State private var showsFilter = false
+    @AppStorage("bookSorting") private var sorting = TourSorting.date
+    @Environment(\.locale) private var locale
     @State private var pendingDelete: StoredEntry?
     @State private var error: String?
 
@@ -52,7 +54,8 @@ struct PeakBookView: View {
                 }
             }
             .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
-            .modifier(BookTourFilter(filter: $tourFilter, isShown: $showsFilter))
+            .modifier(BookTourFilter(filter: $tourFilter, isShown: $showsFilter,
+                                     sortsByPlace: sorting == .place))
             .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
         // Keep destination views mounted so a swipe preserves the entry, draft and search query.
@@ -86,7 +89,7 @@ struct PeakBookView: View {
             if !book.entries.isEmpty {
                 Section {
                     FilterRow(tags: book.knownTags, filter: $filter.animation(), tag: $tag.animation(),
-                              tourFilter: $tourFilter.animation(), showsTourFilter: $showsFilter)
+                              tourFilter: $tourFilter.animation(), showsTourFilter: $showsFilter, sorting: $sorting.animation())
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -104,22 +107,30 @@ struct PeakBookView: View {
                     }
                 }
             }
-            ForEach(sections(entries), id: \.title) { section in
+            ForEach(sections(entries)) { section in
                 Section(section.title) {
-                    ForEach(section.entries) { stored in
-                        NavigationLink(value: AppModel.BookRoute.entry(stored.fileName)) { BookRow(stored: stored) }
-                            .swipeActions {
-                                // Not role .destructive: that removes the row at once, while the entry is only
-                                // deleted after the confirmation; the list then no longer matched its data (crash).
-                                Button("Delete", systemImage: "trash") { pendingDelete = stored }
-                                    .tint(.red)
-                            }
-                    }
+                    ForEach(section.rows) { row($0) }
                 }
             }
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, 4, for: .scrollContent)
+    }
+
+    @ViewBuilder
+    private func row(_ row: BookSection.Row) -> some View {
+        switch row {
+        case .peak(_, let name, let count):
+            TourPeakHeader(name: name, count: count)
+        case .tour(let stored):
+            NavigationLink(value: AppModel.BookRoute.entry(stored.fileName)) { BookRow(stored: stored) }
+                .swipeActions {
+                    // Not role .destructive: that removes the row at once, while the entry is only
+                    // deleted after the confirmation; the list then no longer matched its data (crash).
+                    Button("Delete", systemImage: "trash") { pendingDelete = stored }
+                        .tint(.red)
+                }
+        }
     }
 
     @ViewBuilder
@@ -133,11 +144,6 @@ struct PeakBookView: View {
     }
 
     // MARK: Content
-
-    private struct BookSection {
-        var title: String
-        var entries: [StoredEntry]
-    }
 
     /// On the wishlist: linked entries marked planned. Everything else counts as climbed (or notes).
     private static func isWish(_ stored: StoredEntry) -> Bool {
@@ -159,12 +165,61 @@ struct PeakBookView: View {
     }
 
     /// The wishlist, the years, other notes, then climbed without a date at the bottom.
-    /// Filtered by when they were edited: the latest edit first.
+    private typealias BookSection = TourSection<StoredEntry>
+
     private func sections(_ entries: [StoredEntry]) -> [BookSection] {
-        if tourFilter.edited != .any {
-            return entries.isEmpty ? [] : [BookSection(title: String(localized: "Last edited"),
-                                                       entries: entries.sorted { $0.modified > $1.modified })]
+        switch sorting {
+        case .place:
+            let starts = model.mapTracks.starts
+            return BookSection.byPlace(entries, items: entries.map { model.tourPlaces.item(of: $0, tracks: starts) },
+                                       locale: locale)
+        case .edited: return byEdit(entries)
+        case .status: return byStatus(entries)
+        case .tags: return byTag(entries)
+        case .date, .activity: return byDate(entries)
         }
+    }
+
+    /// The latest edit first.
+    private func byEdit(_ entries: [StoredEntry]) -> [BookSection] {
+        var rest = entries.sorted { $0.modified > $1.modified }[...]
+        var out: [BookSection] = []
+        for edited in [TourFilter.Edited.today, .last7Days, .last30Days] {
+            var recent = TourFilter()
+            recent.edited = edited
+            let part = rest.prefix { recent.matches(TourFilter.Item(day: nil, edited: $0.modified, stops: [])) }
+            rest = rest.dropFirst(part.count)
+            if !part.isEmpty { out.append(BookSection(edited.title, Array(part))) }
+        }
+        if !rest.isEmpty { out.append(BookSection(String(localized: "Earlier"), Array(rest))) }
+        return out
+    }
+
+    private func byStatus(_ entries: [StoredEntry]) -> [BookSection] {
+        var climbed: [StoredEntry] = [], attempted: [StoredEntry] = [], wishes: [StoredEntry] = [], notes: [StoredEntry] = []
+        for stored in entries {
+            switch stored.entry.status {
+            case .summited: climbed.append(stored)
+            case .attempted: attempted.append(stored)
+            case .planned: if Self.isWish(stored) { wishes.append(stored) } else { notes.append(stored) }
+            }
+        }
+        return [BookSection(String(localized: "Climbed"), climbed), BookSection(String(localized: "Attempted"), attempted),
+                BookSection(String(localized: "Wishlist"), wishes), BookSection(String(localized: "Other notes"), notes)]
+            .filter { !$0.rows.isEmpty }
+    }
+
+    /// An entry shows under each of its tags.
+    private func byTag(_ entries: [StoredEntry]) -> [BookSection] {
+        var out = model.peakBook.knownTags.map { tag in
+            BookSection(EntryTags.display(tag), entries.filter { EntryTags.contains($0.entry.tags, tag) }, id: "tag|\(tag)")
+        }
+        out.append(BookSection(String(localized: "No tags"), entries.filter { $0.entry.tags.isEmpty }))
+        return out.filter { !$0.rows.isEmpty }
+    }
+
+    /// The wishlist, the years, other notes, then climbed without a date at the bottom.
+    private func byDate(_ entries: [StoredEntry]) -> [BookSection] {
         var byYear: [Int: [StoredEntry]] = [:]
         var noDate: [StoredEntry] = []
         var wishes: [StoredEntry] = []
@@ -181,10 +236,10 @@ struct PeakBookView: View {
             }
         }
         var out: [BookSection] = []
-        if !wishes.isEmpty { out.append(BookSection(title: String(localized: "Wishlist"), entries: wishes)) }
-        out += byYear.keys.sorted(by: >).map { BookSection(title: String($0), entries: byYear[$0] ?? []) }
-        if !undated.isEmpty { out.append(BookSection(title: String(localized: "Other notes"), entries: undated)) }
-        if !noDate.isEmpty { out.append(BookSection(title: String(localized: "Date not set"), entries: noDate)) }
+        if !wishes.isEmpty { out.append(BookSection(String(localized: "Wishlist"), wishes)) }
+        out += byYear.keys.sorted(by: >).map { BookSection(String($0), byYear[$0] ?? []) }
+        if !undated.isEmpty { out.append(BookSection(String(localized: "Other notes"), undated)) }
+        if !noDate.isEmpty { out.append(BookSection(String(localized: "Date not set"), noDate)) }
         return out
     }
 
@@ -255,6 +310,7 @@ private struct BookTourFilter: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var filter: TourFilter
     @Binding var isShown: Bool
+    let sortsByPlace: Bool
 
     func body(content: Content) -> some View {
         content
@@ -265,9 +321,13 @@ private struct BookTourFilter: ViewModifier {
                                showsEdited: true)
                     .task { await loadPlaces() }
             }
-            .onChange(of: model.peakBook.entries) {
-                if filter.isActive || isShown { Task { await loadPlaces() } }
-            }
+            .onChange(of: model.peakBook.entries) { loadIfNeeded() }
+            .onChange(of: model.mapTracks.version) { loadIfNeeded() }
+            .onChange(of: sortsByPlace, initial: true) { loadIfNeeded() }
+    }
+
+    private func loadIfNeeded() {
+        if filter.isActive || isShown || sortsByPlace { Task { await loadPlaces() } }
     }
 
     private func loadPlaces() async {
@@ -518,7 +578,7 @@ private struct StatsCard: View {
     }
 }
 
-/// What the list shows, as chips that scroll sideways: the filter by place and date, all, climbed or the wishlist, then the user's tags.
+/// What the list shows, as chips that scroll sideways: the filter by place and date, the sorting, all, climbed or the wishlist, then the user's tags.
 /// Tap a chip again (or "All") to show everything.
 private struct FilterRow: View {
     let tags: [String]
@@ -526,11 +586,13 @@ private struct FilterRow: View {
     @Binding var tag: String?
     @Binding var tourFilter: TourFilter
     @Binding var showsTourFilter: Bool
+    @Binding var sorting: TourSorting
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 filterButton
+                sortMenu
                 chip(String(localized: "All"), selected: filter == .all && tag == nil && !tourFilter.isActive) {
                     filter = .all
                     tag = nil
@@ -547,6 +609,20 @@ private struct FilterRow: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 4)
         }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            TourSortingPicker(sorting: $sorting, choices: TourSorting.book)
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 44, height: 34)
+                .foregroundStyle(Color.primary)
+                .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .accessibilityLabel("Sort by")
+        .accessibilityIdentifier("book.sort")
     }
 
     private var filterButton: some View {

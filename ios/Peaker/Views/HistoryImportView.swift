@@ -235,6 +235,8 @@ private struct HistoryReview: View {
 
     @State private var tourFilter = TourFilter()
     @State private var showsFilter = false
+    @AppStorage("importSorting") private var sorting = TourSorting.date
+    @Environment(\.locale) private var locale
 
     private enum Filter { case all, selected, unselected }
 
@@ -263,9 +265,6 @@ private struct HistoryReview: View {
     var body: some View {
         @Bindable var settings = model.settings
         let shown = self.shown
-        let noDate = String(localized: "No date")
-        let byYear = Dictionary(grouping: shown) { $0.day.map { String($0.year) } ?? noDate }
-        let years = byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
         List {
             Section {
                 if importer.candidates.count > 1 {
@@ -304,13 +303,9 @@ private struct HistoryReview: View {
             if shown.isEmpty, filter != .all || tourFilter.isActive {
                 Text("No tours in this list.").foregroundStyle(.secondary)
             }
-            ForEach(years, id: \.self) { year in
-                Section(year) {
-                    ForEach(byYear[year] ?? []) { c in
-                        CandidateRow(candidate: c, isSelected: importer.selected.contains(c.id)) {
-                            if importer.selected.contains(c.id) { importer.selected.remove(c.id) } else { importer.selected.insert(c.id) }
-                        }
-                    }
+            ForEach(sections(shown)) { section in
+                Section(section.title) {
+                    ForEach(section.rows) { row($0) }
                 }
             }
         }
@@ -333,6 +328,14 @@ private struct HistoryReview: View {
                 Button("Filter", systemImage: tourFilter.isActive ? "line.3.horizontal.decrease.circle.fill"
                                                                   : "line.3.horizontal.decrease.circle") { showsFilter = true }
                     .accessibilityIdentifier("import.filterButton")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Sort by", systemImage: "arrow.up.arrow.down") {
+                    // From photos the kind of activity isn't known.
+                    TourSortingPicker(sorting: $sorting.animation(),
+                                      choices: TourSorting.importReview.filter { $0 != .activity || importer.source != .photos })
+                }
+                .accessibilityIdentifier("import.sort")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Select", systemImage: "checklist") {
@@ -371,6 +374,36 @@ private struct HistoryReview: View {
             .disabled(importer.candidates.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+        }
+    }
+
+    private typealias ReviewSection = TourSection<HistoryCandidate>
+
+    @ViewBuilder
+    private func row(_ row: ReviewSection.Row) -> some View {
+        switch row {
+        case .peak(_, let name, let count):
+            TourPeakHeader(name: name, count: count)
+        case .tour(let c):
+            CandidateRow(candidate: c, isSelected: importer.selected.contains(c.id)) {
+                if importer.selected.contains(c.id) { importer.selected.remove(c.id) } else { importer.selected.insert(c.id) }
+            }
+        }
+    }
+
+    private func sections(_ shown: [HistoryCandidate]) -> [ReviewSection] {
+        switch sorting {
+        case .place:
+            return ReviewSection.byPlace(shown, items: shown.map(item), locale: locale)
+        case .activity:
+            let byKind = Dictionary(grouping: shown, by: \.kind.localizedSingularTitle)
+            return byKind.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .map { ReviewSection($0, byKind[$0] ?? []) }
+        case .date, .edited, .status, .tags:
+            let noDate = String(localized: "No date")
+            let byYear = Dictionary(grouping: shown) { $0.day.map { String($0.year) } ?? noDate }
+            return byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
+                .map { ReviewSection($0, byYear[$0] ?? []) }
         }
     }
 

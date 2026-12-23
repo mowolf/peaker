@@ -398,6 +398,8 @@ Still open:
       fade into the haze. Height exaggeration stays on the map only: the labels need the true heights.
 - [x] **RV-18** Filter button on the peak book and the import review: tour date, place (country, mountain region, peak),
       and in the peak book the last edit (`TourFilter`, `TourFilterView`, `TourPlaces`).
+- [x] **RV-19** Sorting of the same lists: tour date, place (country, region, peak); in the peak book also last edit,
+      status and tags, in the review the kind of activity (`TourSorting`, `TourGroups`).
 
 ---
 

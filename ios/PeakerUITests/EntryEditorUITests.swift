@@ -126,6 +126,15 @@ final class EntryEditorUITests: XCTestCase {
         XCTAssertTrue(filter.waitForExistence(timeout: 5))
         XCTAssertTrue(filter.isSelected)
         assertStillRunning(app, after: "filtering the peak book")
+
+        // Every sorting once (stored: ends with the usual one).
+        for sorting in ["Country, region, peak", "Last edited", "Climbed, wishlist", "Tags", "Tour date"] {
+            app.buttons["book.sort"].firstMatch.tap()
+            let choice = app.buttons[sorting].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "\(sorting) missing")
+            choice.tap()
+        }
+        assertStillRunning(app, after: "sorting the peak book")
     }
 
     @MainActor
