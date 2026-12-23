@@ -546,23 +546,60 @@ public struct TrackStats: Sendable, Equatable {
 // MARK: - Places along a track
 
 public extension Track {
-    /// Peaks from `candidates` the track passes within `radius` metres of, highest first.
-    func peaksPassed(_ candidates: [PeakInfo], radius: Double = 75) -> [PeakInfo] {
-        zip(candidates, firstPasses(of: candidates.map(\.coordinate), radius: radius))
-            .filter { $0.1 != nil }
-            .map(\.0)
-            .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
+    /// Peaks from `candidates` the track reaches, highest first: those within `radius` metres, and those within
+    /// `wideRadius` where the track also comes within `maxBelow` metres of the summit's height (a wide top, a summit
+    /// cross or a recording off to the side). A path along the slope below a summit stays lower.
+    func peaksPassed(_ candidates: [PeakInfo], radius: Double = 75, wideRadius: Double = 150,
+                     maxBelow: Double = 40) -> [PeakInfo] {
+        let wide = zip(candidates, firstPasses(of: candidates.map(\.coordinate), radius: wideRadius))
+            .filter { $0.1 != nil }.map(\.0)
+        let close = firstPasses(of: wide.map(\.coordinate), radius: radius)
+        let pts = points
+        return zip(wide, close).filter { peak, pass in
+            if pass != nil { return true }
+            guard let summit = peak.elevation else { return false }
+            return pts.contains { p in
+                guard let height = p.elevation, height >= summit - maxBelow else { return false }
+                return Geo.distance(p.coordinate, peak.coordinate) <= wideRadius
+            }
+        }
+        .map(\.0)
+        .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
     }
 
-    /// For each place, the index (in `points`) of the track's first point within `radius` metres of it; nil if the
-    /// track doesn't pass it.
+    /// Steps longer than this (metres) may be a pause or a jump: the straight line across isn't where anyone went.
+    private static let longestStep = 300.0
+
+    /// For each place, the index (in `points`) of the track's first point within `radius` metres of it, or of the
+    /// point after the line that passes it (recordings may have a point only every 100 m); nil if the track doesn't
+    /// pass it.
     ///
     /// The points go into a grid of cells at least `radius` wide, so each place is compared only with the points of
     /// its own and the 8 neighbouring cells: a long ride across a mountain range (tens of thousands of points and
     /// peaks) stays fast.
     func firstPasses(of places: [GeoCoordinate], radius: Double) -> [Int?] {
-        let pts = points
-        guard !pts.isEmpty, !places.isEmpty else { return places.map { _ in nil } }
+        guard !isEmpty, !places.isEmpty else { return places.map { _ in nil } }
+        // The points, and more along the lines between them where they are far apart, each with its index.
+        var pts: [(coordinate: GeoCoordinate, index: Int)] = []
+        var index = 0
+        for segment in segments {
+            for (i, p) in segment.enumerated() {
+                if i > 0 {
+                    let a = segment[i - 1].coordinate, b = p.coordinate
+                    let step = Geo.distance(a, b)
+                    if step > radius / 3, step <= Self.longestStep, abs(b.longitude - a.longitude) < 180 {
+                        let parts = Int((step / (radius / 3)).rounded(.up))
+                        for k in 1..<max(parts, 1) {
+                            let f = Double(k) / Double(parts)
+                            pts.append((GeoCoordinate(latitude: a.latitude + (b.latitude - a.latitude) * f,
+                                                      longitude: a.longitude + (b.longitude - a.longitude) * f), index))
+                        }
+                    }
+                }
+                pts.append((p.coordinate, index))
+                index += 1
+            }
+        }
         let cellLat = 1.05 * radius / 111_320  // a little wider than `radius`: rounding and the earth's shape
         // One longitude scale for the whole track, from its most poleward point: cells are then at least `radius`
         // wide everywhere on it.
@@ -582,7 +619,7 @@ public extension Track {
                 for dLon in -1...1 {
                     guard let near = grid[Cell(lat: c.lat + dLat, lon: c.lon + dLon)],
                           let i = near.first(where: { Geo.distance(pts[$0].coordinate, place) <= radius }) else { continue }
-                    first = min(first ?? i, i)
+                    first = min(first ?? pts[i].index, pts[i].index)
                 }
             }
             return first

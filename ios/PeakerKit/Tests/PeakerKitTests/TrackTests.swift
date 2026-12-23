@@ -204,6 +204,34 @@ struct TrackStatsTests {
         #expect(t.peaksPassed([on, off]).map(\.id) == ["a"])
     }
 
+    @Test func peaksPassedBetweenPointsFarApart() {
+        // A point every 200 m: a summit on the line between two of them is 100 m from both.
+        let t = track(length: 1000, spacing: 200) { _ in 1000 }
+        func peak(_ id: String, at: Double, aside: Double) -> PeakInfo {
+            let on = Geo.destination(from: t.points[0].coordinate, bearing: 0, distance: at)
+            return PeakInfo(id: id, name: id, coordinate: Geo.destination(from: on, bearing: 90, distance: aside),
+                            elevation: 2000, importance: 1)
+        }
+        let line = Geo.distance(t.points[0].coordinate, t.points[1].coordinate)
+        #expect(line > 150 && line < 250)
+        #expect(t.peaksPassed([peak("on", at: 300, aside: 10), peak("off", at: 300, aside: 90)]).map(\.id) == ["on"])
+        // Across a jump (500 m) nobody walked.
+        let jump = track(length: 1000, spacing: 500) { _ in 1000 }
+        #expect(jump.peaksPassed([peak("jumped", at: 250, aside: 10)]).isEmpty)
+    }
+
+    @Test func peaksFartherAwayOnlyWhenReached() {
+        let t = track(length: 1000, spacing: 10) { _ in 1980 }
+        let on = Geo.destination(from: t.points[0].coordinate, bearing: 0, distance: 500)
+        func peak(_ id: String, _ aside: Double, _ elevation: Double?) -> PeakInfo {
+            PeakInfo(id: id, name: id, coordinate: Geo.destination(from: on, bearing: 90, distance: aside),
+                     elevation: elevation, importance: 1)
+        }
+        let found = t.peaksPassed([peak("wideTop", 130, 2010), peak("above", 130, 2100), peak("unknown", 130, nil),
+                                   peak("far", 170, 1985), peak("close", 60, 2100)])
+        #expect(found.map(\.id) == ["close", "wideTop"])
+    }
+
     @Test func firstPassesGiveTheOrderAlongTheTrack() {
         // East for ~1.5 km at 47° N (a point every ~15 m), then back the same way.
         let out = (0...100).map { GeoCoordinate(latitude: 47, longitude: 11 + Double($0) * 0.0002) }

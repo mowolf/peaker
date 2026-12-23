@@ -321,9 +321,10 @@ struct MapScreen: View {
             }
             let layer = layers[e.layer]
             guard layer.grid.isVisible(e.point, from: eye, frame: layer.frame) else { continue }
+            let dot = camera.project(e.ground, width: w, height: h) ?? s
             // Peaks from the peak book come first (after a search result), so they keep their names.
             let priority = e.peak.importance + (mark == nil ? 0 : 2) + (isHighlighted ? 100 : 0)
-            candidates.append(.init(id: e.peak.id, x: Double(s.x), y: Double(s.y),
+            candidates.append(.init(id: e.peak.id, x: Double(dot.x), y: Double(dot.y),
                                     width: e.width + (mark == nil ? 0 : PeakLabelText.markWidth),
                                     priority: priority))
             byID[e.peak.id] = (e, mark)
@@ -513,7 +514,8 @@ struct MapScreen: View {
                     screen = map.globe.project(Globe.point(coordinate), width: w, height: h)
                 } else if let frame = map.frame {
                     var p = frame.point(coordinate, height: peak.elevation ?? 0)
-                    if peak.elevation == nil { p.y = map.groundHeight(x: p.x, z: p.z) ?? 0 }
+                    // On the drawn terrain, like the labels' dots (`MapLabelMemory.Entry.ground`).
+                    if let y = map.groundHeight(x: p.x, z: p.z) { p.y = peak.elevation == nil ? y : min(y, p.y) }
                     screen = map.camera.project(p, width: w, height: h).map { ($0.x, $0.y) }
                 } else {
                     screen = nil
@@ -563,7 +565,11 @@ struct MapScreen: View {
 final class MapLabelMemory {
     struct Entry {
         var peak: PeakInfo
+        /// The summit at its official height: decides whether it can be seen.
         var point: SIMD3<Float>
+        /// Where the dot goes: on the drawn terrain, which can be tens of metres lower on sharp summits. At the
+        /// official height the dot would float beside the tracks that reach the summit.
+        var ground: SIMD3<Float>
         var name: String
         var detail: String
         var width: Double
@@ -584,7 +590,10 @@ final class MapLabelMemory {
             for peak in layer.peaks.prefix(3000) where seen.insert(peak.id).inserted {
                 let name = peak.displayName(language: language)
                 let detail = peak.elevation.map { settings.elevation($0) } ?? ""
-                entries.append(Entry(peak: peak, point: layer.point(of: peak), name: name, detail: detail,
+                let point = layer.point(of: peak)
+                var ground = point
+                if let y = layers.lazy.compactMap({ $0.groundHeight(x: point.x, z: point.z) }).first { ground.y = min(y, point.y) }
+                entries.append(Entry(peak: peak, point: point, ground: ground, name: name, detail: detail,
                                      width: PeakLabelText.width(name: name, detail: detail),
                                      layer: index))
             }
