@@ -1,6 +1,6 @@
 /* Permission prompts (Info.plist); English source: project.yml. */
 "NSCameraUsageDescription" = "Peaker shows the names of the mountains on top of the camera image.";
-"NSPhotoLibraryUsageDescription" = "Peaker shows the photos you took on the day of a climb, so you can add them to its peak book entry. They stay on your iPhone.";
+"NSPhotoLibraryUsageDescription" = "Peaker shows the photos you took on the day of a climb, so you can add them to its peak book entry. They stay on your iPhone. It also finds summits in your past photos, if you ask it to.";
 "NSPhotoLibraryAddUsageDescription" = "Peaker saves pictures of the view, with the names of the mountains, to your photo library.";
 "NSLocationWhenInUseUsageDescription" = "Peaker uses your location to work out which mountains you can see.";
 "NSHealthShareUsageDescription" = "Peaker reads your workouts and their routes from Apple Health to add your past tours to your peak book. Nothing leaves your iPhone.";

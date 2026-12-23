@@ -378,10 +378,12 @@ Still open:
       workout failed). Bug: the anchor was stored all the same, so failed workouts were never read again. Now the
       screen stays on while reading, a locked iPhone is waited out, other errors get one more try, the anchor is
       kept back while anything failed, and the summary lists why (top 5 reasons with counts).
-- [ ] **RV-12** Past peaks from the photo library: scan the photos' locations (and dates) for summits of the
-      downloaded countries (`PhotoKit`, limited or full access; photos within ~100 m of a summit, and near its
-      height where the photo has an altitude) and offer them for review like the history import (H-5): one entry per peak
-      and day, the photos optionally attached. Another way to fill the peak book besides tracks.
+- [x] **RV-12** Past peaks from the photo library: *Import History › Photo library* reads the photos' places, dates and
+      heights (`PhotoHistory`, `SummitPhotos`), finds those within 100 m of a peak and within 80 m of its height, and
+      offers one entry per day for review, with up to 5 of its photos (can be switched off). Listed but not picked: a
+      single photo, no height, a restaurant on the top (a lift or a road?), photos on 8 or more days, another entry of
+      that day. Left out: peaks photographed on 8 or more days, 3 of them at night (a home), and Peaker's own saved
+      pictures. *(not tried with a real library yet)*
 
 ---
 

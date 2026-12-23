@@ -12,12 +12,17 @@ enum PictureSaver {
         }
     }
 
+    /// Start of the pictures' file names, by which the photo scan (`PhotoHistory`) knows them.
+    static let fileNamePrefix = "Peaker "
+
     static func save(_ jpeg: Data, place: GeoCoordinate?) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw Failure.notAllowed }
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
-            request.addResource(with: .photo, data: jpeg, options: nil)
+            let options = PHAssetResourceCreationOptions()
+            options.originalFilename = fileNamePrefix + DayDate(Date()).description + ".jpg"
+            request.addResource(with: .photo, data: jpeg, options: options)
             request.creationDate = Date()
             request.location = place.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
         }

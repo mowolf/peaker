@@ -1515,6 +1515,178 @@
         }
       }
     },
+    "%lld photos" : {
+      "localizations" : {
+        "cs" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotka"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotky"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotky"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotek"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Fotos"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fotos"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真 %lld 枚"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "사진 %lld장"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zdjęcie"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zdjęcia"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zdjęć"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zdjęcia"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld photos couldn't be loaded." : {
       "localizations" : {
         "cs" : {
@@ -2696,6 +2868,58 @@
         }
       }
     },
+    "Add photos to the entries" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přidat k záznamům fotky"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos zu den Einträgen hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir fotos a las entradas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter des photos aux entrées"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi foto alle voci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録に写真を追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기록에 사진 추가"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodaj zdjęcia do wpisów"
+          }
+        }
+      }
+    },
     "All photos" : {
       "localizations" : {
         "cs" : {
@@ -2952,6 +3176,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprawdzono aktualizacje %@."
+          }
+        }
+      }
+    },
+    "Climbs found: %lld, in %lld photos." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nalezené výstupy: %1$lld, v %2$lld fotkách."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gefundene Besteigungen: %1$lld, in %2$lld Fotos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascensos encontrados: %1$lld, en %2$lld fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascensions trouvées : %1$lld, dans %2$lld photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salite trovate: %1$lld, in %2$lld foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見つかった登頂: %1$lld 件 (写真 %2$lld 枚中)。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "찾은 등정: %1$lld건 (사진 %2$lld장 중)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Znalezione wejścia: %1$lld, liczba zdjęć: %2$lld."
+          }
+        }
+      }
+    },
+    "Climbs that aren't clear are listed, but not selected." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nejasné výstupy jsou v seznamu, ale nejsou vybrané."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unklare Besteigungen sind aufgeführt, aber nicht ausgewählt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los ascensos dudosos aparecen en la lista, pero sin seleccionar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ascensions incertaines sont listées, mais pas sélectionnées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le salite incerte sono elencate, ma non selezionate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はっきりしない登頂は一覧に表示されますが、選択されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확실하지 않은 등정은 목록에 있지만 선택되지 않았습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niepewne wejścia są na liście, ale nie są zaznaczone."
           }
         }
       }
@@ -3550,6 +3878,58 @@
         }
       }
     },
+    "Looking for photos taken on a summit." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hledají se fotky pořízené na vrcholu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es werden Fotos gesucht, die auf einem Gipfel entstanden sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando fotos hechas en una cumbre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de photos prises sur un sommet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricerca delle foto scattate su una vetta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "山頂で撮った写真を探しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상에서 찍은 사진을 찾는 중입니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szukanie zdjęć zrobionych na szczycie."
+          }
+        }
+      }
+    },
     "No hikes or tours, and none of the activities passes a peak of the countries you downloaded." : {
       "localizations" : {
         "cs" : {
@@ -3754,6 +4134,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brak nieużywanych zdjęć"
+          }
+        }
+      }
+    },
+    "None of your photos was taken within 100 m of a peak, or they have no place." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Žádná fotka nebyla pořízena do 100 m od vrcholu, nebo fotky nemají polohu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keines deiner Fotos entstand im Umkreis von 100 m um einen Gipfel, oder sie haben keinen Ort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna de tus fotos se hizo a menos de 100 m de una cumbre, o no tienen ubicación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune de vos photos n’a été prise à moins de 100 m d’un sommet, ou elles n’ont pas de lieu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna foto è stata scattata entro 100 m da una vetta, oppure le foto non hanno una posizione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "山頂から 100 m 以内で撮った写真がないか、写真に位置情報がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상에서 100m 이내에서 찍은 사진이 없거나 사진에 위치 정보가 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Żadnego zdjęcia nie zrobiono w promieniu 100 m od szczytu albo zdjęcia nie mają lokalizacji."
           }
         }
       }
@@ -3966,6 +4398,58 @@
         }
       }
     },
+    "Only one photo" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jen jedna fotka"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur ein Foto"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo una foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une seule photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo una foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真が 1 枚だけです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진이 한 장뿐입니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tylko jedno zdjęcie"
+          }
+        }
+      }
+    },
     "Outlines" : {
       "comment" : "Peak finder style",
       "localizations" : {
@@ -4071,6 +4555,110 @@
         }
       }
     },
+    "Peaker can only see the photos you shared with it, and none was taken on a summit." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker vidí jen fotky, které jsi mu zpřístupnil, a žádná nebyla pořízena na vrcholu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker sieht nur die Fotos, die du freigegeben hast, und keines davon entstand auf einem Gipfel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker solo puede ver las fotos que compartiste con él, y ninguna se hizo en una cumbre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker ne voit que les photos que vous avez partagées, et aucune n’a été prise sur un sommet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker vede solo le foto che hai condiviso e nessuna è stata scattata su una vetta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker は共有された写真しか見られず、その中に山頂で撮ったものはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker는 공유한 사진만 볼 수 있으며, 그중 정상에서 찍은 사진이 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker widzi tylko udostępnione mu zdjęcia, a żadnego nie zrobiono na szczycie."
+          }
+        }
+      }
+    },
+    "Peaker can only see the photos you shared with it." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker vidí jen fotky, které jsi mu zpřístupnil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker sieht nur die Fotos, die du freigegeben hast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker solo puede ver las fotos que compartiste con él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker ne voit que les photos que vous avez partagées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker vede solo le foto che hai condiviso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker は共有された写真しか見られません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker는 공유한 사진만 볼 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker widzi tylko udostępnione mu zdjęcia."
+          }
+        }
+      }
+    },
     "Peaker may not add pictures to Photos: Settings › Apps › Peaker › Photos." : {
       "localizations" : {
         "cs" : {
@@ -4119,6 +4707,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Peaker nie może dodawać obrazów do Zdjęć: Ustawienia › Aplikacje › Peaker › Zdjęcia."
+          }
+        }
+      }
+    },
+    "Peaker may not see your photos: Settings › Apps › Peaker › Photos." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker nemá přístup k tvým fotkám: Nastavení › Aplikace › Peaker › Fotky."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker darf deine Fotos nicht sehen: Einstellungen › Apps › Peaker › Fotos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker no tiene permiso para ver tus fotos: Ajustes › Apps › Peaker › Fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker n’a pas accès à vos photos : Réglages › Apps › Peaker › Photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker non può vedere le tue foto: Impostazioni › App › Peaker › Foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker は写真を見ることができません: 設定 › アプリ › Peaker › 写真。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker가 사진을 볼 수 없습니다: 설정 › 앱 › Peaker › 사진."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peaker nie ma dostępu do zdjęć: Ustawienia › Aplikacje › Peaker › Zdjęcia."
+          }
+        }
+      }
+    },
+    "Peaks where you took photos day and night, such as near your home, were left out." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vrcholy, kde jsi fotil ve dne i v noci, třeba u domova, jsou vynechány."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gipfel, auf denen du tags und nachts fotografiert hast, etwa bei dir zu Hause, wurden ausgelassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se omitieron las cumbres donde hiciste fotos de día y de noche, por ejemplo cerca de tu casa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les sommets où vous avez pris des photos de jour comme de nuit, par exemple près de chez vous, ont été ignorés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le vette dove hai scattato foto di giorno e di notte, ad esempio vicino a casa, sono state escluse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自宅の近くなど、昼も夜も写真を撮っている山は除外しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "집 근처처럼 낮과 밤에 모두 사진을 찍은 봉우리는 제외했습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pominięto szczyty, na których robiono zdjęcia w dzień i w nocy, na przykład w pobliżu domu."
+          }
+        }
+      }
+    },
+    "Photo library" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knihovna fotek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotomediathek"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fototeca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photothèque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libreria foto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真ライブラリ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진 보관함"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biblioteka zdjęć"
           }
         }
       }
@@ -21363,6 +22107,58 @@
         }
       }
     },
+    "Summits you took photos on, from the photos' place, date and height. Nothing leaves your iPhone." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vrcholy, na kterých jsi fotil, podle polohy, data a výšky fotek. Nic neopustí tvůj iPhone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gipfel, auf denen du fotografiert hast, anhand von Ort, Datum und Höhe der Fotos. Nichts verlässt dein iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cumbres donde hiciste fotos, según el lugar, la fecha y la altura de las fotos. Nada sale de tu iPhone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les sommets où vous avez pris des photos, d’après leur lieu, leur date et leur altitude. Rien ne quitte votre iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le vette su cui hai scattato foto, in base a luogo, data e quota delle foto. Nulla lascia il tuo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真の場所・日付・標高から、写真を撮った山頂を探します。データは iPhone から出ません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진의 위치, 날짜, 고도로 사진을 찍은 정상을 찾습니다. 데이터는 iPhone 밖으로 나가지 않습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szczyty, na których robiono zdjęcia, na podstawie miejsca, daty i wysokości zdjęć. Nic nie opuszcza Twojego iPhone’a."
+          }
+        }
+      }
+    },
     "Sunny" : {
       "localizations" : {
         "cs" : {
@@ -22249,6 +23045,58 @@
         }
       }
     },
+    "The photos have no height" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotky nemají výšku"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fotos haben keine Höhenangabe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las fotos no tienen altura"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les photos n’ont pas d’altitude"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le foto non hanno la quota"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真に標高がありません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진에 고도 정보가 없습니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdjęcia nie mają wysokości"
+          }
+        }
+      }
+    },
     "The picture couldn't be made." : {
       "localizations" : {
         "cs" : {
@@ -22457,6 +23305,58 @@
         }
       }
     },
+    "There may be a lift or a road to the top" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na vrchol možná vede lanovka nebo silnice"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vielleicht führt eine Bahn oder Straße hinauf"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede que un teleférico o una carretera lleve a la cumbre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une remontée ou une route mène peut-être au sommet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forse una funivia o una strada porta in vetta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "山頂までロープウェイか道路があるかもしれません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상까지 케이블카나 도로가 있을 수 있습니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na szczyt może prowadzić kolejka lub droga"
+          }
+        }
+      }
+    },
     "There were no tracks in what you picked." : {
       "localizations" : {
         "cs" : {
@@ -22609,6 +23509,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Są w Twoim dzienniku szczytów razem ze śladami."
+          }
+        }
+      }
+    },
+    "They're in your peak book." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jsou ve tvé vrcholové knize."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie sind in deinem Gipfelbuch."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Están en tu libro de cumbres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elles sont dans votre carnet de sommets."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sono nel tuo libro di vetta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登頂記録に追加されました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "등정 기록에 추가되었습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Są w Twoim dzienniku szczytów."
           }
         }
       }
@@ -25737,6 +26689,58 @@
         }
       }
     },
+    "You took photos here on many days" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotil jsi tu v mnoha dnech"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier hast du an vielen Tagen fotografiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiciste fotos aquí muchos días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez pris des photos ici de nombreux jours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai scattato foto qui in molti giorni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここでは何日も写真を撮っています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기서 여러 날 사진을 찍었습니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zdjęcia robiono tu w wielu dniach"
+          }
+        }
+      }
+    },
     "You're offline right now." : {
       "localizations" : {
         "cs" : {
@@ -25837,6 +26841,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Używasz danych komórkowych lub trybu niskiego zużycia danych, a pobieranie przez dane komórkowe jest wyłączone w ustawieniach."
+          }
+        }
+      }
+    },
+    "Your peak book has another entry from this day" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ve vrcholové knize je z tohoto dne jiný záznam"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Gipfelbuch steht schon ein anderer Eintrag von diesem Tag"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu libro de cumbres tiene otra entrada de este día"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre carnet de sommets a une autre entrée de ce jour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il libro di vetta ha un’altra voce di questo giorno"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登頂記録に同じ日の別の記録があります"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "등정 기록에 이날의 다른 기록이 있습니다"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W dzienniku szczytów jest inny wpis z tego dnia"
           }
         }
       }

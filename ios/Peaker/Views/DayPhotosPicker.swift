@@ -147,31 +147,17 @@ struct DayPhotosPicker: View {
         Task {
             var data: [Data] = []
             for asset in chosen {
-                if let d = await Self.imageData(asset) { data.append(d) }
+                if let d = await PhotoHistory.imageData(asset) { data.append(d) }
             }
             isLoading = false
             onPick(data)
             dismiss()
         }
     }
-
-    /// Photos calls the handler on a thread of its own: `@Sendable`, so it isn't taken for main-actor code.
-    private static func imageData(_ asset: PHAsset) async -> Data? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = true
-            options.deliveryMode = .highQualityFormat  // exactly one result
-            options.version = .current
-            let manager = PHImageManager.default()
-            manager.requestImageDataAndOrientation(for: asset, options: options) { @Sendable data, _, _, _ in
-                continuation.resume(returning: data)
-            }
-        }
-    }
 }
 
 /// A square thumbnail of a library photo.
-private struct AssetThumbnail: View {
+struct AssetThumbnail: View {
     let asset: PHAsset
     @State private var image: UIImage?
 
@@ -196,5 +182,19 @@ private struct AssetThumbnail: View {
                 continuation.resume(returning: image)
             }
         }
+    }
+}
+
+/// The same for a photo known by its identifier; stays grey if it is gone.
+struct PhotoThumbnail: View {
+    let id: String
+    @State private var asset: PHAsset?
+
+    var body: some View {
+        ZStack {
+            Color(.secondarySystemFill)
+            if let asset { AssetThumbnail(asset: asset) }
+        }
+        .task(id: id) { asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject }
     }
 }

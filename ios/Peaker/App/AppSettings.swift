@@ -103,6 +103,8 @@ final class AppSettings {
     var autoUpdatePacks: Bool { didSet { defaults.set(autoUpdatePacks, forKey: "autoUpdatePacks") } }
     /// Photos added to the peak book keep where they were taken (I-3).
     var keepsPhotoLocations: Bool { didSet { defaults.set(keepsPhotoLocations, forKey: "keepsPhotoLocations") } }
+    /// Climbs imported from the photo library get some of their photos (RV-12).
+    var attachesSummitPhotos: Bool { didSet { defaults.set(attachesSummitPhotos, forKey: "attachesSummitPhotos") } }
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
@@ -129,6 +131,7 @@ final class AppSettings {
         autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
         autoUpdatePacks = defaults.object(forKey: "autoUpdatePacks") as? Bool ?? true
         keepsPhotoLocations = defaults.bool(forKey: "keepsPhotoLocations")  // default false
+        attachesSummitPhotos = defaults.object(forKey: "attachesSummitPhotos") as? Bool ?? true
     }
 
     /// Language for peak names: the device's language (OSM/Wikidata `name:<code>`).
