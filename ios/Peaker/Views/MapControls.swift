@@ -92,8 +92,8 @@ struct MapTopControls: View {
 }
 
 /// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks, huts,
-/// height exaggeration. The peak finder shows which peaks are labelled, huts, and the height lines and rivers of its 3D
-/// terrain. Both can hide the interface.
+/// height exaggeration. The peak finder has the same, with height lines, rivers and tracks on its 3D terrain only; that is
+/// always true to scale, so it lines up with the labels. Both can hide the interface.
 struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     /// The peak finder's menu.
@@ -113,6 +113,7 @@ struct MapStyleMenu: View {
                 Section("3D terrain") {
                     Toggle("Height lines", isOn: $settings.mapContours)
                     Toggle("Rivers", isOn: $settings.mapRivers)
+                    Toggle("Tracks", isOn: $settings.mapTracks)
                 }
             } else {
                 Toggle("Height lines", isOn: $settings.mapContours)

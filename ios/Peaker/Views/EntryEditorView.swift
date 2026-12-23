@@ -105,7 +105,7 @@ struct EntryEditorView: View {
         }
         // Presented from the root, not from inside a row (see `TourUI`).
         .photosPicker(isPresented: $showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
-                      matching: .images, preferredItemEncoding: .current)
+                      matching: .images, preferredItemEncoding: .current, photoLibrary: .shared())
         // With a date: that day's photos first. The system picker opens only once this sheet is gone.
         .sheet(isPresented: $showsDayPhotos, onDismiss: {
             if wantsAllPhotos {
@@ -114,7 +114,7 @@ struct EntryEditorView: View {
             }
         }) {
             if let day = entry.date {
-                DayPhotosPicker(day: day, onPick: { storePhotos($0) }, onAllPhotos: { wantsAllPhotos = true })
+                DayPhotosPicker(day: day, onPick: { linkPhotos($0) }, onAllPhotos: { wantsAllPhotos = true })
             }
         }
         .onChange(of: pickedPhotos) { _, items in
@@ -610,17 +610,42 @@ struct EntryEditorView: View {
     private var photoPaths: [String] { EntryPhotos.paths(in: entry.body) }
     private var photoURLs: [URL] { photoPaths.map(model.peakBook.photoURL) }
 
+    /// From the system picker, which needs no access to the library: photos Peaker may see are linked, others copied.
     private func addPhotos(_ items: [PhotosPickerItem]) {
         addsPhotos = true
         Task {
+            let visible = await LibraryPhotos.visible(items.compactMap(\.itemIdentifier))
+            await addLinks(items.compactMap(\.itemIdentifier).filter(visible.contains))
+            let others = items.filter { item in !(item.itemIdentifier.map(visible.contains) ?? false) }
+            guard !others.isEmpty else {
+                addsPhotos = false
+                return
+            }
             var data: [Data] = []
             var failed = 0
-            for item in items {
+            for item in others {
                 if let loaded = try? await item.loadTransferable(type: Data.self) { data.append(loaded) } else { failed += 1 }
             }
             addsPhotos = false
             storePhotos(data, failed: failed)
         }
+    }
+
+    /// Link photos of the library (by their identifiers there) at the end of the notes, without copies.
+    private func linkPhotos(_ ids: [String]) {
+        addsPhotos = true
+        Task {
+            await addLinks(ids)
+            addsPhotos = false
+        }
+    }
+
+    private func addLinks(_ ids: [String]) async {
+        let paths = await LibraryPhotos.paths(for: ids)
+        guard !isDeleted else { return }
+        let there = Set(photoPaths)
+        entry.body = EntryPhotos.appending(ids.compactMap { paths[$0] }.filter { !there.contains($0) }, to: entry.body)
+        save(rename: false)
     }
 
     /// Store the photos (off the main thread) and link them at the end of the notes.

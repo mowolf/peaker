@@ -91,12 +91,16 @@ struct PanoramaView: View {
         }
         // Build the 3D terrain for each new result (new place, view distance or downloads) and when the style or
         // the camera changes.
-        .onAppear { model.updateFinderScene() }
+        .onAppear {
+            model.mapTracks.update(from: model.peakBook)
+            model.updateFinderScene()
+        }
         .onChange(of: model.horizonStore.resultID) { model.updateFinderScene() }
         .onChange(of: model.settings.finderStyle) { model.updateFinderScene() }
         .onChange(of: model.showsCamera) { model.updateFinderScene() }
         .onChange(of: model.settings.mapContours) { model.updateFinderScene() }
         .onChange(of: model.settings.mapRivers) { model.updateFinderScene() }
+        .modifier(FinderTracks())
         // The sun path and disc follow the 3D terrain's light (its chosen day and time); now otherwise.
         .onChange(of: model.finderScene.lightDate, initial: true) { model.updateSunDate() }
         .onChange(of: model.settings.finderStyle) { model.updateSunDate() }
@@ -656,5 +660,18 @@ private struct PictureCaption: View {
             .padding(.bottom, 16)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
         }
+    }
+}
+
+/// The peak book's tracks on the finder's 3D terrain. (Apart from `PanoramaView`'s body, whose long modifier chain is
+/// slow to type-check.)
+private struct FinderTracks: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.settings.mapTracks) { model.updateFinderScene() }
+            .onChange(of: model.mapTracks.version) { model.updateFinderScene() }
+            .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
     }
 }

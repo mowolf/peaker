@@ -175,6 +175,7 @@ private struct ViewerLifecycle: ViewModifier {
             // A new result moves the search target (new viewpoint) or drops it (no longer visible).
             .onChange(of: model.horizonStore.resultID) { model.refreshSearchTarget() }
             .modifier(SensorLifecycle())
+            .modifier(OfflinePhotosLifecycle())
     }
 }
 
@@ -206,6 +207,23 @@ private struct SensorLifecycle: ViewModifier {
                 model.map.pausesCinematic = saves
             }
             .onAppear { model.setActive(model.screen == .finder) }
+    }
+}
+
+/// Keeps the copies of the entries' library photos in line with the peak book, the setting and the connection.
+private struct OfflinePhotosLifecycle: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.peakBook.entries) { model.updateOfflinePhotos() }
+            .onChange(of: model.settings.loadsLibraryPhotos) { model.updateOfflinePhotos() }
+            .onChange(of: model.settings.allowsMobileDataDownloads) { model.updateOfflinePhotos() }
+            .onChange(of: model.network.isUnmetered) { model.updateOfflinePhotos() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.updateOfflinePhotos() }
+            }
     }
 }
 

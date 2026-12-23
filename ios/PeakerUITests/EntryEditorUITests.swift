@@ -100,6 +100,34 @@ final class EntryEditorUITests: XCTestCase {
         XCTAssertTrue(app.buttons["entry.addTag"].isHittable)
     }
 
+    /// The book's filter opens, takes a choice and shows as active.
+    @MainActor
+    func testBookFilter() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook"]
+        app.launch()
+        allowSystemAlerts()
+
+        let newEntry = app.buttons["New Entry"]
+        XCTAssertTrue(newEntry.waitForExistence(timeout: 30))
+        newEntry.tap()
+        XCTAssertTrue(app.navigationBars["Entry"].waitForExistence(timeout: 5))
+        app.navigationBars["Entry"].buttons.firstMatch.tap()  // back
+
+        let filter = app.buttons["book.filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 10), "filter button missing")
+        filter.tap()
+        XCTAssertTrue(app.navigationBars["Filter"].waitForExistence(timeout: 5), "filter didn't open")
+        XCTAssertFalse(app.buttons["Reset"].isEnabled)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Last edited'")).firstMatch.tap()
+        app.buttons["Today"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Reset"].isEnabled, "choice didn't stick")
+        app.buttons["filter.done"].tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        XCTAssertTrue(filter.isSelected)
+        assertStillRunning(app, after: "filtering the peak book")
+    }
+
     @MainActor
     private func open(_ app: XCUIApplication, _ identifier: String, expecting title: String,
                       file: StaticString = #filePath, line: UInt = #line) {

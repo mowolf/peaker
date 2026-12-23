@@ -18,6 +18,34 @@ struct SettingsView: View {
         }
     }
 
+    private var libraryPhotosSection: some View {
+        @Bindable var settings = model.settings
+        return Section {
+            Toggle("Load iCloud photos into Peaker", isOn: $settings.loadsLibraryPhotos)
+            if settings.loadsLibraryPhotos {
+                LabeledContent {
+                    if model.offlinePhotos.isLoading { ProgressView() }
+                } label: {
+                    Text("Photos loaded: \(model.offlinePhotos.stored) of \(model.offlinePhotos.total)")
+                    if let note = offlinePhotosNote { Text(note) }
+                }
+            }
+        } header: {
+            Text("Peak book photos")
+        } footer: {
+            Text("Entries link to photos in your library, so nothing is stored twice. On: Peaker also keeps a copy of each linked photo. They show without a connection and stay if you delete the photo from your library, but take up storage. They load over Wi-Fi while Peaker is open. Off: copies are removed, except of photos that are no longer in your library.")
+        }
+    }
+
+    /// Why photos are missing.
+    private var offlinePhotosNote: String? {
+        let photos = model.offlinePhotos
+        if photos.isFull { return String(localized: "Your iPhone is almost full.") }
+        if photos.isLoading || photos.stored == photos.total { return nil }
+        if photos.failed > 0 { return String(localized: "\(photos.failed) couldn't be loaded.") }
+        return String(localized: "Waiting for Wi-Fi")
+    }
+
     private var photosSection: some View {
         @Bindable var settings = model.settings
         return Section {
@@ -34,10 +62,8 @@ struct SettingsView: View {
             }
             // Again when coming back from the list, where some may have been deleted.
             .onAppear { Task { unusedPhotos = await model.peakBook.unusedPhotos() ?? [] } }
-        } header: {
-            Text("Peak book photos")
         } footer: {
-            Text("With their location, photos show where they were taken to anyone you share the files with. This applies to photos you add from now on.")
+            Text("Photos that Peaker may not see in your library are copied. With their location, the copies show where they were taken to anyone you share the files with. This applies to photos you add from now on.")
         }
     }
 
@@ -59,6 +85,8 @@ struct SettingsView: View {
                 }
 
                 peakBookSection
+
+                libraryPhotosSection
 
                 photosSection
 

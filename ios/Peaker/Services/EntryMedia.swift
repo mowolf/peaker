@@ -59,7 +59,9 @@ enum EntryMedia {
         let file = ThumbnailFiles.file(for: key)
         var image = await queue.perform { ThumbnailFiles.read(file).map { UIImage(cgImage: $0) } }
         if image == nil {
-            image = await LibraryPhotos.image(photo, maxPixels: maxPixels)
+            let copy = OfflinePhotos.file(for: photo)
+            image = await queue.perform { PhotoEncoder.thumbnail(of: copy, maxPixels: maxPixels).map { UIImage(cgImage: $0) } }
+            if image == nil { image = await LibraryPhotos.image(photo, maxPixels: maxPixels) }
             // Without its orientation the pixels alone would come back turned.
             if let made = image?.cgImage, image?.imageOrientation == .up {
                 _ = await queue.perform { () -> Bool? in
@@ -76,12 +78,13 @@ enum EntryMedia {
 
     /// The photo at screen size, for the full-screen viewer (not cached: a few tens of MB each).
     static func photo(_ url: URL) async -> UIImage? {
-        if let photo = EntryPhotos.LibraryPhoto(url: url) {
-            return await LibraryPhotos.image(photo, maxPixels: PhotoEncoder.maxPixels)
+        let photo = EntryPhotos.LibraryPhoto(url: url)
+        let file = photo.map(OfflinePhotos.file(for:)) ?? url
+        let image = await queue.perform {
+            PhotoEncoder.thumbnail(of: file, maxPixels: PhotoEncoder.maxPixels).map { UIImage(cgImage: $0) }
         }
-        return await queue.perform {
-            PhotoEncoder.thumbnail(of: url, maxPixels: PhotoEncoder.maxPixels).map { UIImage(cgImage: $0) }
-        }
+        guard image == nil, let photo else { return image }
+        return await LibraryPhotos.image(photo, maxPixels: PhotoEncoder.maxPixels)
     }
 
     // MARK: Tracks

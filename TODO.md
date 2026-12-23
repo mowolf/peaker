@@ -390,6 +390,14 @@ Still open:
       summit; a hut stayed marked on the map after "Show on map" for a track; 3D terrain counted as proven before its
       20 seconds were over; deleting many unused photos read every entry once per photo. `HistoryImporter` and
       `HutsAlongTrack` have their own files.
+- [x] **RV-16** Setting "Load iCloud photos into Peaker": keeps copies of the library photos that entries link to
+      (`OfflinePhotos`, in Application Support, not among the peak book's files); off removes them, except where the
+      photo is gone from the library. Photos added by hand are linked too where Peaker may see them in the library.
+      *(To check on a phone: loading hundreds of photos, switching off again.)*
+- [x] **RV-17** Tracks on the finder's 3D terrain again, now as an option in its layers menu (the map's setting); they
+      fade into the haze. Height exaggeration stays on the map only: the labels need the true heights.
+- [x] **RV-18** Filter button on the peak book and the import review: tour date, place (country, mountain region, peak),
+      and in the peak book the last edit (`TourFilter`, `TourFilterView`, `TourPlaces`).
 
 ---
 

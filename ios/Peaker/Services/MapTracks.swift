@@ -19,6 +19,12 @@ final class MapTracks {
     /// Changes whenever `lines` does (cheap to compare, for the map's cache).
     private(set) var version = 0
 
+    /// Where each entry's track starts, by the entry's file name.
+    var starts: [String: GeoCoordinate] {
+        Dictionary(lines.compactMap { line in line.line.segments.first?.first.map { (line.id, $0) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
     /// "<track path>|<entry modified>" → line; nil: the file couldn't be read (not tried again).
     @ObservationIgnored private var cache: [String: TrackLine?] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?

@@ -25,6 +25,10 @@ final class AppModel {
     let map: MapModel
     /// The peak book's tracks, simplified for the map.
     let mapTracks = MapTracks()
+    /// Copies of the library photos that entries link to (with the setting on).
+    let offlinePhotos = OfflinePhotos()
+    /// Countries and mountain regions for the filters of the tour lists.
+    let tourPlaces = TourPlaces()
     /// The huts around the map's middle.
     let mapHuts = MapHuts()
     /// The peak finder's terrain in 3D (the "3D terrain" style), built around the viewpoint.
@@ -633,6 +637,13 @@ final class AppModel {
         }
     }
 
+    /// Load or remove copies of the entries' library photos, as the setting says. Downloads only over Wi-Fi, unless
+    /// mobile data is allowed for downloads.
+    func updateOfflinePhotos() {
+        offlinePhotos.update(book: peakBook, keepsCopies: settings.loadsLibraryPhotos,
+                             canLoad: network.isUnmetered || (network.isConnected && settings.allowsMobileDataDownloads))
+    }
+
     /// Turn automatic direction (gyro + compass) on or off. Turning it off keeps the current view.
     func setFollowing(_ on: Bool) {
         guard on != isFollowingDevice else { return }
@@ -776,6 +787,8 @@ final class AppModel {
             return
         }
         finderScene.setLines(contours: settings.mapContours, rivers: settings.mapRivers)
+        finderScene.setTracks(settings.mapTracks ? mapTracks.lines : nil, version: mapTracks.version,
+                              eyeHeight: horizonStore.horizon?.observerHeight)
         guard screen == .finder, !showsCamera, let viewpoint = horizonStore.observer,
               let horizon = horizonStore.horizon else { return }
         finderScene.update(viewpoint: viewpoint, maxDistance: horizon.settings.maxDistance, style: settings.mapStyle,

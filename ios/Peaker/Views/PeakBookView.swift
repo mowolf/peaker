@@ -22,6 +22,9 @@ struct PeakBookView: View {
     @State private var filter = Filter.all
     /// Only entries with this tag (a group of the user's own), or all.
     @State private var tag: String?
+    /// By place, tour date and last edit (`TourFilterView`).
+    @State private var tourFilter = TourFilter()
+    @State private var showsFilter = false
     @State private var pendingDelete: StoredEntry?
     @State private var error: String?
 
@@ -49,6 +52,7 @@ struct PeakBookView: View {
                 }
             }
             .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
+            .modifier(BookTourFilter(filter: $tourFilter, isShown: $showsFilter))
             .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
         // Keep destination views mounted so a swipe preserves the entry, draft and search query.
@@ -72,7 +76,7 @@ struct PeakBookView: View {
         let book = model.peakBook
         let entries = shownEntries
         return List {
-            if filter != .wishlist && tag == nil && !book.entries.isEmpty {
+            if filter != .wishlist && tag == nil && !tourFilter.isActive && !book.entries.isEmpty {
                 Section {
                     StatsCard(stats: PeakBookStats(book.entries.map { ($0.entry, $0.resolvedIDs) }))
                 }
@@ -81,7 +85,8 @@ struct PeakBookView: View {
             }
             if !book.entries.isEmpty {
                 Section {
-                    FilterRow(tags: book.knownTags, filter: $filter.animation(), tag: $tag.animation())
+                    FilterRow(tags: book.knownTags, filter: $filter.animation(), tag: $tag.animation(),
+                              tourFilter: $tourFilter.animation(), showsTourFilter: $showsFilter)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -140,7 +145,9 @@ struct PeakBookView: View {
     }
 
     private func filtered(_ entries: [StoredEntry]) -> [StoredEntry] {
-        entries.filter { stored in
+        let starts = tourFilter.isActive ? model.mapTracks.starts : [:]
+        return entries.filter { stored in
+            if tourFilter.isActive, !tourFilter.matches(model.tourPlaces.item(of: stored, tracks: starts)) { return false }
             switch filter {
             case .all: break
             case .climbed: if Self.isWish(stored) { return false }
@@ -152,7 +159,12 @@ struct PeakBookView: View {
     }
 
     /// The wishlist, the years, other notes, then climbed without a date at the bottom.
+    /// Filtered by when they were edited: the latest edit first.
     private func sections(_ entries: [StoredEntry]) -> [BookSection] {
+        if tourFilter.edited != .any {
+            return entries.isEmpty ? [] : [BookSection(title: String(localized: "Last edited"),
+                                                       entries: entries.sorted { $0.modified > $1.modified })]
+        }
         var byYear: [Int: [StoredEntry]] = [:]
         var noDate: [StoredEntry] = []
         var wishes: [StoredEntry] = []
@@ -205,6 +217,9 @@ struct PeakBookView: View {
     }
 
     private var emptyStateCopy: (title: LocalizedStringKey, icon: String, description: LocalizedStringKey) {
+        if tourFilter.isActive {
+            return ("No tours in this list.", "line.3.horizontal.decrease", "Change or reset the filter to see more.")
+        }
         if let tag {
             return ("No entries with \(EntryTags.display(tag))", "tag",
                     filter == .all ? "Add the tag to an entry in its editor." : "Tap “All” to see all entries.")
@@ -232,6 +247,33 @@ struct PeakBookView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// The sheet of the peak book's tour filter, and the places it needs.
+private struct BookTourFilter: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var filter: TourFilter
+    @Binding var isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $isShown) {
+                let starts = model.mapTracks.starts
+                TourFilterView(filter: $filter,
+                               items: model.peakBook.entries.map { model.tourPlaces.item(of: $0, tracks: starts) },
+                               showsEdited: true)
+                    .task { await loadPlaces() }
+            }
+            .onChange(of: model.peakBook.entries) {
+                if filter.isActive || isShown { Task { await loadPlaces() } }
+            }
+    }
+
+    private func loadPlaces() async {
+        let starts = model.mapTracks.starts
+        await model.tourPlaces.load(model.peakBook.entries.flatMap { TourPlaces.spots(of: $0, tracks: starts) },
+                                    map: model.map)
     }
 }
 
@@ -476,19 +518,23 @@ private struct StatsCard: View {
     }
 }
 
-/// What the list shows, as chips that scroll sideways: all, climbed or the wishlist, then the user's tags.
+/// What the list shows, as chips that scroll sideways: the filter by place and date, all, climbed or the wishlist, then the user's tags.
 /// Tap a chip again (or "All") to show everything.
 private struct FilterRow: View {
     let tags: [String]
     @Binding var filter: PeakBookView.Filter
     @Binding var tag: String?
+    @Binding var tourFilter: TourFilter
+    @Binding var showsTourFilter: Bool
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip(String(localized: "All"), selected: filter == .all && tag == nil) {
+                filterButton
+                chip(String(localized: "All"), selected: filter == .all && tag == nil && !tourFilter.isActive) {
                     filter = .all
                     tag = nil
+                    tourFilter = TourFilter()
                 }
                 ForEach([PeakBookView.Filter.climbed, .wishlist]) { f in
                     chip(f.title, selected: filter == f) { filter = filter == f ? .all : f }
@@ -501,6 +547,21 @@ private struct FilterRow: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 4)
         }
+    }
+
+    private var filterButton: some View {
+        let isActive = tourFilter.isActive
+        return Button { showsTourFilter = true } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 44, height: 34)
+                .foregroundStyle(isActive ? Color.white : Color.primary)
+                .background(isActive ? Color.alpine : Color(.secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Filter")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityIdentifier("book.filter")
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

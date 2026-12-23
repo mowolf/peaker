@@ -14,6 +14,8 @@ struct HistoryCandidate: Identifiable, Sendable {
     var origin: String?
     var day: DayDate?
     var start: Date?
+    /// Where the track starts.
+    var place: GeoCoordinate?
     var stats: TrackStats
     /// Peaks the track passes, highest first.
     var peaks: [PeakInfo]
@@ -76,8 +78,9 @@ struct HistoryCandidate: Identifiable, Sendable {
         let file = folder.appendingPathComponent(id + "." + ext)
         try (original?.data ?? GPXWriter.gpx(track, name: activity.name)).write(to: file)
         return HistoryCandidate(id: id, name: activity.name, kind: activity.kind, origin: activity.origin,
-                                day: TrackStats.day(of: track), start: activity.start, stats: stats, peaks: peaks,
-                                huts: huts, fingerprint: HistoryImport.Fingerprint(track), keys: [activity.source],
+                                day: TrackStats.day(of: track), start: activity.start,
+                                place: track.segments.first?.first?.coordinate, stats: stats, peaks: peaks, huts: huts,
+                                fingerprint: HistoryImport.Fingerprint(track), keys: [activity.source],
                                 file: file, fileExtension: ext)
     }
 }

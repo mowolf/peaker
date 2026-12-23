@@ -8,6 +8,22 @@ enum PeakSearchPlaces {
         return try? MountainRanges(data: data)
     }()
 
+    /// ISO code and the most specific mountain region.
+    struct Place: Sendable {
+        var country: String?
+        var region: String?
+    }
+
+    @concurrent
+    static func places(at coordinates: [GeoCoordinate], language: String?, outlines: CountryOutlines?) async
+        -> [GeoCoordinate: Place] {
+        var found: [GeoCoordinate: Place] = [:]
+        for c in coordinates {
+            found[c] = Place(country: outlines?.country(at: c), region: ranges?.name(at: c, language: language))
+        }
+        return found
+    }
+
     @concurrent
     static func label(for peak: PeakInfo, locale: Locale, outlines: CountryOutlines?) async -> String? {
         guard !Task.isCancelled else { return nil }

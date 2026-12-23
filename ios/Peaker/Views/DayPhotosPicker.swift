@@ -8,15 +8,14 @@ import UIKit
 /// permission); "All Photos…" opens the system picker for anything else.
 struct DayPhotosPicker: View {
     let day: DayDate
-    /// The chosen photos' data (as stored in the library), in the order they were taken.
-    let onPick: ([Data]) -> Void
+    /// The chosen photos' identifiers in the library, in the order they were taken.
+    let onPick: ([String]) -> Void
     /// The system picker instead: the caller opens it once this sheet is gone.
     let onAllPhotos: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @State private var assets: [PHAsset]?
     @State private var selected: Set<String> = []
-    @State private var isLoading = false
 
     var body: some View {
         NavigationStack {
@@ -28,12 +27,8 @@ struct DayPhotosPicker: View {
                         Button("Close", systemImage: "xmark") { dismiss() }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        if isLoading {
-                            ProgressView()
-                        } else {
-                            Button(selected.isEmpty ? String(localized: "Add") : String(localized: "Add \(selected.count)"), action: add)
-                                .disabled(selected.isEmpty)
-                        }
+                        Button(selected.isEmpty ? String(localized: "Add") : String(localized: "Add \(selected.count)"), action: add)
+                            .disabled(selected.isEmpty)
                     }
                 }
                 .safeAreaInset(edge: .bottom) {
@@ -140,19 +135,9 @@ struct DayPhotosPicker: View {
         assets = found
     }
 
-    /// The selected photos' data (downloaded from iCloud where needed), in the order they were taken.
     private func add() {
-        let chosen = (assets ?? []).filter { selected.contains($0.localIdentifier) }
-        isLoading = true
-        Task {
-            var data: [Data] = []
-            for asset in chosen {
-                if let d = await PhotoHistory.imageData(asset) { data.append(d) }
-            }
-            isLoading = false
-            onPick(data)
-            dismiss()
-        }
+        onPick((assets ?? []).map(\.localIdentifier).filter(selected.contains))
+        dismiss()
     }
 }
 

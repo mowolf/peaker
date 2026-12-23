@@ -233,16 +233,24 @@ private struct HistoryReview: View {
     /// What was selected when `filter` was chosen: a tour switched on or off stays where it is until then.
     @State private var filtered: Set<String> = []
 
+    @State private var tourFilter = TourFilter()
+    @State private var showsFilter = false
+
     private enum Filter { case all, selected, unselected }
+
+    private func item(_ c: HistoryCandidate) -> TourFilter.Item {
+        model.tourPlaces.item(day: c.day, edited: nil, spots: TourPlaces.spots(of: c, language: model.settings.peakLanguage))
+    }
 
     private var shown: [HistoryCandidate] {
         // An opened file always shows (a run without a summit too).
         let all = showsAll || importer.isOpenedFile ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
-        return switch filter {
+        let picked = switch filter {
         case .all: all
         case .selected: importer.candidates.filter { filtered.contains($0.id) }
         case .unselected: all.filter { !filtered.contains($0.id) }
         }
+        return tourFilter.isActive ? picked.filter { tourFilter.matches(item($0)) } : picked
     }
 
     private var filterBinding: Binding<Filter> {
@@ -276,10 +284,16 @@ private struct HistoryReview: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if importer.source == .photos {
+                    if importer.source == .photos, !settings.loadsLibraryPhotos {
                         Text("Entries link to the photos in your library, without copies. A photo you delete there is gone from the entry too.")
                     }
                     Text(summary)
+                    if tourFilter.isActive {
+                        let hidden = importer.selected.subtracting(shown.map(\.id)).count
+                        if hidden > 0 {
+                            Text("Selected but not in this list: \(hidden). They are imported too.").foregroundStyle(.orange)
+                        }
+                    }
                     // Why some couldn't be read, most frequent first.
                     let reasons = importer.failures.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
                     ForEach(Array(reasons.prefix(5)), id: \.key) { item in
@@ -287,7 +301,7 @@ private struct HistoryReview: View {
                     }
                 }
             }
-            if shown.isEmpty, filter != .all {
+            if shown.isEmpty, filter != .all || tourFilter.isActive {
                 Text("No tours in this list.").foregroundStyle(.secondary)
             }
             ForEach(years, id: \.self) { year in
@@ -301,12 +315,25 @@ private struct HistoryReview: View {
             }
         }
         .overlay {
-            if shown.isEmpty, filter == .all {
+            if shown.isEmpty, filter == .all, !tourFilter.isActive {
                 ContentUnavailableView("No tours found", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
                                        description: Text(emptyMessage))
             }
         }
+        .task(id: importer.candidates.count) {
+            let language = model.settings.peakLanguage
+            await model.tourPlaces.load(importer.candidates.flatMap { TourPlaces.spots(of: $0, language: language) },
+                                        map: model.map)
+        }
+        .sheet(isPresented: $showsFilter) {
+            TourFilterView(filter: $tourFilter, items: importer.candidates.map(item))
+        }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Filter", systemImage: tourFilter.isActive ? "line.3.horizontal.decrease.circle.fill"
+                                                                  : "line.3.horizontal.decrease.circle") { showsFilter = true }
+                    .accessibilityIdentifier("import.filterButton")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu("Select", systemImage: "checklist") {
                     Button("Select All Shown") { importer.selected.formUnion(shown.filter { !$0.isKnown }.map(\.id)) }

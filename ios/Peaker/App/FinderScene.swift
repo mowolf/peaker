@@ -49,7 +49,10 @@ final class FinderScene {
     /// The viewpoint's time zone: the light's day and time of day are the place's (noon is noon there).
     private(set) var timeZone = TimeZone.current
 
-    var entities: [ModelEntity] { layers?.entities ?? [] }
+    /// The peak book's tracks on the terrain (`TrackRibbon`): done, planned.
+    private var trackEntities: [ModelEntity] = []
+
+    var entities: [ModelEntity] { (layers?.entities ?? []) + trackEntities }
 
     @ObservationIgnored private let loader: TileLoader
     @ObservationIgnored private let map: MapModel
@@ -60,6 +63,13 @@ final class FinderScene {
     @ObservationIgnored private var lines = MapModel.LineFlags()
     @ObservationIgnored private var sun = SIMD4<Float>(0, 1, 0, 1)
     @ObservationIgnored private var shadowTask: Task<Void, Never>?
+    @ObservationIgnored private var tracks: [MapTracks.Line] = []
+    /// `MapTracks.version` of `tracks`; nil: none are shown.
+    @ObservationIgnored private var tracksVersion: Int?
+    @ObservationIgnored private var eyeHeight: Double?
+    /// What `trackEntities` were made for: the layers' key, the tracks' version and the eye height (nil: none).
+    @ObservationIgnored private var tracksKey: (layers: Key, version: Int, eyeHeight: Double?)?
+    @ObservationIgnored private var trackTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - loader: the horizon's tile loader, so the tiles decoded for one serve the other;
@@ -125,13 +135,17 @@ final class FinderScene {
         layers = nil
         shadowTask?.cancel()
         shadowTask = nil
+        trackTask?.cancel()
+        trackTask = nil
+        trackEntities = []
+        tracksKey = nil
         isUnproven = false
     }
 
     /// Drop the layers to free memory (the finder isn't on screen; it builds them again). Their meshes and textures
     /// go at once: a view that still holds the entities (none updates in the background) would keep them alive.
     func release() {
-        let old = layers?.entities ?? []
+        let old = entities
         clear()
         skyEntity = nil
         for entity in old { entity.model = nil }
@@ -206,6 +220,8 @@ final class FinderScene {
         Signposts.logMemory("Finder terrain built")
         updateSun()
         updateShadows(after: .zero)
+        trackEntities = []  // made for the old layers' frame
+        updateTracks()
         finish(key)
         Task {
             try? await Task.sleep(for: .seconds(20))
@@ -334,6 +350,98 @@ final class FinderScene {
     private static func shadowMask(_ grid: HeightGrid, samples: Int, layers: [HeightGrid], azimuth: Double,
                                    altitude: Double) async -> [UInt8] {
         TerrainShadow.mask(area: grid, samples: samples, layers: layers, azimuth: azimuth, altitude: altitude)
+    }
+
+    // MARK: - Tracks
+
+    /// Show the peak book's tracks (the map's setting) on the terrain; nil: none. `version`: `MapTracks.version`;
+    /// `eyeHeight`: the viewpoint's eye above sea level (metres), which the ribbons turn to face (nil: on the
+    /// ground).
+    func setTracks(_ lines: [MapTracks.Line]?, version: Int, eyeHeight: Double?) {
+        tracks = lines ?? []
+        tracksVersion = lines == nil ? nil : version
+        self.eyeHeight = eyeHeight
+        updateTracks()
+    }
+
+    /// (Re)make the track ribbons for the shown layers, off the main thread.
+    private func updateTracks() {
+        guard let layers, let version = tracksVersion else {
+            trackTask?.cancel()
+            trackTask = nil
+            tracksKey = nil
+            if !trackEntities.isEmpty { trackEntities = [] }
+            return
+        }
+        if let tracksKey, tracksKey.layers == layers.key, tracksKey.version == version,
+           tracksKey.eyeHeight == eyeHeight { return }
+        tracksKey = (layers.key, version, eyeHeight)
+        trackTask?.cancel()
+        let tracks = tracks, frame = layers.frame, grids = layers.grids, ground = layers.ground
+        let eye = frame.point(layers.key.center, height: eyeHeight ?? 0)
+        trackTask = Task {
+            let (done, planned) = await Self.ribbons(tracks, frame: frame, ground: ground, grids: grids, eye: eye)
+            guard !Task.isCancelled else { return }
+            var made: [ModelEntity] = []
+            for (ribbon, planned) in [(done, false), (planned, true)] where !ribbon.indices.isEmpty {
+                if let entity = try? await Self.makeTrackEntity(ribbon, planned: planned) { made.append(entity) }
+            }
+            guard !Task.isCancelled else { return }
+            trackEntities = made
+        }
+    }
+
+    /// The ribbons of the tracks within the layers, facing `eye` (kept above the ground). `ground`: the near layer as drawn,
+    /// finer than its heights in `grids`.
+    @concurrent
+    private static func ribbons(_ tracks: [MapTracks.Line], frame: MapFrame, ground: FocusedGrid?, grids: [HeightGrid],
+                                eye: SIMD3<Float>) async -> (done: TrackRibbon, planned: TrackRibbon) {
+        let height = { (x: Float, z: Float) -> Float? in
+            if let h = ground?.sceneHeight(x: x, z: z, frame: frame) { return h }
+            for grid in grids { if let h = grid.sceneHeight(x: x, z: z, frame: frame) { return h } }
+            return nil
+        }
+        var eye = eye
+        if let h = height(eye.x, eye.z) { eye.y = max(eye.y, h + 0.002) }
+        var done = TrackRibbon(), planned = TrackRibbon()
+        for track in tracks {
+            if Task.isCancelled { break }
+            for segment in track.line.segments {
+                let points = segment.map { frame.point($0, height: 0) }
+                if track.isPlanned {
+                    planned.add(points, eye: eye, dashed: true, height: height)
+                } else {
+                    done.add(points, eye: eye, dashed: false, height: height)
+                }
+            }
+        }
+        return (done, planned)
+    }
+
+    /// A ribbon drawn as on the map: red for tours done, pink for planned routes, with a light halo; unlit.
+    private static func makeTrackEntity(_ ribbon: TrackRibbon, planned: Bool) async throws -> ModelEntity {
+        var descriptor = MeshDescriptor(name: planned ? "planned" : "tracks")
+        descriptor.positions = MeshBuffers.Positions(ribbon.positions)
+        descriptor.textureCoordinates = MeshBuffers.TextureCoordinates(ribbon.uvs)
+        descriptor.primitives = .triangles(ribbon.indices)
+        let mesh = try await MeshResource(from: [descriptor])
+        // Across the line (v): halo, line, halo; along u it fades into the haze of the terrain by day (`hazeColor` and
+        // `maxHaze` in `MapSurface.metal`).
+        let line: SIMD3<Float> = planned ? SIMD3(255, 45, 85) : SIMD3(219, 41, 31)
+        let haze = SIMD3<Float>(177, 194, 218), maxHaze: Float = 0.85, width = 32
+        var pixels: [UInt8] = []
+        for row in 0..<16 {
+            let color = row < 4 || row >= 12 ? SIMD3<Float>(repeating: 255) : line
+            for column in 0..<width {
+                let c = color + (haze - color) * (maxHaze * Float(column) / Float(width - 1))
+                pixels += [UInt8(c.x), UInt8(c.y), UInt8(c.z), 255]
+            }
+        }
+        let texture = try await TextureResource(image: await RealityResources.image(pixels, width: width, height: 16),
+                                                options: .init(semantic: .color, mipmapsMode: .none))
+        var material = UnlitMaterial()
+        material.color = .init(tint: .white, texture: .init(texture))
+        return ModelEntity(mesh: mesh, materials: [material])
     }
 
     // MARK: - RealityKit

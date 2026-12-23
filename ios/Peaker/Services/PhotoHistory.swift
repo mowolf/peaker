@@ -102,18 +102,4 @@ enum PhotoHistory {
         }
         return out
     }
-
-    /// A photo's data as stored in the library (downloaded from iCloud where needed); nil if it can't be loaded.
-    /// Photos calls the handler on a thread of its own: `@Sendable`, so it isn't taken for the caller's code.
-    nonisolated(nonsending) static func imageData(_ asset: PHAsset) async -> Data? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = true
-            options.deliveryMode = .highQualityFormat  // exactly one result
-            options.version = .current
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { @Sendable data, _, _, _ in
-                continuation.resume(returning: data)
-            }
-        }
-    }
 }

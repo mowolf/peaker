@@ -92,7 +92,7 @@ final class AppSettings {
     var mapRivers: Bool { didSet { defaults.set(mapRivers, forKey: "mapRivers") } }
     /// Peaks labelled on the map: all, or only those in the peak book.
     var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
-    /// The peak book's tracks on the map.
+    /// The peak book's tracks on the map and the finder's 3D terrain.
     var mapTracks: Bool { didSet { defaults.set(mapTracks, forKey: "mapTracks") } }
     /// Huts on the map (zoomed in) and in the peak finder (L-15).
     var mapHuts: Bool { didSet { defaults.set(mapHuts, forKey: "mapHuts") } }
@@ -101,7 +101,9 @@ final class AppSettings {
     var autoImportHealth: Bool { didSet { defaults.set(autoImportHealth, forKey: "autoImportHealth") } }
     /// Update downloaded countries when the catalog has newer data, over Wi-Fi (O-7).
     var autoUpdatePacks: Bool { didSet { defaults.set(autoUpdatePacks, forKey: "autoUpdatePacks") } }
-    /// Photos added to the peak book keep where they were taken (I-3).
+    /// Keep copies of the library photos that entries link to (`OfflinePhotos`).
+    var loadsLibraryPhotos: Bool { didSet { defaults.set(loadsLibraryPhotos, forKey: "loadsLibraryPhotos") } }
+    /// Photos copied into the peak book keep where they were taken (I-3).
     var keepsPhotoLocations: Bool { didSet { defaults.set(keepsPhotoLocations, forKey: "keepsPhotoLocations") } }
     /// Climbs imported from the photo library get some of their photos (RV-12).
     var attachesSummitPhotos: Bool { didSet { defaults.set(attachesSummitPhotos, forKey: "attachesSummitPhotos") } }
@@ -131,6 +133,7 @@ final class AppSettings {
         autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
         autoUpdatePacks = defaults.object(forKey: "autoUpdatePacks") as? Bool ?? true
         keepsPhotoLocations = defaults.bool(forKey: "keepsPhotoLocations")  // default false
+        loadsLibraryPhotos = defaults.bool(forKey: "loadsLibraryPhotos")  // default false
         attachesSummitPhotos = defaults.object(forKey: "attachesSummitPhotos") as? Bool ?? true
     }
 

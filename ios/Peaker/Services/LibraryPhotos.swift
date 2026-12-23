@@ -37,6 +37,26 @@ enum LibraryPhotos {
         }
     }
 
+    /// Those of `photos` that are in the library, as far as Peaker may see it. Doesn't ask for access.
+    @concurrent
+    static func existing(_ photos: [EntryPhotos.LibraryPhoto]) async -> [EntryPhotos.LibraryPhoto] {
+        let ids = photos.map { localIdentifier(of: $0) }
+        let there = await visible(ids.compactMap(\.self))
+        return zip(photos, ids).filter { _, id in id.map(there.contains) ?? false }.map(\.0)
+    }
+
+    /// Those of the identifiers (on this device) whose photos Peaker may see. Doesn't ask for access.
+    @concurrent
+    static func visible(_ ids: [String]) async -> Set<String> {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard !ids.isEmpty, status == .authorized || status == .limited else { return [] }
+        var found = Set<String>()
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { asset, _, _ in
+            found.insert(asset.localIdentifier)
+        }
+        return found
+    }
+
     /// Asks the first time: the entries may come from another device.
     private static func isAllowed() async -> Bool {
         var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
