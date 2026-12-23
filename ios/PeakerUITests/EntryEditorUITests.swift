@@ -19,18 +19,22 @@ final class EntryEditorUITests: XCTestCase {
 
         newEntry.tap()
 
-        // Under the title, so first (the helper only scrolls down).
+        // In the page's order from top to bottom: the helper only scrolls down.
         open(app, "entry.addTag", expecting: "Add tag")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "tags")
+
+        open(app, "tour.totalTime", expecting: "Total time")
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "total time")
 
         open(app, "tour.weather", expecting: "Weather")
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "weather")
 
-        open(app, "tour.totalTime", expecting: "Total time")
+        open(app, "entry.addCompanion", expecting: "Add companion")
         app.buttons["Done"].firstMatch.tap()
-        assertEditorStillOpen(app, after: "total time")
+        assertEditorStillOpen(app, after: "companions")
 
         open(app, "tour.addActivity", expecting: "Activity")
         app.buttons["activity.skiTour"].tap()
@@ -47,10 +51,6 @@ final class EntryEditorUITests: XCTestCase {
         open(app, "tour.addHut", expecting: "Add hut or place to eat")
         app.buttons["Close"].firstMatch.tap()
         assertEditorStillOpen(app, after: "huts")
-
-        open(app, "entry.addCompanion", expecting: "Add companion")
-        app.buttons["Done"].firstMatch.tap()
-        assertEditorStillOpen(app, after: "companions")
     }
 
     @MainActor
