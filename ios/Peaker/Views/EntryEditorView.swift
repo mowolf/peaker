@@ -447,29 +447,38 @@ struct EntryEditorView: View {
         }
     }
 
-    /// Difficulty and huts as the page's rows (with a remove button), then buttons to add more.
+    /// Activities (with their difficulty) and huts as the page's rows (with a remove button), then buttons to add more.
     private var routeSection: some View {
-        EntrySection(String(localized: "Route")) {
+        let graded = entry.gradedActivities
+        let hasActivity = !graded.activities.isEmpty || !graded.others.isEmpty
+        return EntrySection(String(localized: "Route")) {
             VStack(spacing: 0) {
-                ForEach(Array(entry.tour.difficulty.enumerated()), id: \.offset) { index, text in
-                    if index > 0 { Divider().padding(.leading, 44) }
+                ForEach(graded.activities, id: \.kind) { activity in
+                    if activity.kind != graded.activities.first?.kind { Divider().padding(.leading, 44) }
+                    RouteRow(systemImage: activity.kind.systemImage, tint: Color.alpine, title: activity.localizedText,
+                             subtitle: String(localized: "Activity")) {
+                        entry.setActivity(activity.kind, false)
+                    }
+                }
+                ForEach(Array(graded.others.enumerated()), id: \.offset) { index, difficulty in
+                    if index > 0 || !graded.activities.isEmpty { Divider().padding(.leading, 44) }
                     RouteRow(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
-                             title: Difficulty(text).localizedText, subtitle: String(localized: "Difficulty")) {
-                        entry.tour.difficulty.removeAll { $0 == text }
+                             title: difficulty.localizedText, subtitle: String(localized: "Difficulty")) {
+                        entry.tour.difficulty.removeAll { Difficulty($0) == difficulty }
                     }
                 }
                 ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { index, hut in
-                    if index > 0 || !entry.tour.difficulty.isEmpty { Divider().padding(.leading, 44) }
+                    if index > 0 || hasActivity { Divider().padding(.leading, 44) }
                     RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
                              subtitle: hut.elevation.map { String(localized: "Hut · \(settings.elevation($0))") } ?? String(localized: "Hut")) {
                         entry.tour.huts.removeAll { $0 == hut }
                     }
                 }
-                if !entry.tour.difficulty.isEmpty || !entry.tour.huts.isEmpty { Divider() }
+                if hasActivity || !entry.tour.huts.isEmpty { Divider() }
                 FlowLayout {
-                    AddBubble(title: String(localized: "Difficulty")) { tourUI.showsDifficulty = true }
-                        .accessibilityLabel("Add difficulty")
-                        .accessibilityIdentifier("tour.addDifficulty")
+                    AddBubble(title: String(localized: "Activity & difficulty")) { tourUI.showsActivity = true }
+                        .accessibilityLabel("Add activity and difficulty")
+                        .accessibilityIdentifier("tour.addActivity")
                     AddBubble(title: String(localized: "Hut or place to eat")) { tourUI.showsHutPicker = true }
                         .accessibilityLabel("Add hut or place to eat")
                         .accessibilityIdentifier("tour.addHut")

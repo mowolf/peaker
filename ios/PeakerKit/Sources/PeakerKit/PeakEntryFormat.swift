@@ -23,7 +23,7 @@ struct FrontMatter: Sendable, Equatable {
 
 extension PeakEntry {
     static let knownKeys = ["date", "status", "peaks", "companions", "tags", "weather", "temperature", "ascent", "descent",
-                            "distance", "time", "moving_time", "huts", "difficulty", "track", "imported_from"]
+                            "distance", "time", "moving_time", "huts", "activity", "difficulty", "track", "imported_from"]
 
     // MARK: - Reading
 
@@ -74,6 +74,7 @@ extension PeakEntry {
         tour.time = value("time").flatMap(TourValues.minutes)
         tour.movingTime = value("moving_time").flatMap(TourValues.minutes)
         tour.huts = byKey["huts"].map(peaks) ?? []
+        tour.activity = byKey["activity"].map(stringList) ?? []
         tour.difficulty = byKey["difficulty"].map(stringList) ?? []
         tour.track = value("track")
         return tour
@@ -323,6 +324,7 @@ extension PeakEntry {
         case "time": tour.time == source.tour.time
         case "moving_time": tour.movingTime == source.tour.movingTime
         case "huts": tour.huts == source.tour.huts
+        case "activity": tour.activity == source.tour.activity
         case "difficulty": tour.difficulty == source.tour.difficulty
         case "track": tour.track == source.tour.track
         case "imported_from": importedFrom == source.importedFrom
@@ -365,6 +367,8 @@ extension PeakEntry {
             return tour.movingTime.map { ["moving_time: \"\(TourValues.formatMinutes($0))\""] }
         case "huts":
             return Self.places("huts", tour.huts)
+        case "activity":
+            return Self.flow("activity", tour.activity)
         case "difficulty":
             return Self.flow("difficulty", tour.difficulty)
         case "track":

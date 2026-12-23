@@ -241,7 +241,8 @@ private struct HistoryReview: View {
     private enum Filter { case all, selected, unselected }
 
     private func item(_ c: HistoryCandidate) -> TourFilter.Item {
-        model.tourPlaces.item(day: c.day, edited: nil, spots: TourPlaces.spots(of: c, language: model.settings.peakLanguage))
+        model.tourPlaces.item(day: c.day, edited: nil, spots: TourPlaces.spots(of: c, language: model.settings.peakLanguage),
+                              activities: c.kind == .other ? [] : [c.kind])
     }
 
     private var shown: [HistoryCandidate] {
@@ -396,9 +397,7 @@ private struct HistoryReview: View {
         case .place:
             return ReviewSection.byPlace(shown, items: shown.map(item), locale: locale)
         case .activity:
-            let byKind = Dictionary(grouping: shown, by: \.kind.localizedSingularTitle)
-            return byKind.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                .map { ReviewSection($0, byKind[$0] ?? []) }
+            return ReviewSection.byActivity(shown) { $0.kind == .other ? [] : [$0.kind] }
         case .date, .edited, .status, .tags:
             let noDate = String(localized: "No date")
             let byYear = Dictionary(grouping: shown) { $0.day.map { String($0.year) } ?? noDate }
@@ -529,9 +528,4 @@ private struct CandidateRow: View {
         }
         return nil
     }
-}
-
-extension ActivityKind {
-    /// "Hike" in the user's language (the English name goes through the string catalog).
-    var localizedSingularTitle: String { String(localized: String.LocalizationValue(singularTitle)) }
 }

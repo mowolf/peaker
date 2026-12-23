@@ -27,15 +27,16 @@ final class TourPlaces {
         known.merge(found) { _, new in new }
     }
 
-    func item(day: DayDate?, edited: Date?, spots: [Spot]) -> TourFilter.Item {
+    func item(day: DayDate?, edited: Date?, spots: [Spot], activities: [ActivityKind]) -> TourFilter.Item {
         TourFilter.Item(day: day, edited: edited, stops: spots.map { spot in
             let place = spot.coordinate.flatMap { known[$0] }
             return TourFilter.Stop(peakID: spot.peakID, name: spot.name, country: place?.country, region: place?.region)
-        })
+        }, activities: activities)
     }
 
     func item(of stored: StoredEntry, tracks: [String: GeoCoordinate]) -> TourFilter.Item {
-        item(day: stored.entry.date, edited: stored.modified, spots: Self.spots(of: stored, tracks: tracks))
+        item(day: stored.entry.date, edited: stored.modified, spots: Self.spots(of: stored, tracks: tracks),
+             activities: stored.entry.activities)
     }
 
     /// - Parameter tracks: where tracks start, by entry (`MapTracks.starts`), for entries without a peak.

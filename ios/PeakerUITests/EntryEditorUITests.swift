@@ -32,9 +32,12 @@ final class EntryEditorUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         assertEditorStillOpen(app, after: "total time")
 
-        open(app, "tour.addDifficulty", expecting: "Difficulty")
-        app.buttons["Close"].firstMatch.tap()
-        assertEditorStillOpen(app, after: "difficulty")
+        open(app, "tour.addActivity", expecting: "Activity")
+        app.buttons["activity.skiTour"].tap()
+        XCTAssertTrue(app.buttons["WS+"].waitForExistence(timeout: 5), "grades missing")
+        app.buttons["WS+"].tap()
+        app.buttons["Done"].firstMatch.tap()
+        assertEditorStillOpen(app, after: "activity")
 
         open(app, "tour.addHut", expecting: "Add hut or place to eat")
         app.buttons["Close"].firstMatch.tap()
@@ -128,7 +131,7 @@ final class EntryEditorUITests: XCTestCase {
         assertStillRunning(app, after: "filtering the peak book")
 
         // Every sorting once (stored: ends with the usual one).
-        for sorting in ["Country, region, peak", "Last edited", "Climbed, wishlist", "Tags", "Tour date"] {
+        for sorting in ["Country, region, peak", "Activity", "Last edited", "Climbed, wishlist", "Tags", "Tour date"] {
             app.buttons["book.sort"].firstMatch.tap()
             let choice = app.buttons[sorting].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), "\(sorting) missing")

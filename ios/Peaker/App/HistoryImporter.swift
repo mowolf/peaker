@@ -403,7 +403,7 @@ final class HistoryImporter {
         tour.huts = c.huts.map { PeakEntry.Peak($0, language: language) }
         let peaks = c.peaks.map { PeakEntry.Peak($0, language: language) }
         let ids = Set(c.peaks.map(\.id))
-        let tags = c.kind.tag.map { [$0] } ?? []
+        if c.kind != .other { tour.activity = [c.kind.word] }
         let heading = HistoryImport.meaningfulName(c.name) ?? (peaks.isEmpty ? (c.name ?? c.kind.localizedSingularTitle) : nil)
         let track = try c.file.map { try Data(contentsOf: $0) }
 
@@ -414,7 +414,7 @@ final class HistoryImporter {
             entry.date = c.day
             let had = Set(planned.peakIDs)
             entry.peaks += zip(c.peaks, peaks).filter { !had.contains($0.0.id) }.map(\.1)
-            entry.tags += tags.filter { !entry.tags.contains($0) }
+            if c.kind != .other, entry.activities.isEmpty { entry.setActivity(c.kind, true) }
             var t = entry.tour
             if t.ascent == nil { t.ascent = tour.ascent }
             if t.descent == nil { t.descent = tour.descent }
@@ -433,7 +433,7 @@ final class HistoryImporter {
             entry.body = EntryPhotos.appending(photos, to: entry.body)
             try book.save(planned, as: entry)
         } else {
-            var entry = PeakEntry(date: c.day, status: .summited, peaks: peaks, tags: tags, tour: tour,
+            var entry = PeakEntry(date: c.day, status: .summited, peaks: peaks, tour: tour,
                                   body: EntryPhotos.appending(photos, to: heading.map { "# \($0)\n" } ?? ""))
             if let track {
                 entry.tour.track = try book.saveTrack(track, stem: String(entry.suggestedFileName.dropLast(3)),

@@ -53,6 +53,7 @@ public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
 /// descent: 1400
 /// distance: 14.2
 /// time: "6:30"
+/// activity: [hike, via-ferrata]
 /// difficulty: [SAC T4, Via ferrata B]
 /// ---
 /// # Matterhorn via the Hörnli ridge

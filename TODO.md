@@ -400,6 +400,9 @@ Still open:
       and in the peak book the last edit (`TourFilter`, `TourFilterView`, `TourPlaces`).
 - [x] **RV-19** Sorting of the same lists: tour date, place (country, region, peak); in the peak book also last edit,
       status and tags, in the review the kind of activity (`TourSorting`, `TourGroups`).
+- [x] **RV-20** Activity and difficulty are one setting (`activity:` in the entry file, `TourActivity.swift`): activities
+      to tick with their grades below. Imports store it instead of a tag; older entries get it from their grades or
+      import tags. The lists filter and sort by it.
 
 ---
 

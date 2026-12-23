@@ -1,7 +1,8 @@
 import Foundation
 
-/// Narrows a list of tours (the peak book, an import's review) by where they went, when, and when they were last
-/// edited. Within the places one match is enough; the three criteria all have to hold.
+/// Narrows a list of tours (the peak book, an import's review) by where they went, when, what was done, and when
+/// they were last edited. Within the places and the activities one match is enough; the
+/// criteria all have to hold.
 public struct TourFilter: Equatable, Sendable {
     public enum Place: Hashable, Sendable {
         /// ISO code; nil: at sea, or not known.
@@ -47,22 +48,26 @@ public struct TourFilter: Equatable, Sendable {
         public var day: DayDate?
         public var edited: Date?
         public var stops: [Stop]
+        /// Empty: not known.
+        public var activities: [ActivityKind]
 
-        public init(day: DayDate?, edited: Date?, stops: [Stop]) {
-            self.day = day; self.edited = edited; self.stops = stops
+        public init(day: DayDate?, edited: Date?, stops: [Stop], activities: [ActivityKind] = []) {
+            self.day = day; self.edited = edited; self.stops = stops; self.activities = activities
         }
     }
 
     public var places: Set<Place> = []
     public var period = Period.any
     public var edited = Edited.any
+    /// `other`: tours whose activity isn't known.
+    public var activities: Set<ActivityKind> = []
 
     public init() {}
 
     public var isActive: Bool { self != TourFilter() }
 
     public func matches(_ item: Item, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        matchesPlace(item) && matchesPeriod(item.day, today: DayDate(now, calendar: calendar))
+        matchesPlace(item) && matchesActivity(item) && matchesPeriod(item.day, today: DayDate(now, calendar: calendar))
             && matchesEdited(item.edited, now: now, calendar: calendar)
     }
 
@@ -72,6 +77,10 @@ public struct TourFilter: Equatable, Sendable {
             places.contains(.country(stop.country)) || places.contains(.region(stop.region, country: stop.country))
                 || (stop.peakID.map { places.contains(.peak($0)) } ?? false)
         }
+    }
+
+    private func matchesActivity(_ item: Item) -> Bool {
+        activities.isEmpty || !activities.isDisjoint(with: item.activities.isEmpty ? [.other] : item.activities)
     }
 
     private func matchesPeriod(_ day: DayDate?, today: DayDate) -> Bool {
@@ -95,7 +104,16 @@ public struct TourFilter: Equatable, Sendable {
         return date >= from
     }
 
-    // MARK: - The places to choose from
+    // MARK: - The activities and places to choose from
+
+    /// The activities in `items`, with the number of tours; `other` for those without one.
+    public static func activities(of items: [Item]) -> [(kind: ActivityKind, count: Int)] {
+        var counts: [ActivityKind: Int] = [:]
+        for item in items {
+            for kind in item.activities.isEmpty ? [.other] : Set(item.activities) { counts[kind, default: 0] += 1 }
+        }
+        return ActivityKind.allCases.compactMap { kind in counts[kind].map { (kind, $0) } }
+    }
 
     public struct Country: Sendable, Equatable {
         /// ISO code; nil: unknown (at sea, or no coordinates).

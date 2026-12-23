@@ -24,15 +24,17 @@ extension PeakEntry {
         public var huts: [Peak] = []
         /// Grades as written: "SAC T4", "Via ferrata B", or free text ("easy"); see `Difficulty`.
         public var difficulty: [String] = []
+        /// What was done: `ActivityKind` words ("hike", "ski-tour"); unknown words are kept. See `PeakEntry.activities`.
+        public var activity: [String] = []
         /// Track file, relative to the peak book folder ("Tracks/2026-08-14 Matterhorn.gpx").
         public var track: String?
 
         public init(weather: [String] = [], temperature: ClosedRange<Double>? = nil, ascent: Double? = nil,
                     descent: Double? = nil, distance: Double? = nil, time: Int? = nil, movingTime: Int? = nil,
-                    huts: [Peak] = [], difficulty: [String] = [], track: String? = nil) {
+                    huts: [Peak] = [], difficulty: [String] = [], activity: [String] = [], track: String? = nil) {
             self.weather = weather; self.temperature = temperature; self.ascent = ascent; self.descent = descent
             self.distance = distance; self.time = time; self.movingTime = movingTime; self.huts = huts
-            self.difficulty = difficulty; self.track = track
+            self.difficulty = difficulty; self.activity = activity; self.track = track
         }
 
         public var isEmpty: Bool { self == Tour() }

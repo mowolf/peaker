@@ -6,7 +6,7 @@ enum TourSorting: String, CaseIterable, Identifiable {
     case date, place, edited, status, tags, activity
     var id: String { rawValue }
 
-    static let book: [TourSorting] = [.date, .place, .edited, .status, .tags]
+    static let book: [TourSorting] = [.date, .place, .activity, .edited, .status, .tags]
     static let importReview: [TourSorting] = [.date, .place, .activity]
 
     var title: String {
@@ -16,7 +16,7 @@ enum TourSorting: String, CaseIterable, Identifiable {
         case .edited: String(localized: "Last edited")
         case .status: String(localized: "Climbed, wishlist")
         case .tags: String(localized: "Tags")
-        case .activity: String(localized: "Kind of activity")
+        case .activity: String(localized: "Activity")
         }
     }
 }
@@ -56,6 +56,18 @@ struct TourSection<Tour: Identifiable & Sendable>: Identifiable {
         self.title = title
         self.id = id ?? title
         rows = tours.map(Row.tour)
+    }
+
+    /// One section per activity; a tour with several shows in each, one without last.
+    static func byActivity(_ tours: [Tour], _ activities: (Tour) -> [ActivityKind]) -> [TourSection] {
+        var byKind: [ActivityKind: [Tour]] = [:]
+        for tour in tours {
+            let kinds = activities(tour)
+            for kind in kinds.isEmpty ? [.other] : kinds { byKind[kind, default: []].append(tour) }
+        }
+        return ActivityKind.allCases.compactMap { kind in
+            byKind[kind].map { TourSection(kind.groupTitle, $0, id: kind.rawValue) }
+        }
     }
 
     /// One section per mountain region, titled with its country too, so a tour through two regions shows in both.

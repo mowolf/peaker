@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // The tour log part of an entry (docs/tour-log-plan.md, phase 1): weather, ascent/descent, distance, times,
-// difficulty, huts. Values are stored in metres/km/°C/minutes and shown in the unit setting.
+// activity, huts. Values are stored in metres/km/°C/minutes and shown in the unit setting.
 
 /// What the tour parts of the editor have open (sheets, alerts, the file importer). Kept by the entry editor and
 /// presented from its root (`TourSheets`), not from inside a row: a sheet presented from a list row closed again at
@@ -14,7 +14,7 @@ struct TourUI {
     var imported: IdentifiedImport?
     var importError: String?
     var showsWeather = false
-    var showsDifficulty = false
+    var showsActivity = false
     var editsTime: TimeField?
     var showsHutPicker = false
 
@@ -53,8 +53,8 @@ struct TourSheets: ViewModifier {
                 WeatherPickerView(weather: $entry.tour.weather, temperature: $entry.tour.temperature)
                     .environment(model)
             }
-            .sheet(isPresented: $ui.showsDifficulty) {
-                DifficultyPickerView { entry.tour.difficulty.append($0) }
+            .sheet(isPresented: $ui.showsActivity) {
+                ActivityPickerView(entry: $entry)
                     .environment(model)
             }
             .sheet(isPresented: $ui.showsHutPicker) {
@@ -246,78 +246,6 @@ struct WeatherPickerView: View {
     }
 }
 
-/// Pick a grade from one of the scales, one used before, or type one.
-struct DifficultyPickerView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let onPick: (String) -> Void
-    @State private var query = ""
-    @State private var known: [String] = []
-
-    var body: some View {
-        NavigationStack {
-            List {
-                let typed = Companions.clean(query)
-                if !typed.isEmpty {
-                    Section {
-                        Button {
-                            pick(Difficulty(typed).text)
-                        } label: {
-                            Label("Add “\(Difficulty(typed).localizedText)”", systemImage: "plus.circle")
-                        }
-                    }
-                }
-                let recent = known.filter { typed.isEmpty || $0.localizedCaseInsensitiveContains(typed) }
-                if !recent.isEmpty {
-                    Section("Used before") {
-                        ForEach(recent, id: \.self) { text in
-                            Button(Difficulty(text).localizedText) { pick(text) }
-                        }
-                    }
-                }
-                ForEach(DifficultyScale.allCases) { scale in
-                    let grades = scale.grades.filter {
-                        typed.isEmpty || $0.localizedCaseInsensitiveContains(typed)
-                            || scale.localizedName.localizedCaseInsensitiveContains(typed)
-                    }
-                    if !grades.isEmpty {
-                        Section(scale.localizedName) {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
-                                ForEach(grades, id: \.self) { grade in
-                                    Button(grade) { pick(Difficulty(scale: scale, grade: grade).text) }
-                                        .buttonStyle(.bordered)
-                                        .font(.subheadline.monospacedDigit())
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Difficulty")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Grade or description, e.g. easy")
-            .autocorrectionDisabled()
-            .onSubmit(of: .search) {
-                let typed = Companions.clean(query)
-                if !typed.isEmpty { pick(Difficulty(typed).text) }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                }
-            }
-            .onAppear { known = model.peakBook.knownDifficulties }
-        }
-    }
-
-    private func pick(_ text: String) {
-        onPick(text)
-        dismiss()
-    }
-}
-
 // MARK: - Display
 
 /// One-line texts for the tour values, in the unit setting.
@@ -334,9 +262,10 @@ enum TourSummary {
         return parts.isEmpty ? nil : parts.joined(separator: names ? " · " : " ")
     }
 
-    /// "☀️ 14 °C · ⬆️1400 m ⬇️1400 m · 14.2 km · 6:30 (moving 5:10) · T4", or nil when the tour is empty.
+    /// "☀️ 14 °C · ⬆️1400 m ⬇️1400 m · 14.2 km · 6:30 (moving 5:10) · Hike T4", or nil when there is nothing.
     @MainActor
-    static func line(_ tour: PeakEntry.Tour, settings: AppSettings) -> String? {
+    static func line(_ entry: PeakEntry, settings: AppSettings) -> String? {
+        let tour = entry.tour
         var parts: [String] = []
         if let weather = weather(tour, settings: settings) { parts.append(weather) }
         let climb = [tour.ascent.map { "⬆️" + settings.ascent($0) }, tour.descent.map { "⬇️" + settings.ascent($0) }]
@@ -349,9 +278,9 @@ enum TourSummary {
         case let (nil, m?): parts.append(String(localized: "moving \(TourValues.formatMinutes(m))"))
         case (nil, nil): break
         }
-        if !tour.difficulty.isEmpty {
-            parts.append(tour.difficulty.map { Difficulty($0).shortText }.joined(separator: ", "))
-        }
+        let graded = entry.gradedActivities
+        let activity = graded.activities.map(\.localizedText) + graded.others.map(\.localizedText)
+        if !activity.isEmpty { parts.append(activity.joined(separator: ", ")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -369,11 +298,4 @@ extension DifficultyScale {
 extension Difficulty {
     /// "Via ferrata B" in the user's language; free text as written.
     var localizedText: String { scale.map { "\($0.localizedPrefix) \(grade)" } ?? grade }
-    /// Compact, for the list: "T4", "Via ferrata B", "WS+".
-    var shortText: String {
-        switch scale {
-        case .hiking?, .snowshoe?, .mtb?, nil: grade
-        case let scale?: "\(scale.localizedPrefix) \(grade)"
-        }
-    }
 }

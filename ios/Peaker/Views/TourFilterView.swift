@@ -1,8 +1,8 @@
 import PeakerKit
 import SwiftUI
 
-/// The filter of a list of tours (peak book, import review): when, last edited, and where, by country, mountain
-/// region and peak. Applies at once to the list behind.
+/// The filter of a list of tours (peak book, import review): when, what was done, last edited, and where, by
+/// country, mountain region and peak. Applies at once to the list behind.
 struct TourFilterView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +19,7 @@ struct TourFilterView: View {
         NavigationStack {
             Form {
                 periodSection
+                activitySection
                 if showsEdited {
                     Picker("Last edited", selection: $filter.edited) {
                         ForEach(TourFilter.Edited.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -43,6 +44,24 @@ struct TourFilterView: View {
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
+            }
+        }
+    }
+
+    // MARK: Activity
+
+    @ViewBuilder
+    private var activitySection: some View {
+        let kinds = TourFilter.activities(of: items)
+        // Nothing to choose while no tour has one.
+        if kinds.contains(where: { $0.kind != .other }) {
+            Section("Activity") {
+                ForEach(kinds, id: \.kind) { choice in
+                    let kind = choice.kind
+                    ChoiceRow(title: kind.groupTitle, count: choice.count, isSelected: filter.activities.contains(kind)) {
+                        if filter.activities.remove(kind) == nil { filter.activities.insert(kind) }
+                    }
+                }
             }
         }
     }
@@ -102,7 +121,7 @@ struct TourFilterView: View {
                             regionRow(region, country: country.code)
                         }
                     } label: {
-                        PlaceRow(title: countryName(country.code), count: country.count,
+                        ChoiceRow(title: countryName(country.code), count: country.count,
                                  isSelected: filter.places.contains(.country(country.code))) {
                             toggle(.country(country.code), inside: [])
                         }
@@ -119,7 +138,7 @@ struct TourFilterView: View {
     @ViewBuilder
     private func regionRow(_ region: TourFilter.Region, country: String?) -> some View {
         let place = TourFilter.Place.region(region.name, country: country)
-        let row = PlaceRow(title: region.name ?? String(localized: "Other places"), count: region.count,
+        let row = ChoiceRow(title: region.name ?? String(localized: "Other places"), count: region.count,
                            isSelected: filter.places.contains(place)) {
             toggle(place, inside: [.country(country)])
         }
@@ -128,7 +147,7 @@ struct TourFilterView: View {
         } else {
             DisclosureGroup {
                 ForEach(region.peaks, id: \.id) { peak in
-                    PlaceRow(title: peak.name, count: peak.count, isSelected: filter.places.contains(.peak(peak.id))) {
+                    ChoiceRow(title: peak.name, count: peak.count, isSelected: filter.places.contains(.peak(peak.id))) {
                         toggle(.peak(peak.id), inside: [.country(country), place])
                     }
                 }
@@ -162,7 +181,7 @@ extension TourFilter.Edited {
     }
 }
 
-private struct PlaceRow: View {
+private struct ChoiceRow: View {
     let title: String
     let count: Int
     let isSelected: Bool

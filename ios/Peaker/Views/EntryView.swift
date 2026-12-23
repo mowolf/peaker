@@ -125,8 +125,8 @@ extension PeakEntry {
 
 // MARK: - Story
 
-/// What an entry tells, in sections: the tour (track, numbers), weather and company, the route (difficulty,
-/// huts), the photos and the notes. On the entry's page and, for each entry of a peak, on the peak's page. The
+/// What an entry tells, in sections: the tour (track, numbers), weather and company, the route (activity
+/// with its difficulty, huts), the photos and the notes. On the entry's page and, for each entry of a peak, on the peak's page. The
 /// editor (`EntryEditorView`) has the same sections and cards, so editing doesn't move things around.
 struct EntryStory: View {
     @Environment(AppModel.self) private var model
@@ -191,9 +191,9 @@ struct EntryStory: View {
                     .entryCard()
                 }
             }
-            if !tour.difficulty.isEmpty || !tour.huts.isEmpty {
+            if !entry.activities.isEmpty || !tour.difficulty.isEmpty || !tour.huts.isEmpty {
                 EntrySection(String(localized: "Route")) {
-                    RouteRows(tour: tour).entryCard()
+                    RouteRows(entry: entry).entryCard()
                 }
             }
             if !photos.isEmpty {
@@ -358,23 +358,29 @@ struct PhotoStrip: View {
 
 // MARK: - Route
 
-/// Difficulty and huts as rows, in the Route section.
+/// Activities with their difficulty, and huts, as rows in the Route section.
 private struct RouteRows: View {
     @Environment(AppModel.self) private var model
-    let tour: PeakEntry.Tour
+    let entry: PeakEntry
     /// The hut page opened in the finder (on the map it goes on the book's path).
     @State private var opened: HutInfo?
 
     var body: some View {
+        let graded = entry.gradedActivities
         VStack(spacing: 0) {
-            if !tour.difficulty.isEmpty {
-                RouteRow(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
-                         title: tour.difficulty.map { Difficulty($0).localizedText }.joined(separator: " · "),
-                         subtitle: String(localized: "Difficulty"))
-                if !tour.huts.isEmpty { Divider().padding(.leading, 44) }
+            ForEach(graded.activities, id: \.kind) { activity in
+                if activity.kind != graded.activities.first?.kind { Divider().padding(.leading, 44) }
+                RouteRow(systemImage: activity.kind.systemImage, tint: Color.alpine, title: activity.localizedText,
+                         subtitle: String(localized: "Activity"))
             }
-            ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
-                if index > 0 { Divider().padding(.leading, 44) }
+            if !graded.others.isEmpty {
+                if !graded.activities.isEmpty { Divider().padding(.leading, 44) }
+                RouteRow(systemImage: "gauge.with.dots.needle.33percent", tint: .secondary,
+                         title: graded.others.map(\.localizedText).joined(separator: " · "),
+                         subtitle: String(localized: "Difficulty"))
+            }
+            ForEach(Array(entry.tour.huts.enumerated()), id: \.offset) { index, hut in
+                if index > 0 || !graded.activities.isEmpty || !graded.others.isEmpty { Divider().padding(.leading, 44) }
                 let row = RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
                                    subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
                 if hut.coordinate == nil {
@@ -403,7 +409,7 @@ private struct RouteRows: View {
     }
 }
 
-/// One route row (difficulty, a hut): the symbol in a small box, the name and what it is. The editor adds a
+/// One route row (an activity, a hut): the symbol in a small box, the name and what it is. The editor adds a
 /// remove button, so both pages look the same.
 struct RouteRow: View {
     let systemImage: String

@@ -176,7 +176,8 @@ struct PeakBookView: View {
         case .edited: return byEdit(entries)
         case .status: return byStatus(entries)
         case .tags: return byTag(entries)
-        case .date, .activity: return byDate(entries)
+        case .activity: return BookSection.byActivity(entries) { $0.entry.activities }
+        case .date: return byDate(entries)
         }
     }
 
@@ -243,14 +244,15 @@ struct PeakBookView: View {
         return out
     }
 
-    /// Whether an entry mentions the text: peaks, notes, companions, tags, huts, difficulty, weather.
+    /// Whether an entry mentions the text: peaks, notes, companions, tags, huts, activity, difficulty, weather.
     static func matches(_ stored: StoredEntry, _ query: String) -> Bool {
         let e = stored.entry
         let weather = e.tour.weather.map { WeatherCondition(word: $0)?.localizedName ?? $0 }
         let difficulty = e.tour.difficulty.flatMap { [$0, Difficulty($0).localizedText] }
         let haystack = ([stored.fileName, e.body] + e.peaks.map(\.displayName) + e.companions
             + e.tags.map(EntryTags.display)
-            + e.tour.huts.map(\.displayName) + difficulty + weather).joined(separator: "\n")
+            + e.tour.huts.map(\.displayName) + difficulty
+            + e.activities.map(\.localizedSingularTitle) + weather).joined(separator: "\n")
         return haystack.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
@@ -391,7 +393,7 @@ struct BookRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(peaksText).font(.body.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if let tour = TourSummary.line(entry.tour, settings: model.settings) {
+                if let tour = TourSummary.line(entry, settings: model.settings) {
                     Text(tour)
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)

@@ -67,6 +67,7 @@ huts:
     lat: 47.1270
     lon: 12.3150
   - name: Postalm         # typed by hand: no id/coordinates
+activity: [hike, via-ferrata]
 difficulty: ["SAC T4", "Via ferrata B", easy]
 track: Tracks/2026-08-14 Großvenediger.gpx
 ---
@@ -82,6 +83,8 @@ Decisions:
   `[min, max]`. Lenient reading: `12`, `12 °C`, `2-14`, `2–14 °C`.
 - `huts` uses the same shape as `peaks` (`PeakEntry.Peak`-like: id, name, elevation, lat, lon), so matching
   across dataset versions works the same way (id → nearest within 200 m → snapshot).
+- `activity` is a flow list of words: hike, via-ferrata, mountaineering, climbing, ski-tour, snowshoe, walk, run, ski,
+  ride. Without it the app goes by the scales in `difficulty`, then by the tags older imports gave (`skitour`, …).
 - `difficulty` is a flow list of plain strings. Known scales are written with their scale name ("SAC T4",
   "Via ferrata B") so "B" can't be misread; anything else is kept as typed ("easy", "einfach").
 - `track` is a path relative to the peak book folder; the file itself is copied into `Tracks/` there, so it

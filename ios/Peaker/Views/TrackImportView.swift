@@ -226,6 +226,9 @@ struct TrackImportSheet: View {
             fill(&tour.time, s.totalTime)
             fill(&tour.movingTime, s.movingTime)
             entry.tour = tour
+            if entry.activities.isEmpty, let kind = ActivityKind(word: result.track.type ?? "") {
+                entry.setActivity(kind, true)
+            }
             for peak in newPeaks where addPeaks.contains(peak.id) {
                 entry.peaks.append(PeakEntry.Peak(peak, language: model.settings.peakLanguage))
             }

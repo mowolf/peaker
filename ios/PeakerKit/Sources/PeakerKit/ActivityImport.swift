@@ -6,9 +6,10 @@ import Foundation
 // MARK: - Kinds
 
 /// What an imported activity was, from the words the services use ("Hike", "hiking", "Backcountry Ski", FIT sports,
-/// HealthKit types). Decides what is picked by default and the tag the entry gets.
+/// HealthKit types), and the activities of peak book entries (`PeakEntry.activities`). Decides what an import picks by
+/// default.
 public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
-    case hike, mountaineering, climbing, skiTour, snowshoe, walk, run, ski, ride, other
+    case hike, viaFerrata, mountaineering, climbing, skiTour, snowshoe, walk, run, ski, ride, other
 
     public var id: String { rawValue }
 
@@ -21,7 +22,8 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
         else if has("backcountry", "ski tour", "skitour", "ski mountaineering", "skimo", "randonee") { self = .skiTour }
         else if has("snowshoe", "schneeschuh") { self = .snowshoe }
         else if has("mountaineer", "alpinism", "alpine climb", "bergsteig", "hochtour") { self = .mountaineering }
-        else if has("climb", "via ferrata", "klettersteig", "bouldering", "kletter") { self = .climbing }
+        else if has("via ferrata", "klettersteig") { self = .viaFerrata }
+        else if has("climb", "bouldering", "kletter") { self = .climbing }
         else if has("hik", "trek", "wander", "mountain walk") { self = .hike }
         else if has("ski", "snowboard") { self = .ski }
         else if has("run", "jog", "lauf") { self = .run }
@@ -33,6 +35,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .hike: "Hikes"
+        case .viaFerrata: "Via ferratas"
         case .mountaineering: "Mountaineering"
         case .climbing: "Climbing"
         case .skiTour: "Ski tours"
@@ -49,6 +52,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
     public var singularTitle: String {
         switch self {
         case .hike: "Hike"
+        case .viaFerrata: "Via ferrata"
         case .mountaineering: "Mountaineering tour"
         case .climbing: "Climb"
         case .skiTour: "Ski tour"
@@ -64,6 +68,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
     public var systemImage: String {
         switch self {
         case .hike: "figure.hiking"
+        case .viaFerrata: "figure.climbing"
         case .mountaineering: "mountain.2"
         case .climbing: "figure.climbing"
         case .skiTour: "figure.skiing.crosscountry"
@@ -76,7 +81,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
         }
     }
 
-    /// A tag for the entry (a group in the peak book), for the kinds that aren't plain hikes.
+    /// The tag imports gave the entry before entries had an activity (see `PeakEntry.activities`).
     public var tag: String? {
         switch self {
         case .skiTour: "skitour"
@@ -85,7 +90,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
         case .run: "trailrun"
         case .ride: "bike"
         case .ski: "ski"
-        case .hike, .mountaineering, .walk, .other: nil
+        case .hike, .viaFerrata, .mountaineering, .walk, .other: nil
         }
     }
 
@@ -96,7 +101,7 @@ public enum ActivityKind: String, Sendable, CaseIterable, Identifiable {
     /// A tour on foot or skins in the mountains: belongs in the tour book even without a summit.
     public var isTour: Bool {
         switch self {
-        case .hike, .mountaineering, .climbing, .skiTour, .snowshoe: true
+        case .hike, .viaFerrata, .mountaineering, .climbing, .skiTour, .snowshoe: true
         case .walk, .run, .ski, .ride, .other: false
         }
     }
