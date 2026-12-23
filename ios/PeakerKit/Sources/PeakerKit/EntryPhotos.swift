@@ -2,10 +2,47 @@ import Foundation
 
 /// Photos of a peak book entry: image files in the peak book's `Photos` folder, linked from the entry's Markdown
 /// body as images on their own lines (`![](Photos/2026-08-14%20Matterhorn.heic)`), so they show in any Markdown
-/// editor too. The links are the only record of which photos belong to an entry.
+/// editor too. The links are the only record of which photos belong to an entry. A link can also lead to a photo in the
+/// photo library (`LibraryPhoto`), without a copy; only the app shows those.
 public enum EntryPhotos {
     /// Folder for photos, next to the entries (shown in the Files app, backed up with them).
     public static let folder = "Photos"
+
+    /// A photo linked in the photo library: "photos:cloud/<iCloud identifier>", or "photos:local/<identifier>" for one
+    /// that isn't in iCloud (found on this device only).
+    public enum LibraryPhoto: Sendable, Hashable {
+        case cloud(String)
+        case local(String)
+
+        private static let cloudPrefix = "photos:cloud/", localPrefix = "photos:local/"
+
+        /// As `paths` returns it; nil for a file's path.
+        public init?(path: String) {
+            if path.hasPrefix(Self.cloudPrefix) {
+                self = .cloud(String(path.dropFirst(Self.cloudPrefix.count)))
+            } else if path.hasPrefix(Self.localPrefix) {
+                self = .local(String(path.dropFirst(Self.localPrefix.count)))
+            } else {
+                return nil
+            }
+        }
+
+        public var path: String {
+            switch self {
+            case .cloud(let id): Self.cloudPrefix + id
+            case .local(let id): Self.localPrefix + id
+            }
+        }
+
+        /// From `url`; nil for other URLs.
+        public init?(url: URL) {
+            guard let path = url.absoluteString.removingPercentEncoding else { return nil }
+            self.init(path: path)
+        }
+
+        /// To pass it where photos are files' URLs.
+        public var url: URL? { URL(string: EntryPhotos.encode(path)) }
+    }
 
     /// Paths of the local images the body links to, in order, without duplicates and percent-decoded
     /// ("Photos/2026-08-14 Matterhorn.heic"). Web images (`http…`) aren't photos of the entry.
@@ -151,6 +188,7 @@ public enum EntryPhotos {
     static func encode(_ path: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "()<>[] ")
+        allowed.insert(":")  // the scheme of a library photo stays readable
         return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
     }
 }

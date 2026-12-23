@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 // Photos of a peak book entry (TODO.md, milestone 14): thumbnails and a full-screen viewer. The files
-// live in the peak book's Photos folder and are linked from the entry's Markdown (`EntryPhotos`).
+// live in the peak book's Photos folder, or stay in the photo library, and are linked from the entry's Markdown
+// (`EntryPhotos`).
 
 /// Which photo of an entry is open full screen.
 struct PhotoIndex: Identifiable {
@@ -31,7 +32,7 @@ struct PhotoThumbnail: View {
                 }
             }
             .clipped()
-            .task(id: "\(maxPixels)|\(url.path)") {
+            .task(id: "\(maxPixels)|\(url.absoluteString)") {
                 let loaded = await EntryMedia.thumbnail(of: url, maxPixels: maxPixels)
                 guard !Task.isCancelled else { return }  // scrolled away: asked again when back
                 image = loaded
@@ -82,11 +83,14 @@ struct PhotoViewer: View {
 private struct FullPhoto: View {
     let url: URL
     @State private var image: UIImage?
+    @State private var failed = false
 
     var body: some View {
         ZStack {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
+            } else if failed {
+                ContentUnavailableView("The photo couldn't be loaded", systemImage: "photo.badge.exclamationmark")
             } else {
                 ProgressView()
             }
@@ -94,7 +98,9 @@ private struct FullPhoto: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: url) {
             let loaded = await EntryMedia.photo(url)
-            if !Task.isCancelled { image = loaded }
+            guard !Task.isCancelled else { return }
+            image = loaded
+            failed = loaded == nil
         }
     }
 }

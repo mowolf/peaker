@@ -85,7 +85,6 @@ struct HistoryImportView: View {
                 } else {
                     Text("They're in your peak book, with their tracks.")
                 }
-                if importer.photosNotSaved > 0 { Text("\(importer.photosNotSaved) photos couldn't be loaded.") }
             } actions: {
                 Button("Done") { dismiss() }
                     .buttonStyle(.glassProminent)
@@ -230,10 +229,27 @@ private struct HistoryReview: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var importer: HistoryImporter
     @State private var showsAll = false
+    @State private var filter = Filter.all
+    /// What was selected when `filter` was chosen: a tour switched on or off stays where it is until then.
+    @State private var filtered: Set<String> = []
+
+    private enum Filter { case all, selected, unselected }
 
     private var shown: [HistoryCandidate] {
         // An opened file always shows (a run without a summit too).
-        showsAll || importer.isOpenedFile ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
+        let all = showsAll || importer.isOpenedFile ? importer.candidates : importer.candidates.filter(\.isShownByDefault)
+        return switch filter {
+        case .all: all
+        case .selected: importer.candidates.filter { filtered.contains($0.id) }
+        case .unselected: all.filter { !filtered.contains($0.id) }
+        }
+    }
+
+    private var filterBinding: Binding<Filter> {
+        Binding(get: { filter }, set: { new in
+            filtered = importer.selected
+            withAnimation { filter = new }
+        })
     }
 
     var body: some View {
@@ -244,6 +260,15 @@ private struct HistoryReview: View {
         let years = byYear.keys.sorted { a, b in a == noDate ? false : b == noDate ? true : a > b }
         List {
             Section {
+                if importer.candidates.count > 1 {
+                    Picker("Show", selection: filterBinding) {
+                        Text("All").tag(Filter.all)
+                        Text("Selected").tag(Filter.selected)
+                        Text("Not selected").tag(Filter.unselected)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("import.filter")
+                }
                 if importer.source == .photos {
                     Toggle("Add photos to the entries", isOn: $settings.attachesSummitPhotos)
                 } else if !importer.isOpenedFile {
@@ -251,6 +276,9 @@ private struct HistoryReview: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
+                    if importer.source == .photos {
+                        Text("Entries link to the photos in your library, without copies. A photo you delete there is gone from the entry too.")
+                    }
                     Text(summary)
                     // Why some couldn't be read, most frequent first.
                     let reasons = importer.failures.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
@@ -258,6 +286,9 @@ private struct HistoryReview: View {
                         Text(verbatim: "\(item.value) × \(item.key)")
                     }
                 }
+            }
+            if shown.isEmpty, filter != .all {
+                Text("No tours in this list.").foregroundStyle(.secondary)
             }
             ForEach(years, id: \.self) { year in
                 Section(year) {
@@ -270,7 +301,7 @@ private struct HistoryReview: View {
             }
         }
         .overlay {
-            if shown.isEmpty {
+            if shown.isEmpty, filter == .all {
                 ContentUnavailableView("No tours found", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
                                        description: Text(emptyMessage))
             }
@@ -293,8 +324,7 @@ private struct HistoryReview: View {
                     dismiss()
                 } else {
                     importer.importSelected(into: model.peakBook, language: model.settings.peakLanguage,
-                                            attachesPhotos: model.settings.attachesSummitPhotos,
-                                            keepsLocation: model.settings.keepsPhotoLocations)
+                                            linksPhotos: model.settings.attachesSummitPhotos)
                 }
             } label: {
                 Group {

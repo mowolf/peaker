@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PeakerKit
 
@@ -46,6 +47,20 @@ struct EntryPhotosTests {
         #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: []) == "Day.heic")
         #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: ["day.HEIC", "Day 2.heic"])
                 == "Day 3.heic")
+    }
+
+    @Test func linksToLibraryPhotos() throws {
+        for photo in [EntryPhotos.LibraryPhoto.cloud("9F983DBA-EC35:001:AbC+/d(1)=%20"), .local("9F983DBA-EC35/L0/001")] {
+            let body = EntryPhotos.appending([photo.path], to: "Nice.")
+            #expect(EntryPhotos.paths(in: body) == [photo.path])
+            #expect(EntryPhotos.text(of: body) == "Nice.\n\n")
+            #expect(EntryPhotos.LibraryPhoto(path: photo.path) == photo)
+            #expect(EntryPhotos.LibraryPhoto(url: try #require(photo.url)) == photo)
+            #expect(EntryPhotos.removing(photo.path, from: body) == "Nice.\n")
+        }
+        #expect(EntryPhotos.link("photos:local/A/L0/001") == "![](photos:local/A/L0/001)")
+        #expect(EntryPhotos.LibraryPhoto(path: "Photos/a.heic") == nil)
+        #expect(EntryPhotos.LibraryPhoto(url: URL(fileURLWithPath: "/x/Photos/a.heic")) == nil)
     }
 
     @Test func findsUnusedFiles() {

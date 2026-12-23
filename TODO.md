@@ -383,7 +383,8 @@ Still open:
       offers one entry per day for review, with up to 5 of its photos (can be switched off). Listed but not picked: a
       single photo, no height, a restaurant on the top (a lift or a road?), photos on 8 or more days, another entry of
       that day. Left out: peaks photographed on 8 or more days, 3 of them at night (a home), and Peaker's own saved
-      pictures. *(not tried with a real library yet)*
+      pictures. Tried with a real library (177 climbs): copying the photos from iCloud took so long that the import
+      seemed to hang, so entries now link to them (`photos:cloud/<id>`, `LibraryPhotos`); they load when looked at.
 - [x] **RV-15** Second review (photos, huts, photo scan). Fixed: a tour that couldn't be saved, or was left when an import
       was stopped, was marked as read and never offered again; stopping a photo scan said that no photo was taken on a
       summit; a hut stayed marked on the map after "Show on map" for a track; 3D terrain counted as proven before its

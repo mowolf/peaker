@@ -115,8 +115,6 @@ final class HistoryImporter {
     var failed: Int { failures.values.reduce(0, +) }
     /// Picked tours that couldn't be written to the peak book.
     private(set) var notSaved = 0
-    /// Photos of imported climbs that couldn't be loaded or stored.
-    private(set) var photosNotSaved = 0
     /// Places left out as homes, and all photos looked at (`PhotoHistory.Result`).
     private(set) var homes = 0
     private(set) var photosRead = 0
@@ -332,10 +330,8 @@ final class HistoryImporter {
 
     // MARK: Writing entries
 
-    /// - Parameters:
-    ///   - attachesPhotos: climbs from the photo library get some of their photos.
-    ///   - keepsLocation: those keep where they were taken.
-    func importSelected(into book: PeakBook, language: String?, attachesPhotos: Bool, keepsLocation: Bool) {
+    /// - Parameter linksPhotos: climbs from the photo library link to some of their photos there.
+    func importSelected(into book: PeakBook, language: String?, linksPhotos: Bool) {
         let chosen = candidates.filter { selected.contains($0.id) }
             .sorted { ($0.start ?? .distantPast) < ($1.start ?? .distantPast) }
         importTotal = chosen.count
@@ -343,24 +339,14 @@ final class HistoryImporter {
         imported = 0
         phase = .importing
         notSaved = 0
-        photosNotSaved = 0
         task = Task { [self] in
             // In batches: the peak book is redrawn once per batch, and the progress shows in between.
             var rest = chosen[...]
             var unsaved = Set(chosen.map(\.id))
             while !rest.isEmpty, !Task.isCancelled {
-                let chunk = rest.prefix(attachesPhotos && source == .photos ? 3 : 20)  // photos take a while
+                let chunk = rest.prefix(20)
                 rest = rest.dropFirst(chunk.count)
-                var photos: [String: [String]] = [:]
-                if attachesPhotos {
-                    for c in chunk where c.photos != nil && !isKnown(c) {
-                        photos[c.id] = await storePhotos(of: c, in: book, language: language, keepsLocation: keepsLocation)
-                    }
-                    if Task.isCancelled {  // stopped while they were loading: no entry with only some of them
-                        book.deletePhotosIfUnused(photos.values.flatMap(\.self))
-                        break
-                    }
-                }
+                let photos = linksPhotos && source == .photos ? await photoLinks(for: chunk) : [:]
                 book.batch {
                     for c in chunk {
                         // Again here: two picked tours may be the same one (and the book may have changed).
@@ -376,7 +362,6 @@ final class HistoryImporter {
                             unsaved.remove(c.id)
                         } catch {
                             notSaved += 1
-                            book.deletePhotosIfUnused(photos[c.id] ?? [])
                         }
                     }
                 }
@@ -395,25 +380,15 @@ final class HistoryImporter {
                               sources: Set(c.keys), in: known)
     }
 
-    /// Copy some of the climb's photos to the peak book; their paths, for the entry to link. One that can't be loaded
-    /// (gone, or in iCloud without a connection) is counted and left out.
-    private func storePhotos(of c: HistoryCandidate, in book: PeakBook, language: String?,
-                             keepsLocation: Bool) async -> [String] {
-        let peaks = c.peaks.map { PeakEntry.Peak($0, language: language) }
-        let stem = String(PeakEntry(date: c.day, status: .summited, peaks: peaks).suggestedFileName.dropLast(3))
-        var paths: [String] = []
-        for shot in c.photos?.picks(limit: PhotoHistory.photosPerEntry) ?? [] {
-            if Task.isCancelled { break }
-            let path = await Task.detached(priority: .userInitiated) { () -> String? in
-                guard let data = await PhotoHistory.imageData(id: shot.id) else { return nil }
-                return try? book.savePhoto(data, stem: stem, keepsLocation: keepsLocation)
-            }.value
-            if let path { paths.append(path) } else { photosNotSaved += 1 }
-        }
-        return paths
+    /// Links to some of the climbs' photos in the photo library, for their entries, by candidate.
+    private func photoLinks(for chunk: some Sequence<HistoryCandidate>) async -> [String: [String]] {
+        var picks: [String: [String]] = [:]
+        for c in chunk { picks[c.id] = c.photos?.picks(limit: PhotoHistory.photosPerEntry).map(\.id) }
+        let paths = await LibraryPhotos.paths(for: picks.values.flatMap(\.self))
+        return picks.mapValues { photos in photos.compactMap { paths[$0] } }
     }
 
-    /// - Parameter photos: paths of photos stored for it.
+    /// - Parameter photos: links to its photos.
     private func save(_ c: HistoryCandidate, photos: [String], in book: PeakBook, language: String?) throws {
         let s = c.stats
         var tour = PeakEntry.Tour()

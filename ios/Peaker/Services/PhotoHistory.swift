@@ -4,7 +4,7 @@ import PeakerKit
 import Photos
 
 /// The photo library as a source of past climbs (RV-12, H-16). Finding them reads each photo's place, date and height
-/// from the library's index; pictures are only loaded for the small previews and for the climbs the user imports.
+/// from the library's index; pictures are only loaded for the small previews. Entries link to the photos (`LibraryPhotos`).
 enum PhotoHistory {
     struct NoAccess: LocalizedError {
         var errorDescription: String? {
@@ -22,7 +22,7 @@ enum PhotoHistory {
         var photos = 0
     }
 
-    /// Photos attached to one entry, at most.
+    /// Photos linked from one entry, at most.
     static let photosPerEntry = 5
 
     /// Ask for access (the first time). True if the user shared only some photos.
@@ -103,14 +103,7 @@ enum PhotoHistory {
         return out
     }
 
-    /// A photo's data as stored in the library (downloaded from iCloud where needed); nil if it is gone or can't be
-    /// loaded.
-    @concurrent
-    static func imageData(id: String) async -> Data? {
-        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
-        return await imageData(asset)
-    }
-
+    /// A photo's data as stored in the library (downloaded from iCloud where needed); nil if it can't be loaded.
     /// Photos calls the handler on a thread of its own: `@Sendable`, so it isn't taken for the caller's code.
     nonisolated(nonsending) static func imageData(_ asset: PHAsset) async -> Data? {
         await withCheckedContinuation { continuation in

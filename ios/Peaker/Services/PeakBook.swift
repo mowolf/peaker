@@ -326,9 +326,11 @@ final class PeakBook {
         return "\(EntryPhotos.folder)/\(name)"
     }
 
-    /// File of a photo linked from an entry (relative to the peak book folder; absolute paths as they are).
+    /// File of a photo linked from an entry (relative to the peak book folder; absolute paths as they are), or the URL
+    /// `EntryMedia` knows a photo in the photo library by.
     nonisolated func photoURL(_ path: String) -> URL {
-        path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
+        if let url = EntryPhotos.LibraryPhoto(path: path)?.url { return url }
+        return path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path)
     }
 
     /// Delete photo files of the Photos folder that no entry links to. All are kept while the folder has an entry

@@ -25,6 +25,8 @@ struct UnusedPhotosView: View {
                 .padding(16)
             }
         }
+        // An empty scroll view is only as wide as nothing: the placeholder needs the whole page.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay { placeholder }
         .navigationTitle("Unused photos")
         .navigationBarTitleDisplayMode(.inline)

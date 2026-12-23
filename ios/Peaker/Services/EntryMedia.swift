@@ -33,8 +33,10 @@ enum EntryMedia {
 
     // MARK: Photos
 
-    /// A thumbnail at most `maxPixels` on the long side; nil if the file is missing or not an image.
+    /// A thumbnail at most `maxPixels` on the long side; nil if the file is missing or not an image (or the photo
+    /// library can't give the photo).
     static func thumbnail(of url: URL, maxPixels: Int) async -> UIImage? {
+        if let photo = EntryPhotos.LibraryPhoto(url: url) { return await thumbnail(of: photo, maxPixels: maxPixels) }
         guard let key = key(url, extra: "\(maxPixels)") else { return nil }
         if let cached = thumbnails.object(forKey: key as NSString) { return cached }
         let image = await queue.perform { () -> UIImage? in
@@ -50,9 +52,34 @@ enum EntryMedia {
         return image
     }
 
+    /// The same for a photo in the photo library: once loaded it shows without a connection too.
+    private static func thumbnail(of photo: EntryPhotos.LibraryPhoto, maxPixels: Int) async -> UIImage? {
+        let key = "\(photo.path)|\(maxPixels)"
+        if let cached = thumbnails.object(forKey: key as NSString) { return cached }
+        let file = ThumbnailFiles.file(for: key)
+        var image = await queue.perform { ThumbnailFiles.read(file).map { UIImage(cgImage: $0) } }
+        if image == nil {
+            image = await LibraryPhotos.image(photo, maxPixels: maxPixels)
+            // Without its orientation the pixels alone would come back turned.
+            if let made = image?.cgImage, image?.imageOrientation == .up {
+                _ = await queue.perform { () -> Bool? in
+                    ThumbnailFiles.write(made, to: file)
+                    return true
+                }
+            }
+        }
+        if let image, let cg = image.cgImage {
+            thumbnails.setObject(image, forKey: key as NSString, cost: cg.bytesPerRow * cg.height)
+        }
+        return image
+    }
+
     /// The photo at screen size, for the full-screen viewer (not cached: a few tens of MB each).
     static func photo(_ url: URL) async -> UIImage? {
-        await queue.perform {
+        if let photo = EntryPhotos.LibraryPhoto(url: url) {
+            return await LibraryPhotos.image(photo, maxPixels: PhotoEncoder.maxPixels)
+        }
+        return await queue.perform {
             PhotoEncoder.thumbnail(of: url, maxPixels: PhotoEncoder.maxPixels).map { UIImage(cgImage: $0) }
         }
     }
