@@ -186,7 +186,7 @@ struct AssetThumbnail: View {
 }
 
 /// The same for a photo known by its identifier; stays grey if it is gone.
-struct PhotoThumbnail: View {
+struct LibraryPhotoThumbnail: View {
     let id: String
     @State private var asset: PHAsset?
 

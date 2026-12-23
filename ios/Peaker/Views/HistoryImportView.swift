@@ -833,7 +833,7 @@ private struct CandidateRow: View {
                 }
                 Spacer(minLength: 4)
                 if let photo = c.photos?.picks(limit: 1).first {
-                    PhotoThumbnail(id: photo.id)
+                    LibraryPhotoThumbnail(id: photo.id)
                         .frame(width: 44, height: 44)
                         .clipShape(.rect(cornerRadius: 8))
                         .accessibilityHidden(true)
