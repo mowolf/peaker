@@ -4450,6 +4450,58 @@
         }
       }
     },
+    "Entries in the peak book show their first photo. Without a photo, or when this is off, they show the peak in 3D, or a grey mountain where there is no elevation data." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Záznamy ve vrcholové knize ukazují svou první fotku. Bez fotky, nebo když je tato volba vypnutá, ukazují vrchol ve 3D, případně šedou horu tam, kde chybí výšková data."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einträge im Gipfelbuch zeigen ihr erstes Foto. Ohne Foto, oder wenn dies aus ist, zeigen sie den Gipfel in 3D oder einen grauen Berg, wo es keine Höhendaten gibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las entradas del libro de cumbres muestran su primera foto. Sin foto, o si esto está desactivado, muestran la cumbre en 3D, o una montaña gris donde no hay datos de altitud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les entrées du carnet de sommets affichent leur première photo. Sans photo, ou si cette option est désactivée, elles affichent le sommet en 3D, ou une montagne grise là où il n’y a pas de données d’altitude."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le voci del libro di vetta mostrano la loro prima foto. Senza foto, o se l’opzione è disattivata, mostrano la vetta in 3D, oppure una montagna grigia dove mancano i dati altimetrici."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登頂記録には最初の写真が表示されます。写真がない場合やオフの場合は山頂を3Dで表示し、標高データがない場所では灰色の山を表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "등정 기록은 첫 번째 사진을 보여 줍니다. 사진이 없거나 이 설정이 꺼져 있으면 정상을 3D로 보여 주고, 고도 데이터가 없는 곳은 회색 산을 보여 줍니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wpisy w dzienniku szczytów pokazują swoje pierwsze zdjęcie. Bez zdjęcia lub gdy ta opcja jest wyłączona, pokazują szczyt w 3D albo szarą górę tam, gdzie brakuje danych wysokościowych."
+          }
+        }
+      }
+    },
     "Entries link to photos in your library, so nothing is stored twice. On: Peaker also keeps a copy of each linked photo. They show without a connection and stay if you delete the photo from your library, but take up storage. They load over Wi-Fi while Peaker is open. Off: copies are removed, except of photos that are no longer in your library." : {
       "localizations" : {
         "cs" : {
@@ -7879,6 +7931,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pokaż wszystkie aktywności"
+          }
+        }
+      }
+    },
+    "Show first photo as picture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zobrazovat první fotku jako obrázek"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erstes Foto als Bild zeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar la primera foto como imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la première photo comme image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra la prima foto come immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初の写真を画像として表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "첫 번째 사진을 이미지로 표시"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokazuj pierwsze zdjęcie jako obraz"
           }
         }
       }

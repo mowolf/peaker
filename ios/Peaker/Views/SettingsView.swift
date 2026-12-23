@@ -88,6 +88,12 @@ struct SettingsView: View {
 
                 PeakBookSyncSection()
 
+                Section {
+                    Toggle("Show first photo as picture", isOn: $settings.showsFirstPhoto)
+                } footer: {
+                    Text("Entries in the peak book show their first photo. Without a photo, or when this is off, they show the peak in 3D, or a grey mountain where there is no elevation data.")
+                }
+
                 libraryPhotosSection
 
                 photosSection

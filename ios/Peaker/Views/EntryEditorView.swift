@@ -159,9 +159,9 @@ struct EntryEditorView: View {
     private var settings: AppSettings { model.settings }
 
     /// Laid out like the entry page's header (`DetailHeader`): status and date in its small line on top, the
-    /// title in big, the peaks small below it and the tags, with the peak's 3D picture beside them.
+    /// title in big, the peaks small below it and the tags, with the entry's picture beside them.
     private var header: some View {
-        let subject = PeakPortraits.subject(of: entry)
+        let subject = PeakPortraits.subject(of: entry), photo = model.peakBook.firstPhoto(of: entry)
         return HStack(alignment: .bottom, spacing: 4) {
             VStack(alignment: .leading, spacing: 6) {
                 eyebrow
@@ -172,19 +172,12 @@ struct EntryEditorView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 10)
-            if let subject, let image = model.portraits.image(for: subject) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 140, height: 140)
-                    .accessibilityHidden(true)
+            if !PeakPicture.isEmpty(subject: subject, photo: photo, settings: settings) {
+                PeakPicture(subject: subject, photo: photo, size: 140)
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 4)
-        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
-            if let subject { model.portraits.request(subject) }
-        }
     }
 
     /// The page's "Climbed · 14 Aug 2026", both parts editable: the status from a menu, the date from the

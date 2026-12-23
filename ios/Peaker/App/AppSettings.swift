@@ -105,6 +105,8 @@ final class AppSettings {
     var loadsLibraryPhotos: Bool { didSet { defaults.set(loadsLibraryPhotos, forKey: "loadsLibraryPhotos") } }
     /// Keep the peak book in line with iCloud Drive and the other devices (`PeakBookSync`).
     var syncsPeakBook: Bool { didSet { defaults.set(syncsPeakBook, forKey: "syncsPeakBook") } }
+    /// Entries show their first photo as their picture, not the peak in 3D (`PeakPicture`).
+    var showsFirstPhoto: Bool { didSet { defaults.set(showsFirstPhoto, forKey: "showsFirstPhoto") } }
     /// Photos copied into the peak book keep where they were taken (I-3).
     var keepsPhotoLocations: Bool { didSet { defaults.set(keepsPhotoLocations, forKey: "keepsPhotoLocations") } }
     /// Climbs imported from the photo library get some of their photos (RV-12).
@@ -135,6 +137,7 @@ final class AppSettings {
         autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
         autoUpdatePacks = defaults.object(forKey: "autoUpdatePacks") as? Bool ?? true
         keepsPhotoLocations = defaults.bool(forKey: "keepsPhotoLocations")  // default false
+        showsFirstPhoto = defaults.object(forKey: "showsFirstPhoto") as? Bool ?? true
         syncsPeakBook = defaults.bool(forKey: "syncsPeakBook")  // default false
         loadsLibraryPhotos = defaults.bool(forKey: "loadsLibraryPhotos")  // default false
         attachesSummitPhotos = defaults.object(forKey: "attachesSummitPhotos") as? Bool ?? true

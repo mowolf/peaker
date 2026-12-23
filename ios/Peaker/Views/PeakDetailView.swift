@@ -45,7 +45,8 @@ struct PeakDetailView: View {
             VStack(spacing: 0) {
                 DetailHeader(title: peak.displayName(language: language),
                              subtitle: otherNames.isEmpty ? nil : otherNames.joined(separator: " · "),
-                             subject: peak.coordinate)
+                             subject: peak.coordinate,
+                             photo: entries.lazy.compactMap { model.peakBook.firstPhoto(of: $0.entry) }.first)
                 PeakFactsCard(peak: peak)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -292,7 +293,9 @@ struct DetailHeader: View {
     var subtitle: String?
     var elevation: Double?
     var tags: [String] = []
+    /// The picture beside the title: the peak in 3D, or a photo (see `PeakPicture`).
     let subject: GeoCoordinate?
+    var photo: URL?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) {
@@ -336,20 +339,13 @@ struct DetailHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 10)
             .accessibilityElement(children: .combine)
-            if let subject, let image = model.portraits.image(for: subject) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 140, height: 140)
-                    .accessibilityHidden(true)
+            if !PeakPicture.isEmpty(subject: subject, photo: photo, settings: model.settings) {
+                PeakPicture(subject: subject, photo: photo, size: 140)
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .frame(maxWidth: .infinity)
-        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
-            if let subject { model.portraits.request(subject) }
-        }
     }
 }
 

@@ -47,7 +47,8 @@ struct EntryView: View {
             VStack(spacing: 0) {
                 DetailHeader(eyebrow: entry.eyebrow, title: title(stored), subtitle: subtitle(stored),
                              elevation: facts == nil ? entry.peaks.compactMap(\.elevation).max() : nil,
-                             tags: entry.tags, subject: PeakPortraits.subject(of: entry))
+                             tags: entry.tags, subject: PeakPortraits.subject(of: entry),
+                             photo: model.peakBook.firstPhoto(of: entry))
                 if let facts {
                     PeakFactsCard(peak: facts)
                         .padding(.horizontal, 16)

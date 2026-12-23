@@ -384,12 +384,8 @@ struct BookRow: View {
 
     var body: some View {
         let entry = stored.entry
-        let subject = PeakPortraits.subject(of: entry)
         HStack(spacing: 12) {
-            picture(subject)
-                .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
-                    if let subject { model.portraits.request(subject) }
-                }
+            picture
             VStack(alignment: .leading, spacing: 2) {
                 Text(peaksText).font(.body.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -421,14 +417,12 @@ struct BookRow: View {
         }
     }
 
-    /// The peak's 3D picture with the status as a small badge; just the status symbol until there is one.
+    /// The entry's picture with the status as a small badge; just the status symbol for a tour without peak and photo.
     @ViewBuilder
-    private func picture(_ subject: GeoCoordinate?) -> some View {
-        if let subject, let image = model.portraits.image(for: subject) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 52, height: 52)
+    private var picture: some View {
+        let subject = PeakPortraits.subject(of: stored.entry), photo = model.peakBook.firstPhoto(of: stored.entry)
+        if !PeakPicture.isEmpty(subject: subject, photo: photo, settings: model.settings) {
+            PeakPicture(subject: subject, photo: photo, size: 52)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: icon)
                         .font(.footnote.weight(.semibold))
@@ -544,20 +538,13 @@ private struct StatsCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             // The highest peak, in 3D.
-            if let subject, let image = model.portraits.image(for: subject) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 112, height: 112)
+            if let subject {
+                PeakPicture(subject: subject, size: 112)
                     .padding(.vertical, -10)
-                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
-        .task(id: "\(subject.map(PeakPortraits.key) ?? "")-\(model.packs.version)") {
-            if let subject { model.portraits.request(subject) }
-        }
     }
 
     /// This year's ascent and distance (once any entry has them) and the wishlist, side by side.

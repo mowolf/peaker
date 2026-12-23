@@ -414,6 +414,8 @@ Still open:
       import tags. The lists filter and sort by it.
 - [x] **RV-21** Perceived effort, 1 to 9 in three groups (easy, medium, hard), set with a slider in the editor
       (`effort:` in the entry file, `EffortSlider`).
+- [x] **RV-23** Pictures of entries: the first photo (setting, on by default), else the peak in 3D, else a grey
+      mountain where there is no elevation data (`PeakPicture`).
 - [x] **RV-22** Peaks along a track: measured to the line, not only to its points; up to 150 m away when the track gets
       within 40 m of the summit's height (`Track.peaksPassed`). The map's summit dots lie on the drawn terrain instead
       of floating at the official height.
