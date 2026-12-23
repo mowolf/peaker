@@ -19,13 +19,21 @@ struct PeakDetailView: View {
     @State private var dating: StoredEntry?
     @State private var pendingRemoval: StoredEntry?
     @State private var error: String?
+    /// The entry opened from the gallery, in the finder's sheet (in the book sheet it goes on the book's path).
+    @State private var openedEntry: String?
 
     var body: some View {
         if inSheet {
             content
         } else {
-            NavigationStack { content }
+            NavigationStack {
+                content.navigationDestination(item: $openedEntry) { EntryView(fileName: $0) }
+            }
         }
+    }
+
+    private func openEntry(_ stored: StoredEntry) {
+        if inSheet { model.bookPath.append(.entry(stored.fileName)) } else { openedEntry = stored.fileName }
     }
 
     private var peak: PeakInfo { visible.peak }
@@ -54,6 +62,7 @@ struct PeakDetailView: View {
                     .padding(.top, 20)
                     .accessibilityIdentifier("peak.addEntry")
                 }
+                PeakPhotosSection(gallery: PeakGallery(entries: entries, book: model.peakBook), onOpenEntry: openEntry)
                 ForEach(entries) { stored in
                     entrySection(stored)
                 }

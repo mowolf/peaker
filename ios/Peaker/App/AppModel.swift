@@ -25,6 +25,8 @@ final class AppModel {
     let map: MapModel
     /// The peak book's tracks, simplified for the map.
     let mapTracks = MapTracks()
+    /// The huts around the map's middle.
+    let mapHuts = MapHuts()
     /// The peak finder's terrain in 3D (the "3D terrain" style), built around the viewpoint.
     @ObservationIgnored private(set) lazy var finderScene = FinderScene(loader: horizonStore.tileLoader, map: map)
     /// 3D pictures of the peak book's peaks, rendered from the downloaded elevation data (or tiles fetched for them).
@@ -137,6 +139,8 @@ final class AppModel {
 
     /// A peak tapped in the peak finder: its details as a sheet there. (On the map, peaks open in the book sheet.)
     var selectedPeak: VisiblePeak?
+    /// The hut tapped in the finder: its page.
+    var selectedHut: HutInfo?
     var showDownloads = false
     var downloadCountryCode: String?
     var showSettings = false
@@ -165,12 +169,13 @@ final class AppModel {
         case entry(String)
         case editor(String)
         case peak(VisiblePeak)
+        case hut(HutInfo)
         case search
 
         /// Peak cards and search are replaced by the next peak card instead of piling up.
         var isTransient: Bool {
             switch self {
-            case .peak, .search: true
+            case .peak, .hut, .search: true
             case .entry, .editor: false
             }
         }
@@ -191,15 +196,18 @@ final class AppModel {
     @ObservationIgnored private var startViewShown = false
 
     /// Show a place on the map (a peak: highlighted). Closes the finder's sheets, switches to the map.
-    func showOnMap(coordinate: GeoCoordinate, peakID: String?) {
+    /// - Parameter distance: of the camera (km); nil: as it is, closer for a peak.
+    func showOnMap(coordinate: GeoCoordinate, peakID: String?, distance: Float? = nil) {
         map.stopCinematic()
         map.highlightedPeakID = peakID
+        mapHuts.highlighted = nil
         selectedPeak = nil
+        selectedHut = nil
         showSearch = false
         showSettings = false
         showDownloads = false
         screen = .map
-        map.focus(on: coordinate, distance: peakID == nil ? nil : 9, settings: settings, packs: packs.snapshot(),
+        map.focus(on: coordinate, distance: distance ?? (peakID == nil ? nil : 9), settings: settings, packs: packs.snapshot(),
                   packVersion: packs.version)
     }
 
@@ -208,9 +216,11 @@ final class AppModel {
     func circleOnMap(_ peak: PeakEntry.Peak, resolvedID: String? = nil) {
         guard let info = peakInfo(peak, resolvedID: resolvedID) else { return }
         selectedPeak = nil
+        selectedHut = nil
         showSearch = false
         screen = .map
         if bookDetent == .full { bookDetent = .peek }
+        mapHuts.highlighted = nil
         map.startCinematic(around: info, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
     }
 
@@ -240,6 +250,7 @@ final class AppModel {
             map.stopCinematic()
             map.highlightedPeakID = nil
             selectedPeak = nil
+            selectedHut = nil
             showSearch = false
             screen = .map
             if bookDetent == .full { bookDetent = .peek }
@@ -259,6 +270,7 @@ final class AppModel {
     /// A peak tapped on the map or found in its search: its card in the book sheet. Found peaks are also circled
     /// on the map (`circle`); a tapped one is already in view.
     func showPeakCard(_ peak: PeakInfo, circle: Bool) {
+        mapHuts.highlighted = nil
         let visible = visiblePeak(peak)
         while let last = bookPath.last, last.isTransient { bookPath.removeLast() }
         bookPath.append(.peak(visible))
@@ -269,6 +281,32 @@ final class AppModel {
         } else {
             map.highlightedPeakID = peak.id
         }
+    }
+
+    /// A hut tapped on the map: its page in the book sheet.
+    func showHutCard(_ hut: HutInfo) {
+        while let last = bookPath.last, last.isTransient { bookPath.removeLast() }
+        bookPath.append(.hut(hut))
+        bookDetent = .peek
+        map.highlightedPeakID = nil
+        mapHuts.highlighted = hut
+    }
+
+    /// A hut page's "Show on map": the map around the hut, which is marked (also with the huts switched off).
+    func showHutOnMap(_ hut: HutInfo) {
+        showOnMap(coordinate: hut.coordinate, peakID: nil, distance: 5)
+        if bookDetent == .full { bookDetent = .peek }
+        mapHuts.highlighted = hut
+    }
+
+    /// A hut of an entry as installed data (kind, operator, website), else from what the entry stores; nil for one
+    /// typed by hand.
+    func hutInfo(_ hut: PeakEntry.Peak) -> HutInfo? {
+        if let id = hut.id, let found = HutDatabase.hut(id: id, in: packs.snapshot().peakDatabases) { return found }
+        guard let coordinate = hut.coordinate else { return nil }
+        return HutInfo(id: hut.id ?? "\(coordinate.latitude),\(coordinate.longitude)", name: hut.displayName, names: [:],
+                       coordinate: coordinate, elevation: hut.elevation, kind: .hut, operatorName: nil, website: nil,
+                       beds: nil)
     }
 
     /// The map around your position (or the start view, the first time).
@@ -398,6 +436,7 @@ final class AppModel {
     /// around; the viewpoint chip goes back to your position.
     func viewFromSummit(_ peak: PeakInfo) {
         selectedPeak = nil
+        selectedHut = nil
         pickViewpoint(peak.coordinate)
     }
 
@@ -431,6 +470,7 @@ final class AppModel {
     /// Open the map to pick a place for the finder's panorama: the sheet goes down so the crosshair is free.
     func startPickingViewpoint() {
         selectedPeak = nil
+        selectedHut = nil
         showSearch = false
         isPickingViewpoint = true
         bookDetent = .bar

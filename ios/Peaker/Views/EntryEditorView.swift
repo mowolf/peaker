@@ -626,13 +626,13 @@ struct EntryEditorView: View {
     /// Store the photos (off the main thread) and link them at the end of the notes.
     private func storePhotos(_ photos: [Data], failed: Int = 0) {
         addsPhotos = true
-        let book = model.peakBook, stem = stored.stem
+        let book = model.peakBook, stem = stored.stem, keepsLocation = model.settings.keepsPhotoLocations
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> (paths: [String], error: String?) in
                 var paths: [String] = []
                 var failure: String?
                 for data in photos {
-                    do { paths.append(try book.savePhoto(data, stem: stem)) } catch { failure = error.localizedDescription }
+                    do { paths.append(try book.savePhoto(data, stem: stem, keepsLocation: keepsLocation)) } catch { failure = error.localizedDescription }
                 }
                 return (paths, failure)
             }.value

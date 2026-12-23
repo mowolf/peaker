@@ -88,6 +88,20 @@ final class FinderMapUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Offline data"].exists, "offline data closed by itself")
     }
 
+    @MainActor
+    func testUnusedPhotosOpenFromSettings() {
+        let app = launch()
+        openFinder(app)
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unused photos'")).firstMatch
+        if !row.waitForExistence(timeout: 5) || !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Unused photos"].waitForExistence(timeout: 10), "unused photos didn't open")
+        // A new simulator has no photos.
+        XCTAssertTrue(app.staticTexts["No unused photos"].waitForExistence(timeout: 10), "the check didn't finish")
+    }
+
     // MARK: - Helpers
 
     @MainActor

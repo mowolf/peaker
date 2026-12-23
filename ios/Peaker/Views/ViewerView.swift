@@ -109,6 +109,10 @@ private struct ViewerSheets: ViewModifier {
                 PeakDetailView(visible: peak)
                     .presentationDetents([.height(420), .large])
             }
+            .sheet(item: $model.selectedHut) { hut in
+                HutDetailView(hut: hut)
+                    .presentationDetents([.height(420), .large])
+            }
             .sheet(isPresented: $model.showSearch) {
                 PeakSearchView()
                     .presentationDetents([.medium, .large])

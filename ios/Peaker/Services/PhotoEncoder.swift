@@ -20,8 +20,9 @@ enum PhotoEncoder {
     }
 
     /// HEIC (JPEG where HEIC can't be written, e.g. some simulators), upright, at most `maxPixels` on the long side,
-    /// with the capture date and camera but without GPS and other location data.
-    static func encode(_ data: Data) throws -> Encoded {
+    /// with the capture date and camera. The GPS position only with `keepsLocation`; other data that can name a place
+    /// (IPTC, XMP) never.
+    static func encode(_ data: Data, keepsLocation: Bool = false) throws -> Encoded {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else {
             throw Failure.unreadable
         }
@@ -49,7 +50,9 @@ enum PhotoEncoder {
             tiff[kCGImagePropertyTIFFOrientation] = 1
             properties[kCGImagePropertyTIFFDictionary] = tiff
         }
-        // No kCGImagePropertyGPSDictionary (nor IPTC/XMP, which can hold a location too).
+        if keepsLocation, let gps = original[kCGImagePropertyGPSDictionary] {
+            properties[kCGImagePropertyGPSDictionary] = gps
+        }
         for (type, ext) in [(UTType.heic, "heic"), (UTType.jpeg, "jpg")] {
             let out = NSMutableData()
             guard let destination = CGImageDestinationCreateWithData(out, type.identifier as CFString, 1, nil) else {

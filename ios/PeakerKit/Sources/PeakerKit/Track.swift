@@ -543,17 +543,26 @@ public struct TrackStats: Sendable, Equatable {
     }
 }
 
-// MARK: - Peaks along a track
+// MARK: - Places along a track
 
 public extension Track {
     /// Peaks from `candidates` the track passes within `radius` metres of, highest first.
+    func peaksPassed(_ candidates: [PeakInfo], radius: Double = 75) -> [PeakInfo] {
+        zip(candidates, firstPasses(of: candidates.map(\.coordinate), radius: radius))
+            .filter { $0.1 != nil }
+            .map(\.0)
+            .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
+    }
+
+    /// For each place, the index (in `points`) of the track's first point within `radius` metres of it; nil if the
+    /// track doesn't pass it.
     ///
-    /// The points go into a grid of cells at least `radius` wide, so each peak is compared only with the points of
+    /// The points go into a grid of cells at least `radius` wide, so each place is compared only with the points of
     /// its own and the 8 neighbouring cells: a long ride across a mountain range (tens of thousands of points and
     /// peaks) stays fast.
-    func peaksPassed(_ candidates: [PeakInfo], radius: Double = 75) -> [PeakInfo] {
+    func firstPasses(of places: [GeoCoordinate], radius: Double) -> [Int?] {
         let pts = points
-        guard !pts.isEmpty, !candidates.isEmpty else { return [] }
+        guard !pts.isEmpty, !places.isEmpty else { return places.map { _ in nil } }
         let cellLat = 1.05 * radius / 111_320  // a little wider than `radius`: rounding and the earth's shape
         // One longitude scale for the whole track, from its most poleward point: cells are then at least `radius`
         // wide everywhere on it.
@@ -563,21 +572,21 @@ public extension Track {
         func cell(_ c: GeoCoordinate) -> Cell {
             Cell(lat: Int((c.latitude / cellLat).rounded(.down)), lon: Int((c.longitude / cellLon).rounded(.down)))
         }
-        var grid: [Cell: [GeoCoordinate]] = [:]
-        for p in pts { grid[cell(p.coordinate), default: []].append(p.coordinate) }
-        return candidates.filter { peak in
-            let c = cell(peak.coordinate)
+        // Point indices per cell, in the track's order.
+        var grid: [Cell: [Int]] = [:]
+        for (i, p) in pts.enumerated() { grid[cell(p.coordinate), default: []].append(i) }
+        return places.map { place in
+            let c = cell(place)
+            var first: Int?
             for dLat in -1...1 {
                 for dLon in -1...1 {
-                    if let near = grid[Cell(lat: c.lat + dLat, lon: c.lon + dLon)],
-                       near.contains(where: { Geo.distance($0, peak.coordinate) <= radius }) {
-                        return true
-                    }
+                    guard let near = grid[Cell(lat: c.lat + dLat, lon: c.lon + dLon)],
+                          let i = near.first(where: { Geo.distance(pts[$0].coordinate, place) <= radius }) else { continue }
+                    first = min(first ?? i, i)
                 }
             }
-            return false
+            return first
         }
-        .sorted { ($0.elevation ?? 0) > ($1.elevation ?? 0) }
     }
 }
 

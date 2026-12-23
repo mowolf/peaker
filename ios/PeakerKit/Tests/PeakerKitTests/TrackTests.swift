@@ -204,6 +204,23 @@ struct TrackStatsTests {
         #expect(t.peaksPassed([on, off]).map(\.id) == ["a"])
     }
 
+    @Test func firstPassesGiveTheOrderAlongTheTrack() {
+        // East for ~1.5 km at 47° N (a point every ~15 m), then back the same way.
+        let out = (0...100).map { GeoCoordinate(latitude: 47, longitude: 11 + Double($0) * 0.0002) }
+        let track = Track(segments: [(out + out.reversed()).map { Track.Point(coordinate: $0) }])
+        let late = GeoCoordinate(latitude: 47.0005, longitude: 11.018)
+        let early = GeoCoordinate(latitude: 46.9995, longitude: 11.004)
+        let far = GeoCoordinate(latitude: 47.002, longitude: 11.01)
+        let passes = track.firstPasses(of: [late, far, early], radius: 100)
+        #expect(passes[1] == nil)
+        // Compared with every point: the same first one, on the way out.
+        for (place, pass) in zip([late, early], [passes[0], passes[2]]) {
+            #expect(pass == track.points.firstIndex { Geo.distance($0.coordinate, place) <= 100 })
+        }
+        #expect((passes[2] ?? .max) < (passes[0] ?? .min))
+        #expect(Track(segments: []).firstPasses(of: [late], radius: 100) == [nil])
+    }
+
     @Test func peaksPassedAlongALongTrackAndAcrossCells() {
         // 100 km north from 60°N, a point every 20 m; peaks 70 m east (passed) and 90 m west (not) of every 10th km.
         let start = GeoCoordinate(latitude: 60, longitude: 12)

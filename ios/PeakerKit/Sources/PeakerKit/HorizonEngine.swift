@@ -146,7 +146,10 @@ public struct HorizonResult: Sendable {
 
     /// Is a target at `height` visible, i.e. not hidden by terrain in front of it?
     /// `tolerance` metres of hiding are forgiven (DEM summits are too low, DEM pixels are coarse).
-    public func visibility(of target: GeoCoordinate, height: Double, tolerance: Double = 25) -> VisiblePeakGeometry? {
+    /// - Parameter isSummit: put it on the highest terrain drawn on its ray (`snappedAltitude`). Off for a place on a
+    ///   slope (a hut), which would otherwise jump up to the ridge line around it.
+    public func visibility(of target: GeoCoordinate, height: Double, tolerance: Double = 25,
+                           isSummit: Bool = true) -> VisiblePeakGeometry? {
         let d = Geo.distance(observer, target)
         guard d > 50, d <= settings.maxDistance else { return nil }
         let az = Geo.bearing(from: observer, to: target)
@@ -158,8 +161,8 @@ public struct HorizonResult: Sendable {
         let ray = rayIndex(azimuth: az)
         let blocking = Double(cumulativeMaxTan[ray * distances.count + j])
         guard (tanTarget - blocking) * d >= -tolerance else { return nil }
-        return VisiblePeakGeometry(azimuth: az, altitude: snappedAltitude(ray: ray, distance: d) ?? altitude,
-                                   distance: d)
+        let snapped = isSummit ? snappedAltitude(ray: ray, distance: d) : nil
+        return VisiblePeakGeometry(azimuth: az, altitude: snapped ?? altitude, distance: d)
     }
 
     /// Index of the last sample along a ray at most `limit` metres away; -1 if there is none.

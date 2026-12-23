@@ -230,8 +230,7 @@ struct TrackImportSheet: View {
                 entry.peaks.append(PeakEntry.Peak(peak, language: model.settings.peakLanguage))
             }
             for hut in newHuts where addHuts.contains(hut.id) {
-                entry.tour.huts.append(PeakEntry.Peak(id: hut.id, name: hut.displayName(language: model.settings.peakLanguage),
-                                                      elevation: hut.elevation, coordinate: hut.coordinate))
+                entry.tour.huts.append(PeakEntry.Peak(hut, language: model.settings.peakLanguage))
             }
             if setDate, let day = trackDay { entry.date = day }
             dismiss()

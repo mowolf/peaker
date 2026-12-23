@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsOfflineData = false
     @State private var importsHistory = false
+    @State private var unusedPhotos: [PeakBook.UnusedPhoto] = []
 
     private var peakBookSection: some View {
         Section {
@@ -15,6 +16,31 @@ struct SettingsView: View {
         } footer: {
             Text("Tours from Strava, Garmin, komoot, Apple Health or GPX files, as peak book entries.")
         }
+    }
+
+    private var photosSection: some View {
+        @Bindable var settings = model.settings
+        return Section {
+            Toggle("Keep photo locations", isOn: $settings.keepsPhotoLocations)
+            NavigationLink {
+                UnusedPhotosView()
+            } label: {
+                LabeledContent("Unused photos", value: unusedPhotosSummary)
+            }
+            // Again when coming back from the list, where some may have been deleted.
+            .onAppear { Task { unusedPhotos = await model.peakBook.unusedPhotos() ?? [] } }
+        } header: {
+            Text("Peak book photos")
+        } footer: {
+            Text("With their location, photos show where they were taken to anyone you share the files with. This applies to photos you add from now on.")
+        }
+    }
+
+    /// "3 · 4.2 MB", empty when there are none.
+    private var unusedPhotosSummary: String {
+        guard !unusedPhotos.isEmpty else { return "" }
+        let bytes = unusedPhotos.reduce(0) { $0 + Int64($1.bytes) }
+        return "\(unusedPhotos.count) · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     var body: some View {
@@ -29,6 +55,8 @@ struct SettingsView: View {
                 }
 
                 peakBookSection
+
+                photosSection
 
                 Section {
                     VStack(alignment: .leading) {

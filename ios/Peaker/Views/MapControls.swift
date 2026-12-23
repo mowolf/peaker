@@ -91,8 +91,8 @@ struct MapTopControls: View {
     }
 }
 
-/// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks,
-/// height exaggeration. The peak finder shows which peaks are labelled and the height lines and rivers of its 3D
+/// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks, huts,
+/// height exaggeration. The peak finder shows which peaks are labelled, huts, and the height lines and rivers of its 3D
 /// terrain. Both can hide the interface.
 struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
@@ -108,6 +108,7 @@ struct MapStyleMenu: View {
                 ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
             }
             if isFinder {
+                Toggle("Huts", isOn: $settings.finderHuts)
                 // Drawn on the 3D terrain only, not on the outlines.
                 Section("3D terrain") {
                     Toggle("Height lines", isOn: $settings.mapContours)
@@ -117,6 +118,7 @@ struct MapStyleMenu: View {
                 Toggle("Height lines", isOn: $settings.mapContours)
                 Toggle("Rivers", isOn: $settings.mapRivers)
                 Toggle("Tracks", isOn: $settings.mapTracks)
+                Toggle("Huts", isOn: $settings.mapHuts)
                 Picker("Height exaggeration", selection: exaggeration) {
                     ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
                 }

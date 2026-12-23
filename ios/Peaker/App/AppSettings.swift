@@ -94,10 +94,15 @@ final class AppSettings {
     var mapPeakFilter: MapPeakFilter { didSet { defaults.set(mapPeakFilter.rawValue, forKey: "mapPeakFilter") } }
     /// The peak book's tracks on the map.
     var mapTracks: Bool { didSet { defaults.set(mapTracks, forKey: "mapTracks") } }
+    /// Huts on the map (zoomed in) and in the peak finder (L-15).
+    var mapHuts: Bool { didSet { defaults.set(mapHuts, forKey: "mapHuts") } }
+    var finderHuts: Bool { didSet { defaults.set(finderHuts, forKey: "finderHuts") } }
     /// Look for new Apple Health workouts when the app opens, and offer them for import.
     var autoImportHealth: Bool { didSet { defaults.set(autoImportHealth, forKey: "autoImportHealth") } }
     /// Update downloaded countries when the catalog has newer data, over Wi-Fi (O-7).
     var autoUpdatePacks: Bool { didSet { defaults.set(autoUpdatePacks, forKey: "autoUpdatePacks") } }
+    /// Photos added to the peak book keep where they were taken (I-3).
+    var keepsPhotoLocations: Bool { didSet { defaults.set(keepsPhotoLocations, forKey: "keepsPhotoLocations") } }
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
@@ -119,8 +124,11 @@ final class AppSettings {
         mapRivers = defaults.object(forKey: "mapRivers") as? Bool ?? true
         mapPeakFilter = MapPeakFilter(rawValue: defaults.string(forKey: "mapPeakFilter") ?? "") ?? .all
         mapTracks = defaults.object(forKey: "mapTracks") as? Bool ?? true
+        mapHuts = defaults.object(forKey: "mapHuts") as? Bool ?? true
+        finderHuts = defaults.bool(forKey: "finderHuts")  // default false
         autoImportHealth = defaults.bool(forKey: "autoImportHealth")  // default false
         autoUpdatePacks = defaults.object(forKey: "autoUpdatePacks") as? Bool ?? true
+        keepsPhotoLocations = defaults.bool(forKey: "keepsPhotoLocations")  // default false
     }
 
     /// Language for peak names: the device's language (OSM/Wikidata `name:<code>`).

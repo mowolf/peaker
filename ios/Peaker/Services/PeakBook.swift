@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PeakerKit
+import UniformTypeIdentifiers
 
 /// An entry file in the peak book folder.
 struct StoredEntry: Identifiable, Sendable, Equatable {
@@ -312,10 +313,10 @@ final class PeakBook {
 
     // MARK: - Photos
 
-    /// Store a photo as "Photos/<stem>.heic" (numbered if taken): scaled down to `PhotoEncoder.maxPixels`, without
-    /// its location. Returns the path relative to the peak book folder, as the entry's Markdown links it.
-    nonisolated func savePhoto(_ data: Data, stem: String) throws -> String {
-        let encoded = try PhotoEncoder.encode(data)
+    /// Store a photo as "Photos/<stem>.heic" (numbered if taken): scaled down to `PhotoEncoder.maxPixels`, with its
+    /// location only if asked. Returns the path relative to the peak book folder, as the entry's Markdown links it.
+    nonisolated func savePhoto(_ data: Data, stem: String, keepsLocation: Bool) throws -> String {
+        let encoded = try PhotoEncoder.encode(data, keepsLocation: keepsLocation)
         let dir = folder.appendingPathComponent(EntryPhotos.folder, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
@@ -334,9 +335,70 @@ final class PeakBook {
     func deletePhotoIfUnused(_ path: String) {
         guard path.hasPrefix(EntryPhotos.folder + "/"), !path.contains("..") else { return }
         guard !entries.contains(where: { EntryPhotos.paths(in: $0.entry.body).contains(path) }) else { return }
-        guard unreadable.isEmpty, let files = try? Self.entryFileNames(in: folder),
-              files.isSubset(of: latestEntries.map(\.fileName)) else { return }
+        guard hasLoadedEveryEntry else { return }
         try? FileManager.default.removeItem(at: photoURL(path))
+    }
+
+    /// Every entry file in the folder is loaded: none unreadable, none new since the last reload.
+    private var hasLoadedEveryEntry: Bool {
+        guard unreadable.isEmpty, let files = try? Self.entryFileNames(in: folder) else { return false }
+        return files.isSubset(of: latestEntries.map(\.fileName))
+    }
+
+    /// A photo in the Photos folder that no entry mentions.
+    struct UnusedPhoto: Identifiable, Sendable, Hashable {
+        /// Relative to the peak book folder ("Photos/a.heic").
+        var path: String
+        var bytes: Int
+        var date: Date
+        var id: String { path }
+    }
+
+    /// Photos no entry mentions (I-5), newest first: left behind when an entry was edited or deleted in the Files app.
+    /// Without those of the last day: an editor still open may be about to link them. Nil while an entry file can't
+    /// be read (or iCloud hasn't downloaded it): it may use any of them.
+    func unusedPhotos() async -> [UnusedPhoto]? {
+        await reload()
+        guard hasLoadedEveryEntry else { return nil }
+        let folder = folder
+        return await Task.detached(priority: .userInitiated) { Self.unusedPhotos(in: folder) }.value
+    }
+
+    nonisolated private static func unusedPhotos(in folder: URL) -> [UnusedPhoto]? {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentTypeKey, .fileSizeKey, .contentModificationDateKey,
+                                         .creationDateKey, .addedToDirectoryDateKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: folder.appendingPathComponent(EntryPhotos.folder, isDirectory: true),
+            includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
+        let yesterday = Date(timeIntervalSinceNow: -24 * 3600)
+        var photos: [String: UnusedPhoto] = [:]
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                  values.contentType?.conforms(to: .image) == true else { continue }
+            let dates = [values.contentModificationDate, values.creationDate, values.addedToDirectoryDate].compactMap(\.self)
+            guard let newest = dates.max(), newest < yesterday else { continue }
+            let name = url.lastPathComponent
+            photos[name] = UnusedPhoto(path: "\(EntryPhotos.folder)/\(name)", bytes: values.fileSize ?? 0,
+                                       date: values.contentModificationDate ?? newest)
+        }
+        guard !photos.isEmpty else { return [] }
+        // The files as they are, not the entries read from them: a photo may be mentioned anywhere in them.
+        guard let names = try? entryFileNames(in: folder) else { return nil }
+        var texts: [String] = []
+        for name in names {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return nil }
+            texts.append(String(decoding: data, as: UTF8.self))
+        }
+        return EntryPhotos.unused(files: Array(photos.keys), texts: texts)
+            .compactMap { photos[$0] }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// Delete photos the user picked from `unusedPhotos()`, checked once more. Returns those still unused.
+    func deleteUnusedPhotos(_ paths: Set<String>) async -> [UnusedPhoto]? {
+        guard let unused = await unusedPhotos() else { return nil }
+        for photo in unused where paths.contains(photo.path) { deletePhotoIfUnused(photo.path) }
+        return unused.filter { FileManager.default.fileExists(atPath: photoURL($0.path).path) }
     }
 
     /// Modification date of an entry file just written, as the next reload reads it (so it isn't read again).

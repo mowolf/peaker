@@ -1,6 +1,6 @@
 # Tour log: weather, track stats, huts, difficulty — implementation plan
 
-Status: **phases 1–3 done** (L-1…L-14; the profile of L-10). Open: the track and huts on the 3D map (L-10, L-15). Decisions from the review (2026-11-29) are worked in: weather is
+Status: **phases 1–3 done** (L-1…L-14; the profile of L-10). Huts on the map and in the finder (L-15) done too. Open: the track on the 3D map (L-10). Decisions from the review (2026-11-29) are worked in: weather is
 entered by hand (WeatherKit lookup moved to the future list), total *and* moving time are shown, scale and weather
 names are stored in English and translated on screen. Tick the boxes as work lands, and keep this file the source of truth
 across sessions. IDs (`L-…`) follow the scheme in [`TODO.md`](../TODO.md).
@@ -189,7 +189,8 @@ Source: **OpenStreetMap** (ODbL, already used and attributed for peaks).
       (id → alias → nearest within 200 m → snapshot).
 - [x] **L-14** *(`HutPickerView`: on the track, near the tour, search, typed; the track review also offers huts on the way)* Hut picker, like `PeakPickerView`: "Near this tour" (around the entry's peaks/track), search over
       all installed huts, "Add “…” without data" for typed names. Rows show kind, elevation, operator (club).
-- [ ] **L-15** Optional: huts on the map/viewer (small hut symbol), hut detail with website link.
+- [x] **L-15** Huts on the map (zoomed in; on by default) and in the finder (in line of sight up to 15 km; off by
+      default), and a hut page with operator, sleeping places, website and the entries that stopped there.
 
 ## Order and size
 

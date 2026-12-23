@@ -261,6 +261,30 @@ enum HutDatabase {
     static func huts(near center: GeoCoordinate, radius: Double, in databases: [URL], limit: Int = 60) -> [HutInfo] {
         let dLat = radius / 111_320
         let dLon = radius / (111_320 * max(0.01, cos(center.latitude * .pi / 180)))
+        let box = GeoBox(south: center.latitude - dLat, north: center.latitude + dLat,
+                         west: center.longitude - dLon, east: center.longitude + dLon)
+        return Array(huts(in: box, databases: databases).map { ($0, Geo.distance(center, $0.coordinate)) }
+            .filter { $0.1 <= radius }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+            .prefix(limit))
+    }
+
+    /// The hut with this ID; nil if no installed pack has it.
+    static func hut(id: String, in databases: [URL]) -> HutInfo? {
+        for url in databases {
+            var found: HutInfo?
+            PeakDatabase.withStatement("SELECT \(columns) FROM huts h WHERE h.id = ?", in: url) { stmt in
+                sqlite3_bind_text(stmt, 1, id, -1, PeakDatabase.sqliteTransient)
+                if sqlite3_step(stmt) == SQLITE_ROW { found = hut(stmt) }
+            }
+            if let found { return found }
+        }
+        return nil
+    }
+
+    /// Huts inside a box, de-duplicated across databases.
+    static func huts(in box: GeoBox, databases: [URL]) -> [HutInfo] {
         let sql = """
             SELECT \(columns) FROM huts_rtree r JOIN huts h ON h.rowid = r.rowid
             WHERE r.min_lat <= ? AND r.max_lat >= ? AND r.min_lon <= ? AND r.max_lon >= ?
@@ -269,20 +293,16 @@ enum HutDatabase {
         var out: [HutInfo] = []
         for url in databases {
             PeakDatabase.withStatement(sql, in: url) { stmt in
-                sqlite3_bind_double(stmt, 1, center.latitude + dLat)
-                sqlite3_bind_double(stmt, 2, center.latitude - dLat)
-                sqlite3_bind_double(stmt, 3, center.longitude + dLon)
-                sqlite3_bind_double(stmt, 4, center.longitude - dLon)
+                sqlite3_bind_double(stmt, 1, box.north)
+                sqlite3_bind_double(stmt, 2, box.south)
+                sqlite3_bind_double(stmt, 3, box.east)
+                sqlite3_bind_double(stmt, 4, box.west)
                 while sqlite3_step(stmt) == SQLITE_ROW {
                     if let h = hut(stmt), seen.insert(h.id).inserted { out.append(h) }
                 }
             }
         }
-        return Array(out.map { ($0, Geo.distance(center, $0.coordinate)) }
-            .filter { $0.1 <= radius }
-            .sorted { $0.1 < $1.1 }
-            .map(\.0)
-            .prefix(limit))
+        return out
     }
 
     /// Huts whose name matches `query` (word prefixes, accents ignored); nearest to `near` first if given.

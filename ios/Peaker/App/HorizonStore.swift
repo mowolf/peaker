@@ -26,6 +26,8 @@ final class HorizonStore {
     private(set) var observerGround: Double?
     private(set) var horizon: HorizonResult?
     private(set) var visiblePeaks: [VisiblePeak] = []
+    /// Huts in line of sight up to `hutDistance` away.
+    private(set) var visibleHuts: [VisibleHut] = []
     /// The summit the viewpoint is on, if any (see `PeakInfo.summit(at:ground:in:)`).
     private(set) var summit: PeakInfo?
     private(set) var isComputing = false
@@ -96,6 +98,7 @@ final class HorizonStore {
             observerGround = output.ground
             horizon = output.horizon
             visiblePeaks = output.visible
+            visibleHuts = output.huts
             summit = output.summit
             refreshSun(force: true)
         } else {
@@ -103,6 +106,7 @@ final class HorizonStore {
             observerGround = nil
             horizon = nil
             visiblePeaks = []
+            visibleHuts = []
             summit = nil
             sunDay = nil
         }
@@ -154,9 +158,25 @@ final class HorizonStore {
         var ground: Double
         var horizon: HorizonResult
         var visible: [VisiblePeak]
+        var huts: [VisibleHut]
         var summit: PeakInfo?
     }
 
+    /// Farther huts are too small to make out.
+    nonisolated private static let hutDistance = 15_000.0
+
+    /// Huts in line of sight. They stand on the drawn terrain: the height in their data may be off by some metres.
+    nonisolated private static func huts(around target: GeoCoordinate, horizon: HorizonResult, terrain: TerrainModel,
+                                         databases: [URL]) -> [VisibleHut] {
+        HutDatabase.huts(near: target, radius: hutDistance, in: databases, limit: 1000).compactMap { hut in
+            let c = hut.coordinate
+            let ground = terrain.height(latitude: c.latitude, longitude: c.longitude).map { Double($0) } ?? hut.elevation
+            guard let ground, let g = horizon.visibility(of: c, height: ground + 5, tolerance: 10, isSummit: false) else {
+                return nil
+            }
+            return VisibleHut(hut: hut, azimuth: g.azimuth, altitude: g.altitude, distance: g.distance)
+        }
+    }
 
     nonisolated private static func compute(_ request: Request, packs: PackSnapshot, loader: TileLoader) async -> Output? {
         let target = request.viewpoint
@@ -176,6 +196,7 @@ final class HorizonStore {
         let horizon = HorizonEngine.compute(observer: target, observerHeight: Double(ground) + request.eyeHeight,
                                             terrain: terrain, settings: settings)
         return Output(ground: Double(ground), horizon: horizon, visible: horizon.visiblePeaks(peaks),
+                      huts: huts(around: target, horizon: horizon, terrain: terrain, databases: packs.peakDatabases),
                       summit: PeakInfo.summit(at: target, ground: Double(ground), in: peaks))
     }
 }

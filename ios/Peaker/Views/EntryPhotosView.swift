@@ -44,6 +44,8 @@ struct PhotoThumbnail: View {
 struct PhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     let urls: [URL]
+    /// A line per photo below it (a peak's gallery: which climb it is from).
+    var captions: [String] = []
     @State var selection: Int
 
     var body: some View {
@@ -54,6 +56,17 @@ struct PhotoViewer: View {
         }
         .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
         .background(Color.black.ignoresSafeArea())
+        .overlay(alignment: .topLeading) {
+            if captions.indices.contains(selection) {
+                Text(captions[selection])
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding()
+                    .padding(.trailing, 60)  // clear of the close button
+            }
+        }
         .overlay(alignment: .topTrailing) {
             Button("Close", systemImage: "xmark") { dismiss() }
                 .labelStyle(.iconOnly)

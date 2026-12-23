@@ -21,6 +21,7 @@ struct MapScreen: View {
     @State private var labelMemory = MapLabelMemory()
     @State private var labelRows = LabelRows()
     @State private var trackMemory = MapTrackMemory()
+    @State private var hutMemory = MapHutMemory()
 
     var body: some View {
         let map = model.map
@@ -30,6 +31,8 @@ struct MapScreen: View {
             let entities = map.renderedEntities
             let startupOverview = usesGlobe && map.mode == .flat
             let labels = startupOverview ? [] : layoutLabels(size: size)
+            let huts = startupOverview ? [] : layoutHuts(size: size, labels: labels)
+            let hutArea = model.settings.mapHuts ? MapHuts.area(for: map, packVersion: model.packs.version) : nil
             // Read here, not only in the Canvas (whose drawing isn't observed): tracks loaded or toggled after the
             // first frame show at once, not after the map next moves.
             let trackState = (model.mapTracks.version, model.settings.mapTracks)
@@ -43,6 +46,7 @@ struct MapScreen: View {
                     _ = trackState
                     guard !startupOverview else { return }
                     drawTracks(&context, size: size)
+                    for hut in huts { hut.draw(&context) }
                     drawLeaders(&context, labels: labels)
                     // Labelled peaks show their peak book symbol in the label; the rest get a marker at the summit.
                     if showsBookMarkers {
@@ -60,12 +64,17 @@ struct MapScreen: View {
                     model.map.stopCinematic()
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
                         select(hit.peak)
+                    } else if let hit = huts.first(where: { $0.contains(point) }) {
+                        model.showHutCard(hit.hut)
                     } else if !startupOverview, let entry = trackHit(at: point, size: size) {
                         // A track: its entry in the book sheet.
                         model.bookPath = [.entry(entry)]
                         if model.bookDetent == .bar { model.bookDetent = .peek }
                     }
                 }
+            }
+            .task(id: hutArea) {
+                await model.mapHuts.load(hutArea, databases: model.packs.snapshot().peakDatabases)
             }
         }
         .ignoresSafeArea()
@@ -362,6 +371,34 @@ struct MapScreen: View {
                                           detailOpacity: 0.75)
             context.draw(text, at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY), anchor: .leading)
         }
+    }
+
+    // MARK: - Huts
+
+    /// Huts in view (L-15), when zoomed in; the highlighted one always.
+    private func layoutHuts(size: CGSize, labels: [MapLabel]) -> [HutMarker] {
+        let map = model.map
+        guard map.mode == .flat, model.settings.mapHuts || model.mapHuts.highlighted != nil else { return [] }
+        let camera = map.camera, eye = camera.eye, layers = map.layers
+        let w = Float(size.width), h = Float(size.height)
+        let highlighted = model.mapHuts.highlighted?.id
+        var candidates: [HutMarker.Candidate] = []
+        var visibilityChecks = 0
+        for e in hutMemory.entries(map: map, huts: model.mapHuts, language: model.settings.peakLanguage) {
+            let isHighlighted = e.hut.id == highlighted
+            guard isHighlighted || (model.settings.mapHuts && MapHuts.shows(e.hut.kind, at: camera.distance)),
+                  let s = camera.project(e.point, width: w, height: h),
+                  s.x > 0, s.x < w, s.y > 0, s.y < h else { continue }
+            // Seen from (nearly) straight above, nothing is hidden.
+            if !isHighlighted, camera.pitch < 80 {
+                if visibilityChecks >= 80 { break }
+                visibilityChecks += 1
+                guard layers[e.layer].grid.isVisible(e.point, from: eye, frame: layers[e.layer].frame) else { continue }
+            }
+            candidates.append(.init(hut: e.hut, name: e.name, width: e.width, point: CGPoint(x: CGFloat(s.x), y: CGFloat(s.y)),
+                                    isHighlighted: isHighlighted))
+        }
+        return HutMarker.place(candidates, avoiding: labels.map(\.frame), width: Double(size.width), maxCount: 40)
     }
 
     // MARK: - Tracks

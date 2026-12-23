@@ -362,6 +362,8 @@ struct PhotoStrip: View {
 private struct RouteRows: View {
     @Environment(AppModel.self) private var model
     let tour: PeakEntry.Tour
+    /// The hut page opened in the finder (on the map it goes on the book's path).
+    @State private var opened: HutInfo?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -373,11 +375,31 @@ private struct RouteRows: View {
             }
             ForEach(Array(tour.huts.enumerated()), id: \.offset) { index, hut in
                 if index > 0 { Divider().padding(.leading, 44) }
-                RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
-                         subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
+                let row = RouteRow(systemImage: "house.lodge", tint: Color.alpine, title: hut.displayName,
+                                   subtitle: hut.elevation.map { String(localized: "Hut · \(model.settings.elevation($0))") } ?? String(localized: "Hut"))
+                if hut.coordinate == nil {
+                    row  // typed by hand: nothing more is known
+                } else {
+                    Button { open(hut) } label: {
+                        HStack(spacing: 8) {
+                            row
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .padding(.horizontal, 16)
+        .sheet(item: $opened) { HutDetailView(hut: $0) }
+    }
+
+    private func open(_ hut: PeakEntry.Peak) {
+        guard let info = model.hutInfo(hut) else { return }
+        if model.screen == .map { model.bookPath.append(.hut(info)) } else { opened = info }
     }
 }
 

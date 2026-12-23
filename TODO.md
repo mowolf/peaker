@@ -310,12 +310,13 @@ tints, hill shading and contour lines; no roads or towns. Flat map = the same sc
       Add photos with `PhotosPicker` or the camera, including the AR snapshot (R-6).
 - [x] **I-2** *(`Photos/` folder, HEIC at most 2560 px — no size setting yet; links at the end of the notes, see
       `EntryPhotos`)* Store them next to the entries in `images/` (HEIC, max size setting) and insert a relative Markdown link.
-- [ ] **I-3** Privacy: remove EXIF location by default, with a setting to keep it. *(location always removed; the
-      setting is open)*
-- [ ] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak. *(cache done: `ThumbnailFiles`; the
-      gallery is open: docs/huts-photos-plan.md)*
-- [ ] **I-5** Delete photos with their entry; find unused photos. *(deleted with the entry and when removed in the
-      editor, unless another entry links them; finding unused photos is open)*
+- [x] **I-3** Privacy: remove EXIF location by default, with a setting to keep it. *(Settings › Peak book photos ›
+      Keep photo locations; for photos added from then on)*
+- [x] **I-4** Local thumbnail cache (not in iCloud) and a gallery per peak. *(`ThumbnailFiles`; the peak page shows
+      all photos of its entries once more than one has some, `PeakGalleryView`)*
+- [x] **I-5** Delete photos with their entry; find unused photos. *(deleted with the entry and when removed in the
+      editor, unless another entry links them; Settings › Unused photos lists files no entry mentions, to pick and
+      delete)*
 
 ## Peak book entries: reading and tags (done, 29–30 Nov 2026)
 

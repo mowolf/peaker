@@ -15,6 +15,8 @@ struct HistoryCandidate: Identifiable, Sendable {
     var stats: TrackStats
     /// Peaks the track passes, highest first.
     var peaks: [PeakInfo]
+    /// Huts and bivouacs right by the track, in its order.
+    var huts: [HutInfo]
     var fingerprint: HistoryImport.Fingerprint
     /// Source keys of the activity and of copies dropped for it (`ImportLog.seen`).
     var keys: [String]
@@ -56,6 +58,9 @@ struct HistoryCandidate: Identifiable, Sendable {
             let box = GeoBox(south: b.south - 0.002, north: b.north + 0.002, west: b.west - 0.003, east: b.east + 0.003)
             peaks = track.peaksPassed(PeakDatabase.peaks(in: packs.peakDatabases, boxes: [box], includeWorld: true))
         }
+        // Closer than for a single track (where each hut can be switched off), and no restaurants: passing one says
+        // little about stopping there.
+        let huts = HutsAlongTrack.find(track, in: packs.peakDatabases, radius: 100, kinds: [.hut, .bivouac])
         let ext = original?.fileExtension ?? "gpx"
         // The ID is the temporary file's name: sources' own names may repeat (two picked folders with the same
         // layout, the same file picked twice).
@@ -64,8 +69,8 @@ struct HistoryCandidate: Identifiable, Sendable {
         try (original?.data ?? GPXWriter.gpx(track, name: activity.name)).write(to: file)
         return HistoryCandidate(id: id, name: activity.name, kind: activity.kind, origin: activity.origin,
                                 day: TrackStats.day(of: track), start: activity.start, stats: stats, peaks: peaks,
-                                fingerprint: HistoryImport.Fingerprint(track), keys: [activity.source], file: file,
-                                fileExtension: ext)
+                                huts: huts, fingerprint: HistoryImport.Fingerprint(track), keys: [activity.source],
+                                file: file, fileExtension: ext)
     }
 }
 
@@ -307,6 +312,7 @@ final class HistoryImporter {
         tour.distance = s.distance > 0 ? (s.distance * 100).rounded() / 100 : nil
         tour.time = s.totalTime
         tour.movingTime = s.movingTime
+        tour.huts = c.huts.map { PeakEntry.Peak($0, language: language) }
         let peaks = c.peaks.map { PeakEntry.Peak($0, language: language) }
         let ids = Set(c.peaks.map(\.id))
         let tags = c.kind.tag.map { [$0] } ?? []
@@ -327,6 +333,8 @@ final class HistoryImporter {
             if t.distance == nil { t.distance = tour.distance }
             if t.time == nil { t.time = tour.time }
             if t.movingTime == nil { t.movingTime = tour.movingTime }
+            let hutsBefore = t.huts
+            t.huts += tour.huts.filter { hut in !hutsBefore.contains { $0.id == hut.id || $0.name == hut.name } }
             if t.track == nil {
                 t.track = try book.saveTrack(data, stem: String(entry.suggestedFileName.dropLast(3)),
                                              fileExtension: c.fileExtension)
@@ -695,6 +703,9 @@ private struct CandidateRow: View {
         if let noon = c.day?.noon { parts.append(noon.formatted(date: .abbreviated, time: .omitted)) }
         if let up = c.stats.ascent { parts.append("⬆️" + settings.ascent(up)) }
         if c.stats.distance > 0 { parts.append(settings.tourDistance(c.stats.distance)) }
+        if let hut = c.huts.first {
+            parts.append("🛖 " + hut.displayName(language: settings.peakLanguage) + (c.huts.count > 1 ? " +\(c.huts.count - 1)" : ""))
+        }
         if c.isKnown { parts.append(String(localized: "in peak book")) } else if let origin = c.origin { parts.append(origin) }
         return parts.joined(separator: " · ")
     }

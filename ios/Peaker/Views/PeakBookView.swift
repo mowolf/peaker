@@ -44,6 +44,7 @@ struct PeakBookView: View {
                 case .entry(let fileName): EntryView(fileName: fileName)
                 case .editor(let fileName): editor(for: fileName)
                 case .peak(let visible): PeakDetailView(visible: visible, inSheet: true)
+                case .hut(let hut): HutDetailView(hut: hut, inSheet: true)
                 case .search: BookSearchView()
                 }
             }

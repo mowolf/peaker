@@ -67,7 +67,8 @@ files, the same as hand-written ones, so the import adds no new storage.
 - [ ] **H-7** Try it with real exports: a Strava archive, a Garmin export, a few hundred Health workouts. Measure the
       time per tour, and check the ascent values against the services'.
 - [ ] **H-8** komoot → Apple Health: does komoot save routes there? If not, the guide should say "GPX per tour" only.
-- [ ] **H-9** Huts along the imported tracks (`HutsAlongTrack`; left out for speed: one more query per tour).
+- [x] **H-9** Huts along the imported tracks: huts and bivouacs within 100 m of the track, no places to eat (a single
+      track's review still offers all within 150 m, each to switch off).
 - [x] **H-10** Re-import without duplicates when an entry was edited (the date or peaks changed): the import's
       source keys are stored as `imported_from: [health:<UUID>, …]` in the entry's front matter, and a tour with one
       of those keys counts as already in the peak book, whatever was edited since.

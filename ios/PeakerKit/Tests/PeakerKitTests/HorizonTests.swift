@@ -97,6 +97,22 @@ let observer = GeoCoordinate(latitude: 45.3, longitude: 7.5)
     #expect(result.azimuthCount == 1800)
 }
 
+/// A hut half-way up the cone: seen on the near side, where it stands (not on the summit above it), hidden behind it.
+@Test func placeOnASlopeStaysOnTheSlope() {
+    var settings = HorizonSettings()
+    settings.maxDistance = 60_000
+    settings.azimuthStep = 0.5
+    let result = HorizonEngine.compute(observer: observer, observerHeight: 502, terrain: coneTerrain(), settings: settings)
+    let near = GeoCoordinate(latitude: 45.462, longitude: 7.5)  // ~2 km before the summit: ~2,000 m high
+    let height = 2003.0
+    let hut = result.visibility(of: near, height: height, tolerance: 10, isSummit: false)
+    let expected = Geo.elevationAngle(observerHeight: 502, targetHeight: height, distance: Geo.distance(observer, near))
+    #expect(abs((hut?.altitude ?? 90) - expected) < 0.1)
+    #expect((hut?.altitude ?? 90) < result.skylineAltitude(azimuth: 0) - 1)
+    let behind = GeoCoordinate(latitude: 45.498, longitude: 7.5)
+    #expect(result.visibility(of: behind, height: height, tolerance: 10, isSummit: false) == nil)
+}
+
 @Test func labelSnapsToRenderedSummit() {
     var settings = HorizonSettings()
     settings.maxDistance = 60_000

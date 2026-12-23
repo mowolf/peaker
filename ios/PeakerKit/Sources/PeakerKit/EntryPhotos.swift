@@ -78,6 +78,27 @@ public enum EntryPhotos {
         return name
     }
 
+    /// The `files` (names in the Photos folder) that none of the entries' `texts` mentions. Careful, as the others may
+    /// be deleted: not only image links count, but the name anywhere in a text (a plain link, `[[name]]`, HTML),
+    /// percent-encoded or not, in any case.
+    public static func unused(files: [String], texts: [String]) -> [String] {
+        // Fast for the usual case, where nearly every photo is linked as the app writes it.
+        let linked = Set(texts.flatMap(paths(in:)))
+        let left = files.filter { !linked.contains("\(folder)/\($0)") }
+        guard !left.isEmpty else { return [] }
+        let all = texts.flatMap { text in
+            text.split(whereSeparator: \.isNewline).flatMap { line -> [String] in
+                let line = String(line)
+                guard line.contains("%"), let decoded = line.removingPercentEncoding else { return [line] }
+                return [line, decoded]
+            }
+        }
+        .joined(separator: "\n").lowercased()
+        return left.filter { name in
+            !all.contains(name.lowercased()) && !all.contains(encode(name).lowercased())
+        }
+    }
+
     // MARK: - Parsing
 
     struct ImageLink {

@@ -68,9 +68,7 @@ struct HutPickerView: View {
 
     private func row(_ hut: HutInfo) -> some View {
         Button {
-            let language = model.settings.peakLanguage
-            pick(PeakEntry.Peak(id: hut.id, name: hut.displayName(language: language), elevation: hut.elevation,
-                                coordinate: hut.coordinate))
+            pick(PeakEntry.Peak(hut, language: model.settings.peakLanguage))
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: hut.systemImage)
@@ -144,27 +142,26 @@ struct HutPickerView: View {
     }
 }
 
+extension PeakEntry.Peak {
+    /// A hut as an entry stores it: like a peak.
+    init(_ hut: HutInfo, language: String?) {
+        self.init(id: hut.id, name: hut.displayName(language: language), elevation: hut.elevation,
+                  coordinate: hut.coordinate)
+    }
+}
+
 /// Huts a track passes (within `radius` metres), in the order the track reaches them.
 enum HutsAlongTrack {
-    static func find(_ track: Track, in databases: [URL], radius: Double = 150) -> [HutInfo] {
+    /// - Parameter kinds: only these (nil: all).
+    static func find(_ track: Track, in databases: [URL], radius: Double = 150, kinds: Set<HutInfo.Kind>? = nil) -> [HutInfo] {
         guard let b = track.bounds, !databases.isEmpty else { return [] }
-        let center = GeoCoordinate(latitude: (b.south + b.north) / 2, longitude: (b.west + b.east) / 2)
-        let corner = GeoCoordinate(latitude: b.north, longitude: b.east)
-        let reach = Geo.distance(center, corner) + radius
-        let candidates = HutDatabase.huts(near: center, radius: reach, in: databases, limit: 2000)
-        let points = track.points
-        var order: [(HutInfo, Int)] = []
-        let latRadius = radius / 111_320
-        for hut in candidates {
-            let c = hut.coordinate
-            let lonRadius = latRadius / max(0.1, cos(c.latitude * .pi / 180))
-            if let i = points.firstIndex(where: { p in
-                abs(p.coordinate.latitude - c.latitude) <= latRadius && abs(p.coordinate.longitude - c.longitude) <= lonRadius
-                    && Geo.distance(p.coordinate, c) <= radius
-            }) {
-                order.append((hut, i))
-            }
-        }
-        return order.sorted { $0.1 < $1.1 }.map(\.0)
+        let dLat = radius / 111_320
+        let dLon = dLat / max(0.05, cos(min(89, max(abs(b.south), abs(b.north))) * .pi / 180))
+        let box = GeoBox(south: b.south - dLat, north: b.north + dLat, west: b.west - dLon, east: b.east + dLon)
+        let huts = HutDatabase.huts(in: box, databases: databases).filter { kinds?.contains($0.kind) ?? true }
+        return zip(huts, track.firstPasses(of: huts.map(\.coordinate), radius: radius))
+            .compactMap { hut, pass in pass.map { (hut, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
     }
 }

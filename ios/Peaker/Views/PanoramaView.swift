@@ -10,6 +10,7 @@ struct PanoramaView: View {
     /// Per-result label data and the label rows of the last frame (not observed: no redraws).
     @State private var labelMemory = LabelMemory()
     @State private var labelRows = LabelRows()
+    @State private var hutMemory = FinderHutMemory()
     @State private var snapshotter = FinderSnapshotter()
     @Environment(\.displayScale) private var displayScale
 
@@ -56,6 +57,7 @@ struct PanoramaView: View {
             let size = geo.size
             let pose = model.cameraPose(size: size)
             let labels = layoutLabels(pose: pose, size: size)
+            let huts = layoutHuts(pose: pose, size: size, labels: labels)
             let terrainCamera = sceneCamera(pose: pose, size: size)
             // Read here, not only in the Canvas (whose drawing isn't observed): a new sun day, time zone or tick of
             // the sun's clock redraws.
@@ -70,7 +72,7 @@ struct PanoramaView: View {
                         .transition(.opacity)
                 }
                 Canvas(rendersAsynchronously: false) { context, size in
-                    drawOverlay(&context, size: size, pose: pose, labels: labels, sun: sun,
+                    drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
                                 terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible)
                 }
                 .contentShape(Rectangle())
@@ -79,6 +81,8 @@ struct PanoramaView: View {
                 .onTapGesture(coordinateSpace: .local) { point in
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
                         model.selectedPeak = hit.peak
+                    } else if let hit = huts.first(where: { $0.contains(point) }) {
+                        model.selectedHut = hit.hut
                     }
                 }
             }
@@ -109,7 +113,7 @@ struct PanoramaView: View {
     /// Everything drawn over the landscape: the sun, the outlines (unless the 3D terrain shows the landscape; filled
     /// in when nothing else shows it), the labels and the search target.
     private func drawOverlay(_ context: inout GraphicsContext, size: CGSize, pose: CameraPose, labels: [PlacedLabel],
-                             sun: SunState, terrainShown: Bool, fillsTerrain: Bool) {
+                             huts: [HutMarker], sun: SunState, terrainShown: Bool, fillsTerrain: Bool) {
         if let horizon = model.horizonStore.horizon {
             if let day = sun.day {
                 drawSun(&context, day: day, at: sun, horizon: horizon, pose: pose, size: size)
@@ -121,6 +125,7 @@ struct PanoramaView: View {
                 drawRidges(&context, horizon: horizon, pose: pose, size: size)
             }
         }
+        for hut in huts { hut.draw(&context) }
         drawLabels(&context, labels: labels)
         if let target = model.searchTarget {
             drawSearchTarget(&context, target: target, pose: pose, size: size)
@@ -138,6 +143,7 @@ struct PanoramaView: View {
         let pose = model.cameraPose(size: size)
         let terrainCamera = sceneCamera(pose: pose, size: size)
         let labels = layoutLabels(pose: pose, size: size)
+        let huts = layoutHuts(pose: pose, size: size, labels: labels)
         let store = model.horizonStore
         let sun = SunState(day: store.sunDay, moment: store.sunDate ?? store.sunClock, zone: store.timeZone)
         var photo: UIImage?
@@ -160,8 +166,8 @@ struct PanoramaView: View {
                 SkyBackground()
             }
             Canvas { context, size in
-                drawOverlay(&context, size: size, pose: pose, labels: labels, sun: sun, terrainShown: terrainShown,
-                            fillsTerrain: fillsTerrain)
+                drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
+                            terrainShown: terrainShown, fillsTerrain: fillsTerrain)
             }
             PictureCaption(place: pictureCaptionPlace, moment: sun.moment, zone: sun.zone)
         }
@@ -581,6 +587,22 @@ struct PanoramaView: View {
                                frame: CGRect(x: p.x, y: p.y + 2, width: p.width, height: p.height - 4),
                                isTarget: p.id == targetID, mark: e.mark)
         }
+    }
+
+    /// Huts in line of sight (L-15), if switched on: more of them zoomed in, where they spread out.
+    private func layoutHuts(pose: CameraPose, size: CGSize, labels: [PlacedLabel]) -> [HutMarker] {
+        guard model.settings.finderHuts else { return [] }
+        let topInset: Double = size.width > size.height ? 100 : 150
+        let maxOff = pose.maxVisibleAngle(width: size.width, height: size.height)
+        var candidates: [HutMarker.Candidate] = []
+        for e in hutMemory.entries(store: model.horizonStore, language: model.settings.peakLanguage) {
+            let v = e.visible
+            guard abs(Geo.angleDifference(v.azimuth, pose.azimuth)) <= maxOff,
+                  let s = pose.project(azimuth: v.azimuth, altitude: v.altitude),
+                  s.x > 0, s.x < Double(size.width), s.y > topInset, s.y < Double(size.height) else { continue }
+            candidates.append(.init(hut: v.hut, name: e.name, width: e.width, point: CGPoint(x: s.x, y: s.y)))
+        }
+        return HutMarker.place(candidates, avoiding: labels.map(\.frame), width: Double(size.width), maxCount: 20)
     }
 
     /// Names, detail texts, measured widths and priorities of the visible peaks: built once per result.

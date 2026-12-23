@@ -47,4 +47,20 @@ struct EntryPhotosTests {
         #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: ["day.HEIC", "Day 2.heic"])
                 == "Day 3.heic")
     }
+
+    @Test func findsUnusedFiles() {
+        let texts = [
+            "![](Photos/2026-08-14%20Piz%20%28Bernina%29.heic)\nand ![](<Photos/c d.png>)",
+            "[a link](Photos/linked.jpg) ![[Wiki.heic]] <img src=\"Photos/html.jpg\">",
+            "100% steep, see ![](photos/Other%20Case.HEIC)",
+            "---\ncover: Photos/front.heic\n---\n",
+        ]
+        let used = ["2026-08-14 Piz (Bernina).heic", "c d.png", "linked.jpg", "Wiki.heic", "html.jpg", "other case.heic",
+                    "front.heic"]
+        #expect(EntryPhotos.unused(files: used + ["left.heic", "2026-08-14 Piz.heic"], texts: texts)
+                == ["left.heic", "2026-08-14 Piz.heic"])
+        #expect(EntryPhotos.unused(files: ["a.heic"], texts: []) == ["a.heic"])
+        // Composed and decomposed accents are the same name.
+        #expect(EntryPhotos.unused(files: ["Gru\u{308}n.heic"], texts: ["![](Photos/Gr%C3%BCn.heic)"]).isEmpty)
+    }
 }

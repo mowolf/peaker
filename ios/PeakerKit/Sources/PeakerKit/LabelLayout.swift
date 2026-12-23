@@ -104,3 +104,67 @@ extension LabelLayout {
         return out
     }
 }
+
+/// Placement of small symbols that stay where they are (huts), with their name beside them where there is room: the
+/// peak labels go first, and of two symbols on top of each other only the first shows.
+public enum SymbolLayout {
+    public struct Candidate: Sendable {
+        public var id: String
+        public var x: Double
+        public var y: Double
+        /// Width of the name's box.
+        public var nameWidth: Double
+        public init(id: String, x: Double, y: Double, nameWidth: Double) {
+            self.id = id; self.x = x; self.y = y; self.nameWidth = nameWidth
+        }
+    }
+
+    public struct Placed: Sendable, Hashable {
+        public var id: String
+        public var x: Double
+        public var y: Double
+        /// Left edge of the name's box (centred on `y`); nil: no room for the name.
+        public var nameX: Double?
+    }
+
+    public struct Box: Sendable, Hashable {
+        public var x: Double, y: Double, width: Double, height: Double
+        public init(x: Double, y: Double, width: Double, height: Double) {
+            self.x = x; self.y = y; self.width = width; self.height = height
+        }
+
+        func overlaps(_ b: Box) -> Bool {
+            x < b.x + b.width && b.x < x + width && y < b.y + b.height && b.y < y + height
+        }
+    }
+
+    /// - Parameters:
+    ///   - candidates: the most important first
+    ///   - taken: boxes to keep clear of (the peak labels)
+    ///   - size: diameter of a symbol
+    ///   - maxX: right screen edge; a name that would cross it goes to the left of its symbol
+    public static func place(_ candidates: [Candidate], avoiding taken: [Box], size: Double, nameHeight: Double = 18,
+                             gap: Double = 2, maxX: Double = .infinity, maxCount: Int = 60) -> [Placed] {
+        var symbols: [Box] = []
+        var shown: [Candidate] = []
+        for c in candidates {
+            if shown.count >= maxCount { break }
+            let box = Box(x: c.x - size / 2, y: c.y - size / 2, width: size, height: size)
+            if taken.contains(where: box.overlaps) || symbols.contains(where: box.overlaps) { continue }
+            symbols.append(box)
+            shown.append(c)
+        }
+        // Names once all symbols have their place, so none covers one.
+        var names: [Box] = []
+        return shown.map { c in
+            for x in [c.x + size / 2 + gap, c.x - size / 2 - gap - c.nameWidth] {
+                let box = Box(x: x, y: c.y - nameHeight / 2, width: c.nameWidth, height: nameHeight)
+                if x < 0 || x + c.nameWidth > maxX || taken.contains(where: box.overlaps)
+                    || symbols.contains(where: box.overlaps) || names.contains(where: box.overlaps) { continue }
+                names.append(box)
+                return Placed(id: c.id, x: c.x, y: c.y, nameX: x)
+            }
+            return Placed(id: c.id, x: c.x, y: c.y, nameX: nil)
+        }
+    }
+}
