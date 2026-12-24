@@ -74,11 +74,15 @@ final class EntryEditorUITests: XCTestCase {
         XCTAssertTrue(first.isHittable && last.isHittable, "photos not on screen")
         XCTAssertEqual(first.label, "Photo 1 of 3")
 
-        first.press(forDuration: 1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 1)
+        // On a busy CI simulator the photo lifts, but the finger is gone again before the system starts the drag: hold
+        // long, and drag again if nothing came of it.
         let moved = NSPredicate(format: "label == 'Photo 3 of 3'")
-        let deadline = Date.now.addingTimeInterval(10)
-        while !moved.evaluate(with: first) && Date.now < deadline {
-            RunLoop.current.run(until: Date.now.addingTimeInterval(0.5))
+        for hold in [1.5, 3, 5] where !moved.evaluate(with: first) {
+            first.press(forDuration: hold, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: hold)
+            let deadline = Date.now.addingTimeInterval(10)
+            while !moved.evaluate(with: first) && Date.now < deadline {
+                RunLoop.current.run(until: Date.now.addingTimeInterval(0.5))
+            }
         }
         XCTAssertEqual(first.label, "Photo 3 of 3", "photo didn't move")
         XCTAssertEqual(app.buttons["entry.photo.B.heic"].label, "Photo 1 of 3")
