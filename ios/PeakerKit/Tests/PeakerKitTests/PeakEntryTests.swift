@@ -337,4 +337,17 @@ struct WrittenNotesTests {
                           body: "Up.\n![](Photos/a.heic)\nDown.\n")
         #expect(e.writtenNotes == "Up.\nDown.\n")
     }
+
+    @Test func trackIsUnusedOnceNoEntryHasIt() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [])
+        #expect(PeakEntry.isUnusedTrack("Tracks/Rigi.gpx", in: []))
+        #expect(PeakEntry.isUnusedTrack("Tracks/Rigi.gpx", in: [e]))
+        e.tour.track = "Tracks/Rigi.gpx"
+        #expect(!PeakEntry.isUnusedTrack("Tracks/Rigi.gpx", in: [e]))
+        #expect(PeakEntry.isUnusedTrack("Tracks/Rigi 2.gpx", in: [e]))
+        // Only the peak book's own copies.
+        for path in ["/tmp/Rigi.gpx", "Rigi.gpx", "Tracks/", "Tracks", "Tracks/../Rigi.md", ""] {
+            #expect(!PeakEntry.isUnusedTrack(path, in: []))
+        }
+    }
 }

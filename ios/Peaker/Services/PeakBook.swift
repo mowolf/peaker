@@ -317,7 +317,7 @@ final class PeakBook {
         return entries.contains { $0.fileName == original }
     }
 
-    /// Delete an entry file, with its photos (those no other entry links to).
+    /// Delete an entry file, with its photos and track (those no other entry links to).
     func delete(_ stored: StoredEntry) throws {
         let url = folder.appendingPathComponent(stored.fileName)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
@@ -325,12 +325,19 @@ final class PeakBook {
         unmatched.remove(stored.fileName)
         changed { $0.removeAll { $0.fileName == stored.fileName } }
         deletePhotosIfUnused(photos)
+        if let track = stored.entry.tour.track { deleteTrackIfUnused(track) }
     }
 
     // MARK: - Tracks
 
     /// Folder for GPX/KML tracks, next to the entries (shown in the Files app, backed up with them).
-    static let tracksFolder = "Tracks"
+    static let tracksFolder = PeakEntry.tracksFolder
+
+    /// Delete a track file of the Tracks folder that no entry uses. Kept, like photos, while an entry file isn't loaded.
+    private func deleteTrackIfUnused(_ path: String) {
+        guard hasLoadedEveryEntry, PeakEntry.isUnusedTrack(path, in: latestEntries.map(\.entry)) else { return }
+        try? FileManager.default.removeItem(at: trackURL(path))
+    }
 
     /// Store a copy of a track file as "Tracks/<stem>.<ext>" (numbered if taken); returns the path relative to the
     /// peak book folder, as the entry's `track:` key holds it.

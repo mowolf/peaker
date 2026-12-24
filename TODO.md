@@ -264,7 +264,8 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
 - [x] **B-11** Statistics: peaks climbed, summits, highest peak, this year (`PeakBookStats`).
 - [ ] **B-11b** Per country: needs the peak's country in the peak database (a pipeline column); the pack a peak
       came from is ambiguous in the 50 km border buffer.
-- [x] **B-12** Delete an entry (with confirmation); the file goes, the index follows.
+- [x] **B-12** Delete an entry (with confirmation); the file goes, with its photos and track unless another entry uses
+      them; the index follows.
 
 ## Milestone 12 — iCloud Drive
 

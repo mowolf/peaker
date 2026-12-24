@@ -259,3 +259,16 @@ public extension PeakEntry.Peak {
             .min { $0.1 < $1.1 }?.0
     }
 }
+
+extension PeakEntry {
+    /// Folder for tracks, next to the entries.
+    public static let tracksFolder = "Tracks"
+
+    /// Whether `path` (as an entry's `track:` holds it) is a file of the Tracks folder that none of `entries` uses, so it
+    /// may be deleted. Never a file elsewhere: that isn't the peak book's own copy.
+    public static func isUnusedTrack(_ path: String, in entries: [PeakEntry]) -> Bool {
+        let name = path.dropFirst(tracksFolder.count + 1)
+        guard path.hasPrefix(tracksFolder + "/"), !name.isEmpty, !path.contains("..") else { return false }
+        return !entries.contains { $0.tour.track == path }
+    }
+}
