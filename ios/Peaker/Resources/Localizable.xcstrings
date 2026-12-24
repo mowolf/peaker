@@ -7002,51 +7002,165 @@
     "Paused: most entries are gone from iCloud Drive. Nothing was deleted on this iPhone. To upload them again, turn the sync off and on." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pozastaveno: většina záznamů z iCloud Drivu zmizela. V tomto iPhonu se nic nesmazalo. Chceš-li je znovu nahrát, vypni a zapni synchronizaci."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pozastaveno: většina záznamů z iCloud Drivu zmizela. V tomto iPadu se nic nesmazalo. Chceš-li je znovu nahrát, vypni a zapni synchronizaci."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pozastaveno: většina záznamů z iCloud Drivu zmizela. V tomto iPhonu se nic nesmazalo. Chceš-li je znovu nahrát, vypni a zapni synchronizaci."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausiert: Die meisten Einträge fehlen in iCloud Drive. Auf diesem iPhone wurde nichts gelöscht. Um sie erneut hochzuladen, schalte die Synchronisierung aus und wieder ein."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pausiert: Die meisten Einträge fehlen in iCloud Drive. Auf diesem iPad wurde nichts gelöscht. Um sie erneut hochzuladen, schalte die Synchronisierung aus und wieder ein."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pausiert: Die meisten Einträge fehlen in iCloud Drive. Auf diesem iPhone wurde nichts gelöscht. Um sie erneut hochzuladen, schalte die Synchronisierung aus und wieder ein."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paused: most entries are gone from iCloud Drive. Nothing was deleted on this iPad. To upload them again, turn the sync off and on."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paused: most entries are gone from iCloud Drive. Nothing was deleted on this iPhone. To upload them again, turn the sync off and on."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En pausa: la mayoría de las entradas ya no están en iCloud Drive. En este iPhone no se ha borrado nada. Para volver a subirlas, desactiva y activa la sincronización."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pausa: la mayoría de las entradas ya no están en iCloud Drive. En este iPad no se ha borrado nada. Para volver a subirlas, desactiva y activa la sincronización."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pausa: la mayoría de las entradas ya no están en iCloud Drive. En este iPhone no se ha borrado nada. Para volver a subirlas, desactiva y activa la sincronización."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En pause : la plupart des entrées ont disparu d’iCloud Drive. Rien n’a été supprimé sur cet iPhone. Pour les envoyer à nouveau, désactivez puis réactivez la synchronisation."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pause : la plupart des entrées ont disparu d’iCloud Drive. Rien n’a été supprimé sur cet iPad. Pour les envoyer à nouveau, désactivez puis réactivez la synchronisation."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pause : la plupart des entrées ont disparu d’iCloud Drive. Rien n’a été supprimé sur cet iPhone. Pour les envoyer à nouveau, désactivez puis réactivez la synchronisation."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In pausa: la maggior parte delle voci non è più in iCloud Drive. Su questo iPhone non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In pausa: la maggior parte delle voci non è più in iCloud Drive. Su questo iPad non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In pausa: la maggior parte delle voci non è più in iCloud Drive. Su questo iPhone non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一時停止中：ほとんどの記録が iCloud Drive からなくなっています。この iPhone では何も削除されていません。もう一度アップロードするには、同期をオフにしてからオンにしてください。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "一時停止中：ほとんどの記録が iCloud Drive からなくなっています。この iPad では何も削除されていません。もう一度アップロードするには、同期をオフにしてからオンにしてください。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "一時停止中：ほとんどの記録が iCloud Drive からなくなっています。この iPhone では何も削除されていません。もう一度アップロードするには、同期をオフにしてからオンにしてください。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "일시 정지됨: 대부분의 기록이 iCloud Drive에서 사라졌습니다. 이 iPhone에서는 아무것도 삭제되지 않았습니다. 다시 올리려면 동기화를 껐다가 켜세요."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "일시 정지됨: 대부분의 기록이 iCloud Drive에서 사라졌습니다. 이 iPad에서는 아무것도 삭제되지 않았습니다. 다시 올리려면 동기화를 껐다가 켜세요."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "일시 정지됨: 대부분의 기록이 iCloud Drive에서 사라졌습니다. 이 iPhone에서는 아무것도 삭제되지 않았습니다. 다시 올리려면 동기화를 껐다가 켜세요."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wstrzymano: większość wpisów zniknęła z iCloud Drive. Na tym iPhonie niczego nie usunięto. Aby wysłać je ponownie, wyłącz i włącz synchronizację."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wstrzymano: większość wpisów zniknęła z iCloud Drive. Na tym iPadzie niczego nie usunięto. Aby wysłać je ponownie, wyłącz i włącz synchronizację."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wstrzymano: większość wpisów zniknęła z iCloud Drive. Na tym iPhonie niczego nie usunięto. Aby wysłać je ponownie, wyłącz i włącz synchronizację."
+                }
+              }
+            }
           }
         }
       }
@@ -7054,51 +7168,165 @@
     "Paused: most entries are gone from this iPhone. Nothing was deleted in iCloud. To load them again, turn the sync off and on." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pozastaveno: většina záznamů z tohoto iPhonu zmizela. Na iCloudu se nic nesmazalo. Chceš-li je znovu načíst, vypni a zapni synchronizaci."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pozastaveno: většina záznamů z tohoto iPadu zmizela. Na iCloudu se nic nesmazalo. Chceš-li je znovu načíst, vypni a zapni synchronizaci."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pozastaveno: většina záznamů z tohoto iPhonu zmizela. Na iCloudu se nic nesmazalo. Chceš-li je znovu načíst, vypni a zapni synchronizaci."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausiert: Die meisten Einträge fehlen auf diesem iPhone. In iCloud wurde nichts gelöscht. Um sie wieder zu laden, schalte die Synchronisierung aus und wieder ein."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pausiert: Die meisten Einträge fehlen auf diesem iPad. In iCloud wurde nichts gelöscht. Um sie wieder zu laden, schalte die Synchronisierung aus und wieder ein."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pausiert: Die meisten Einträge fehlen auf diesem iPhone. In iCloud wurde nichts gelöscht. Um sie wieder zu laden, schalte die Synchronisierung aus und wieder ein."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paused: most entries are gone from this iPad. Nothing was deleted in iCloud. To load them again, turn the sync off and on."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Paused: most entries are gone from this iPhone. Nothing was deleted in iCloud. To load them again, turn the sync off and on."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En pausa: la mayoría de las entradas ya no están en este iPhone. En iCloud no se ha borrado nada. Para volver a cargarlas, desactiva y activa la sincronización."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pausa: la mayoría de las entradas ya no están en este iPad. En iCloud no se ha borrado nada. Para volver a cargarlas, desactiva y activa la sincronización."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pausa: la mayoría de las entradas ya no están en este iPhone. En iCloud no se ha borrado nada. Para volver a cargarlas, desactiva y activa la sincronización."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En pause : la plupart des entrées ont disparu de cet iPhone. Rien n’a été supprimé dans iCloud. Pour les charger à nouveau, désactivez puis réactivez la synchronisation."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pause : la plupart des entrées ont disparu de cet iPad. Rien n’a été supprimé dans iCloud. Pour les charger à nouveau, désactivez puis réactivez la synchronisation."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En pause : la plupart des entrées ont disparu de cet iPhone. Rien n’a été supprimé dans iCloud. Pour les charger à nouveau, désactivez puis réactivez la synchronisation."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In pausa: la maggior parte delle voci non è più su questo iPhone. Su iCloud non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In pausa: la maggior parte delle voci non è più su questo iPad. Su iCloud non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "In pausa: la maggior parte delle voci non è più su questo iPhone. Su iCloud non è stato eliminato nulla. Per caricarle di nuovo, disattiva e riattiva la sincronizzazione."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一時停止中：ほとんどの記録がこの iPhone からなくなっています。iCloud では何も削除されていません。もう一度読み込むには、同期をオフにしてからオンにしてください。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "一時停止中：ほとんどの記録がこの iPad からなくなっています。iCloud では何も削除されていません。もう一度読み込むには、同期をオフにしてからオンにしてください。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "一時停止中：ほとんどの記録がこの iPhone からなくなっています。iCloud では何も削除されていません。もう一度読み込むには、同期をオフにしてからオンにしてください。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "일시 정지됨: 대부분의 기록이 이 iPhone에서 사라졌습니다. iCloud에서는 아무것도 삭제되지 않았습니다. 다시 불러오려면 동기화를 껐다가 켜세요."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "일시 정지됨: 대부분의 기록이 이 iPad에서 사라졌습니다. iCloud에서는 아무것도 삭제되지 않았습니다. 다시 불러오려면 동기화를 껐다가 켜세요."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "일시 정지됨: 대부분의 기록이 이 iPhone에서 사라졌습니다. iCloud에서는 아무것도 삭제되지 않았습니다. 다시 불러오려면 동기화를 껐다가 켜세요."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wstrzymano: większość wpisów zniknęła z tego iPhone’a. W iCloud niczego nie usunięto. Aby wczytać je ponownie, wyłącz i włącz synchronizację."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wstrzymano: większość wpisów zniknęła z tego iPada. W iCloud niczego nie usunięto. Aby wczytać je ponownie, wyłącz i włącz synchronizację."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Wstrzymano: większość wpisów zniknęła z tego iPhone’a. W iCloud niczego nie usunięto. Aby wczytać je ponownie, wyłącz i włącz synchronizację."
+                }
+              }
+            }
           }
         }
       }
@@ -20281,51 +20509,165 @@
     "On this iPhone" : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "V tomto iPhonu"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "V tomto iPadu"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "V tomto iPhonu"
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf diesem iPhone"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Auf diesem iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Auf diesem iPhone"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "On this iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "On this iPhone"
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En este iPhone"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En este iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "En este iPhone"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur cet iPhone"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sur cet iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Sur cet iPhone"
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Su questo iPhone"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Su questo iPad"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Su questo iPhone"
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この iPhone 上"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "この iPad 上"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "この iPhone 上"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 iPhone에 있음"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "이 iPad에 있음"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "이 iPhone에 있음"
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Na tym iPhonie"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Na tym iPadzie"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Na tym iPhonie"
+                }
+              }
+            }
           }
         }
       }
@@ -25022,51 +25364,165 @@
     "Summits you took photos on, from the photos' place, date and height. Nothing leaves your iPhone." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vrcholy, na kterých jsi fotil, podle polohy, data a výšky fotek. Nic neopustí tvůj iPhone."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vrcholy, na kterých jsi fotil, podle polohy, data a výšky fotek. Nic neopustí tvůj iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vrcholy, na kterých jsi fotil, podle polohy, data a výšky fotek. Nic neopustí tvůj iPhone."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gipfel, auf denen du fotografiert hast, anhand von Ort, Datum und Höhe der Fotos. Nichts verlässt dein iPhone."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Gipfel, auf denen du fotografiert hast, anhand von Ort, Datum und Höhe der Fotos. Nichts verlässt dein iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Gipfel, auf denen du fotografiert hast, anhand von Ort, Datum und Höhe der Fotos. Nichts verlässt dein iPhone."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Summits you took photos on, from the photos' place, date and height. Nothing leaves your iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Summits you took photos on, from the photos' place, date and height. Nothing leaves your iPhone."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cumbres donde hiciste fotos, según el lugar, la fecha y la altura de las fotos. Nada sale de tu iPhone."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Cumbres donde hiciste fotos, según el lugar, la fecha y la altura de las fotos. Nada sale de tu iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Cumbres donde hiciste fotos, según el lugar, la fecha y la altura de las fotos. Nada sale de tu iPhone."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les sommets où vous avez pris des photos, d’après leur lieu, leur date et leur altitude. Rien ne quitte votre iPhone."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Les sommets où vous avez pris des photos, d’après leur lieu, leur date et leur altitude. Rien ne quitte votre iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Les sommets où vous avez pris des photos, d’après leur lieu, leur date et leur altitude. Rien ne quitte votre iPhone."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le vette su cui hai scattato foto, in base a luogo, data e quota delle foto. Nulla lascia il tuo iPhone."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Le vette su cui hai scattato foto, in base a luogo, data e quota delle foto. Nulla lascia il tuo iPad."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Le vette su cui hai scattato foto, in base a luogo, data e quota delle foto. Nulla lascia il tuo iPhone."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真の場所・日付・標高から、写真を撮った山頂を探します。データは iPhone から出ません。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の場所・日付・標高から、写真を撮った山頂を探します。データは iPad から出ません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "写真の場所・日付・標高から、写真を撮った山頂を探します。データは iPhone から出ません。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사진의 위치, 날짜, 고도로 사진을 찍은 정상을 찾습니다. 데이터는 iPhone 밖으로 나가지 않습니다."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "사진의 위치, 날짜, 고도로 사진을 찍은 정상을 찾습니다. 데이터는 iPad 밖으로 나가지 않습니다."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "사진의 위치, 날짜, 고도로 사진을 찍은 정상을 찾습니다. 데이터는 iPhone 밖으로 나가지 않습니다."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Szczyty, na których robiono zdjęcia, na podstawie miejsca, daty i wysokości zdjęć. Nic nie opuszcza Twojego iPhone’a."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Szczyty, na których robiono zdjęcia, na podstawie miejsca, daty i wysokości zdjęć. Nic nie opuszcza Twojego iPada."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Szczyty, na których robiono zdjęcia, na podstawie miejsca, daty i wysokości zdjęć. Nic nie opuszcza Twojego iPhone’a."
+                }
+              }
+            }
           }
         }
       }
@@ -25908,51 +26364,165 @@
     "The iPhone was locked: Apple Health shares no data then." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone byl zamčený: Zdraví pak nesdílí žádná data."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPad byl zamčený: Zdraví pak nesdílí žádná data."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhone byl zamčený: Zdraví pak nesdílí žádná data."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das iPhone war gesperrt: Apple Health gibt dann keine Daten heraus."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Das iPad war gesperrt: Apple Health gibt dann keine Daten heraus."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Das iPhone war gesperrt: Apple Health gibt dann keine Daten heraus."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The iPad was locked: Apple Health shares no data then."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The iPhone was locked: Apple Health shares no data then."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El iPhone estaba bloqueado: Apple Salud no comparte datos entonces."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El iPad estaba bloqueado: Apple Salud no comparte datos entonces."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "El iPhone estaba bloqueado: Apple Salud no comparte datos entonces."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’iPhone était verrouillé : Apple Santé ne partage alors aucune donnée."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "L’iPad était verrouillé : Apple Santé ne partage alors aucune donnée."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "L’iPhone était verrouillé : Apple Santé ne partage alors aucune donnée."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’iPhone era bloccato: Apple Salute non condivide dati in quel caso."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "L’iPad era bloccato: Apple Salute non condivide dati in quel caso."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "L’iPhone era bloccato: Apple Salute non condivide dati in quel caso."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhoneがロックされていました。その間ヘルスケアはデータを共有しません。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPadがロックされていました。その間ヘルスケアはデータを共有しません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhoneがロックされていました。その間ヘルスケアはデータを共有しません。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone이 잠겨 있었습니다. 잠긴 동안 건강 앱은 데이터를 공유하지 않습니다."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPad가 잠겨 있었습니다. 잠긴 동안 건강 앱은 데이터를 공유하지 않습니다."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhone이 잠겨 있었습니다. 잠긴 동안 건강 앱은 데이터를 공유하지 않습니다."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone był zablokowany: Zdrowie nie udostępnia wtedy danych."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPad był zablokowany: Zdrowie nie udostępnia wtedy danych."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhone był zablokowany: Zdrowie nie udostępnia wtedy danych."
+                }
+              }
+            }
           }
         }
       }
@@ -27989,51 +28559,165 @@
     "Up to %@ (parts already on this iPhone are skipped)." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Až %@ (části, které už v iPhonu jsou, se přeskočí)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Až %@ (části, které už v iPadu jsou, se přeskočí)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Až %@ (části, které už v iPhonu jsou, se přeskočí)."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bis zu %@ (Teile, die schon auf diesem iPhone sind, werden übersprungen)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Bis zu %@ (Teile, die schon auf diesem iPad sind, werden übersprungen)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Bis zu %@ (Teile, die schon auf diesem iPhone sind, werden übersprungen)."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %@ (parts already on this iPad are skipped)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %@ (parts already on this iPhone are skipped)."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasta %@ (se omiten las partes que ya están en este iPhone)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hasta %@ (se omiten las partes que ya están en este iPad)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hasta %@ (se omiten las partes que ya están en este iPhone)."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jusqu’à %@ (les parties déjà présentes sur cet iPhone sont ignorées)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Jusqu’à %@ (les parties déjà présentes sur cet iPad sont ignorées)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Jusqu’à %@ (les parties déjà présentes sur cet iPhone sont ignorées)."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fino a %@ (le parti già presenti su questo iPhone vengono saltate)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fino a %@ (le parti già presenti su questo iPad vengono saltate)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fino a %@ (le parti già presenti su questo iPhone vengono saltate)."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最大 %@ (この iPhone にすでにある部分はスキップされます)。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "最大 %@ (この iPad にすでにある部分はスキップされます)。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "最大 %@ (この iPhone にすでにある部分はスキップされます)。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "최대 %@ (이 iPhone에 이미 있는 부분은 건너뜁니다)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "최대 %@ (이 iPad에 이미 있는 부분은 건너뜁니다)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "최대 %@ (이 iPhone에 이미 있는 부분은 건너뜁니다)."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Do %@ (części, które już są na tym iPhonie, zostaną pominięte)."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Do %@ (części, które już są na tym iPadzie, zostaną pominięte)."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Do %@ (części, które już są na tym iPhonie, zostaną pominięte)."
+                }
+              }
+            }
           }
         }
       }
@@ -30384,51 +31068,165 @@
     "Your iPhone is almost full." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tvůj iPhone je skoro plný."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tvůj iPad je skoro plný."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tvůj iPhone je skoro plný."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein iPhone ist fast voll."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein iPad ist fast voll."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein iPhone ist fast voll."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your iPad is almost full."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your iPhone is almost full."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu iPhone está casi lleno."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu iPad está casi lleno."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu iPhone está casi lleno."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre iPhone est presque plein."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre iPad est presque plein."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre iPhone est presque plein."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo iPhone è quasi pieno."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo iPad è quasi pieno."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo iPhone è quasi pieno."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhoneの空き容量がほとんどありません。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPadの空き容量がほとんどありません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhoneの空き容量がほとんどありません。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone 저장 공간이 거의 가득 찼습니다."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPad 저장 공간이 거의 가득 찼습니다."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iPhone 저장 공간이 거의 가득 찼습니다."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Twój iPhone jest prawie pełny."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twój iPad jest prawie pełny."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Twój iPhone jest prawie pełny."
+                }
+              }
+            }
           }
         }
       }
@@ -30540,51 +31338,165 @@
     "Your peak book stays on this iPhone and is also kept in iCloud Drive › Peaker, for your other devices with the same Apple Account. It works without a connection too. Before the first sync Peaker makes a backup (Files › On My iPhone › Peaker › Backups). Off: the files stay in both places, but changes are no longer passed on." : {
       "localizations" : {
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vrcholová kniha zůstává v tomto iPhonu a je také na iCloud Drivu › Peaker pro tvá další zařízení se stejným účtem Apple. Funguje i bez připojení. Před první synchronizací Peaker vytvoří zálohu (Soubory › V mém iPhonu › Peaker › Backups). Vypnuto: soubory zůstanou na obou místech, ale změny se už nepřenášejí."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vrcholová kniha zůstává v tomto iPadu a je také na iCloud Drivu › Peaker pro tvá další zařízení se stejným účtem Apple. Funguje i bez připojení. Před první synchronizací Peaker vytvoří zálohu (Soubory › V mém iPadu › Peaker › Backups). Vypnuto: soubory zůstanou na obou místech, ale změny se už nepřenášejí."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Vrcholová kniha zůstává v tomto iPhonu a je také na iCloud Drivu › Peaker pro tvá další zařízení se stejným účtem Apple. Funguje i bez připojení. Před první synchronizací Peaker vytvoří zálohu (Soubory › V mém iPhonu › Peaker › Backups). Vypnuto: soubory zůstanou na obou místech, ale změny se už nepřenášejí."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Gipfelbuch bleibt auf diesem iPhone und liegt zusätzlich in iCloud Drive › Peaker, für deine anderen Geräte mit demselben Apple Account. Es funktioniert auch ohne Verbindung. Vor der ersten Synchronisierung legt Peaker ein Backup an (Dateien › Auf meinem iPhone › Peaker › Backups). Aus: Die Dateien bleiben an beiden Orten, Änderungen werden aber nicht mehr übertragen."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein Gipfelbuch bleibt auf diesem iPad und liegt zusätzlich in iCloud Drive › Peaker, für deine anderen Geräte mit demselben Apple Account. Es funktioniert auch ohne Verbindung. Vor der ersten Synchronisierung legt Peaker ein Backup an (Dateien › Auf meinem iPad › Peaker › Backups). Aus: Die Dateien bleiben an beiden Orten, Änderungen werden aber nicht mehr übertragen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dein Gipfelbuch bleibt auf diesem iPhone und liegt zusätzlich in iCloud Drive › Peaker, für deine anderen Geräte mit demselben Apple Account. Es funktioniert auch ohne Verbindung. Vor der ersten Synchronisierung legt Peaker ein Backup an (Dateien › Auf meinem iPhone › Peaker › Backups). Aus: Die Dateien bleiben an beiden Orten, Änderungen werden aber nicht mehr übertragen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your peak book stays on this iPad and is also kept in iCloud Drive › Peaker, for your other devices with the same Apple Account. It works without a connection too. Before the first sync Peaker makes a backup (Files › On My iPad › Peaker › Backups). Off: the files stay in both places, but changes are no longer passed on."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your peak book stays on this iPhone and is also kept in iCloud Drive › Peaker, for your other devices with the same Apple Account. It works without a connection too. Before the first sync Peaker makes a backup (Files › On My iPhone › Peaker › Backups). Off: the files stay in both places, but changes are no longer passed on."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu libro de cumbres se queda en este iPhone y también se guarda en iCloud Drive › Peaker, para tus otros dispositivos con la misma cuenta de Apple. También funciona sin conexión. Antes de la primera sincronización, Peaker hace una copia de seguridad (Archivos › En mi iPhone › Peaker › Backups). Desactivado: los archivos permanecen en ambos sitios, pero los cambios ya no se transmiten."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu libro de cumbres se queda en este iPad y también se guarda en iCloud Drive › Peaker, para tus otros dispositivos con la misma cuenta de Apple. También funciona sin conexión. Antes de la primera sincronización, Peaker hace una copia de seguridad (Archivos › En mi iPad › Peaker › Backups). Desactivado: los archivos permanecen en ambos sitios, pero los cambios ya no se transmiten."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu libro de cumbres se queda en este iPhone y también se guarda en iCloud Drive › Peaker, para tus otros dispositivos con la misma cuenta de Apple. También funciona sin conexión. Antes de la primera sincronización, Peaker hace una copia de seguridad (Archivos › En mi iPhone › Peaker › Backups). Desactivado: los archivos permanecen en ambos sitios, pero los cambios ya no se transmiten."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre carnet de sommets reste sur cet iPhone et se trouve aussi dans iCloud Drive › Peaker, pour vos autres appareils avec le même compte Apple. Il fonctionne aussi sans connexion. Avant la première synchronisation, Peaker fait une sauvegarde (Fichiers › Sur mon iPhone › Peaker › Backups). Désactivé : les fichiers restent aux deux endroits, mais les modifications ne sont plus transmises."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre carnet de sommets reste sur cet iPad et se trouve aussi dans iCloud Drive › Peaker, pour vos autres appareils avec le même compte Apple. Il fonctionne aussi sans connexion. Avant la première synchronisation, Peaker fait une sauvegarde (Fichiers › Sur mon iPad › Peaker › Backups). Désactivé : les fichiers restent aux deux endroits, mais les modifications ne sont plus transmises."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Votre carnet de sommets reste sur cet iPhone et se trouve aussi dans iCloud Drive › Peaker, pour vos autres appareils avec le même compte Apple. Il fonctionne aussi sans connexion. Avant la première synchronisation, Peaker fait une sauvegarde (Fichiers › Sur mon iPhone › Peaker › Backups). Désactivé : les fichiers restent aux deux endroits, mais les modifications ne sont plus transmises."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo libro di vetta resta su questo iPhone e si trova anche in iCloud Drive › Peaker, per gli altri tuoi dispositivi con lo stesso account Apple. Funziona anche senza connessione. Prima della prima sincronizzazione Peaker crea un backup (File › Su iPhone › Peaker › Backups). Disattivato: i file restano in entrambi i posti, ma le modifiche non vengono più trasmesse."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo libro di vetta resta su questo iPad e si trova anche in iCloud Drive › Peaker, per gli altri tuoi dispositivi con lo stesso account Apple. Funziona anche senza connessione. Prima della prima sincronizzazione Peaker crea un backup (File › Su iPad › Peaker › Backups). Disattivato: i file restano in entrambi i posti, ma le modifiche non vengono più trasmesse."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Il tuo libro di vetta resta su questo iPhone e si trova anche in iCloud Drive › Peaker, per gli altri tuoi dispositivi con lo stesso account Apple. Funziona anche senza connessione. Prima della prima sincronizzazione Peaker crea un backup (File › Su iPhone › Peaker › Backups). Disattivato: i file restano in entrambi i posti, ma le modifiche non vengono più trasmesse."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登頂記録はこの iPhone に残り、同じ Apple Account の他のデバイスのために iCloud Drive › Peaker にも保存されます。オフラインでも使えます。最初の同期の前に Peaker がバックアップを作成します（ファイル › このiPhone内 › Peaker › Backups）。オフ：ファイルは両方に残りますが、変更は反映されなくなります。"
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "登頂記録はこの iPad に残り、同じ Apple Account の他のデバイスのために iCloud Drive › Peaker にも保存されます。オフラインでも使えます。最初の同期の前に Peaker がバックアップを作成します（ファイル › このiPad内 › Peaker › Backups）。オフ：ファイルは両方に残りますが、変更は反映されなくなります。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "登頂記録はこの iPhone に残り、同じ Apple Account の他のデバイスのために iCloud Drive › Peaker にも保存されます。オフラインでも使えます。最初の同期の前に Peaker がバックアップを作成します（ファイル › このiPhone内 › Peaker › Backups）。オフ：ファイルは両方に残りますが、変更は反映されなくなります。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "등정 기록은 이 iPhone에 그대로 있으며, 같은 Apple 계정을 쓰는 다른 기기를 위해 iCloud Drive › Peaker에도 저장됩니다. 연결 없이도 사용할 수 있습니다. 첫 동기화 전에 Peaker가 백업을 만듭니다(파일 › 나의 iPhone › Peaker › Backups). 끔: 파일은 양쪽에 남지만 변경 사항은 더 이상 전달되지 않습니다."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "등정 기록은 이 iPad에 그대로 있으며, 같은 Apple 계정을 쓰는 다른 기기를 위해 iCloud Drive › Peaker에도 저장됩니다. 연결 없이도 사용할 수 있습니다. 첫 동기화 전에 Peaker가 백업을 만듭니다(파일 › 나의 iPad › Peaker › Backups). 끔: 파일은 양쪽에 남지만 변경 사항은 더 이상 전달되지 않습니다."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "등정 기록은 이 iPhone에 그대로 있으며, 같은 Apple 계정을 쓰는 다른 기기를 위해 iCloud Drive › Peaker에도 저장됩니다. 연결 없이도 사용할 수 있습니다. 첫 동기화 전에 Peaker가 백업을 만듭니다(파일 › 나의 iPhone › Peaker › Backups). 끔: 파일은 양쪽에 남지만 변경 사항은 더 이상 전달되지 않습니다."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dziennik szczytów pozostaje na tym iPhonie i jest też w iCloud Drive › Peaker dla innych Twoich urządzeń z tym samym kontem Apple. Działa także bez połączenia. Przed pierwszą synchronizacją Peaker tworzy kopię zapasową (Pliki › Na moim iPhonie › Peaker › Backups). Wyłączone: pliki pozostają w obu miejscach, ale zmiany nie są już przekazywane."
+          "variations" : {
+            "device" : {
+              "ipad" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dziennik szczytów pozostaje na tym iPadzie i jest też w iCloud Drive › Peaker dla innych Twoich urządzeń z tym samym kontem Apple. Działa także bez połączenia. Przed pierwszą synchronizacją Peaker tworzy kopię zapasową (Pliki › Na moim iPadzie › Peaker › Backups). Wyłączone: pliki pozostają w obu miejscach, ale zmiany nie są już przekazywane."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Dziennik szczytów pozostaje na tym iPhonie i jest też w iCloud Drive › Peaker dla innych Twoich urządzeń z tym samym kontem Apple. Działa także bez połączenia. Przed pierwszą synchronizacją Peaker tworzy kopię zapasową (Pliki › Na moim iPhonie › Peaker › Backups). Wyłączone: pliki pozostają w obu miejscach, ale zmiany nie są już przekazywane."
+                }
+              }
+            }
           }
         }
       }

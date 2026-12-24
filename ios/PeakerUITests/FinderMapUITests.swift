@@ -51,7 +51,7 @@ final class FinderMapUITests: XCTestCase {
         let app = launch(["-UITestFinderLight"])
         let noon = app.buttons["Noon"]
         XCTAssertTrue(noon.waitForExistence(timeout: 30), "Light sheet didn't open")
-        let slider = app.sliders.firstMatch
+        let slider = app.sliders["light.time"]
         XCTAssertTrue(slider.exists, "time slider missing")
         app.buttons["Now"].tap()
         slider.adjust(toNormalizedSliderPosition: 0.25)

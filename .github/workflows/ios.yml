@@ -71,8 +71,12 @@ jobs:
   # UI tests on a simulator (~10 min). They run next to the TestFlight upload, not before it: a regression shows
   # up here without holding back the build.
   uitest:
-    name: UI tests
+    name: UI tests (${{ matrix.device }})
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     runs-on: xcode-27  # GitHub image with Xcode 27 on macOS 27
     timeout-minutes: 55
     steps:
@@ -98,13 +102,24 @@ jobs:
       - name: UI tests (simulator)
         # 8 tests take ~21 min on the hosted simulator (the 3D map is slow there), plus the build.
         timeout-minutes: 45
+        env:
+          DEVICE: ${{ matrix.device }}
         run: ios/scripts/ci-uitest.sh
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.device }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: Upload UI test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: uitest-results-${{ github.run_number }}
+          name: uitest-results-${{ matrix.device }}-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/uitest.log
             ${{ runner.temp }}/uitests.xcresult

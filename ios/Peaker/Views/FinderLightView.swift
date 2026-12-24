@@ -4,6 +4,8 @@ import SwiftUI
 /// A small sheet with the terrain usable above it, so the light and the shadows follow the slider.
 struct FinderLightView: View {
     @Environment(AppModel.self) private var model
+    /// Shows a close button: as a card, not a sheet.
+    var onClose: (() -> Void)?
 
     var body: some View {
         let scene = model.finderScene
@@ -19,6 +21,11 @@ struct FinderLightView: View {
                     .buttonStyle(.bordered)
                 Button("Now") { scene.setLight(.now) }
                     .buttonStyle(.bordered)
+                if let onClose {
+                    Button("Close", systemImage: "xmark", action: onClose)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.bordered)
+                }
             }
             DatePicker("Date", selection: Binding(get: { date }, set: { day in
                 scene.setLight(Self.date(day: day, minutes: minutes, in: zone))
@@ -34,6 +41,7 @@ struct FinderLightView: View {
             Slider(value: Binding(get: { minutes }, set: { scene.setLight(Self.date(day: date, minutes: $0, in: zone)) }),
                    in: 0...(24 * 60 - 10), step: 10)
                 .accessibilityLabel("Time")
+                .accessibilityIdentifier("light.time")
         }
         .padding(20)
     }

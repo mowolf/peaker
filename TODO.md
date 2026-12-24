@@ -459,6 +459,16 @@ Open:
 
 ---
 
+## Milestone 15 — iPad and Mac
+
+- [x] **D-1** iPad: the peak book beside the map (`BookPanel`), the finder's light as a card, all rotations, "iPad" in the
+      texts, UI tests on an iPad with screenshots.
+- [ ] **D-2** Look at it on a real iPad: finder with compass and camera, resized windows (window buttons over the finder's
+      top bar?), the pickers' sheets.
+- [ ] **D-3** Mouse, trackpad and keyboard: scroll to zoom, tilt without two fingers on the screen, shortcuts.
+- [ ] **D-4** The iPad app on a Mac (Apple silicon); Mac Catalyst only if that isn't good enough.
+- [ ] Before a release: sync tested on two devices (B-17). Once in the App Store, iPad support can't be dropped again.
+
 ## Later ideas (V3+)
 
 - [x] Sun path overlay with real sunrise/sunset over the terrain *(done in V1)*; moon still open

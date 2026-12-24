@@ -147,9 +147,11 @@ struct MapStyleMenu: View {
     }
 }
 
-/// Keep the download hint and finder button just above the native book sheet.
+/// Keep the download hint and finder button just above the native book sheet, or at the bottom of the map with the
+/// book beside it.
 struct MapBottomControls: View {
     @Environment(AppModel.self) private var model
+    var besideBook = false
     @Environment(\.locale) private var locale
     @State private var countryCode: String?
 
@@ -166,8 +168,10 @@ struct MapBottomControls: View {
         let center = mapCenter
         GeometryReader { geo in
             let frame = geo.frame(in: .global)
-            let top = min(model.bookSheetTop ?? frame.maxY, frame.maxY) - frame.minY
-            let hasRoom = model.bookDetent != .full && top > geo.safeAreaInsets.top + 68
+            // Beside the book: above the home indicator (not above a keyboard, which counts as safe area too).
+            let top = besideBook ? frame.height - min(geo.safeAreaInsets.bottom, 34)
+                : min(model.bookSheetTop ?? frame.maxY, frame.maxY) - frame.minY
+            let hasRoom = (besideBook || model.bookDetent != .full) && top > geo.safeAreaInsets.top + 68
             let showFinder = hasRoom && !model.isPickingViewpoint
             VStack {
                 Spacer(minLength: 0)

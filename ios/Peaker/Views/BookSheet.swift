@@ -36,6 +36,30 @@ struct BookSheet: View {
     }
 }
 
+/// The peak book beside the map, where the window has room for both (iPad): the same pages as in the sheet, always
+/// at full height.
+struct BookPanel: View {
+    static let width: CGFloat = 380
+
+    var body: some View {
+        PeakBookView()
+            .environment(\.isInBookPanel, true)
+            .frame(width: Self.width)
+            .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+            .overlay(alignment: .trailing) { Divider().ignoresSafeArea() }
+            .modifier(AppSheets(screen: .map))
+    }
+}
+
+extension EnvironmentValues {
+    /// Inside `BookPanel`, which has no sizes: `AppModel.bookDetent` is only the sheet's.
+    @Entry var isInBookPanel = false
+
+    /// Room for two things side by side: an iPad's window, unless it is narrow. Not a large iPhone in landscape, which
+    /// is wide but low. For views that fill the window: a sheet has its own size classes.
+    var isRoomy: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
+}
+
 /// The book overview's navigation bar: settings on the left, the search field in the middle, a new entry on the
 /// right, as `BookHeader` shows them when the sheet is collapsed.
 struct BookToolbar: ToolbarContent {
@@ -122,6 +146,7 @@ struct BookHeader: View {
 /// the worldwide list) in one list. An entry opens in the sheet; a peak opens its card while the map circles it.
 struct BookSearchView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isInBookPanel) private var isInPanel
     @State private var query = ""
     @State private var peaks: [PeakInfo] = []
     @FocusState private var focused: Bool
@@ -159,8 +184,10 @@ struct BookSearchView: View {
         .searchFocused($focused)
         .autocorrectionDisabled()
         .task(id: query) { await search() }
-        .onAppear { focused = model.bookDetent != .bar }
-        .onChange(of: model.bookDetent) { _, detent in focused = detent == .full }
+        .onAppear { focused = isInPanel || model.bookDetent != .bar }
+        .onChange(of: model.bookDetent) { _, detent in
+            if !isInPanel { focused = detent == .full }
+        }
     }
 
     /// Peaks in all installed peak data (debounced while typing).

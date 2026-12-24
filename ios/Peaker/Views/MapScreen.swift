@@ -9,6 +9,7 @@ import UIKit
 /// Zoomed out past the flat map's range it becomes a globe of the whole Earth.
 struct MapScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isRoomy) private var isRoomy
     @State private var dragStart: MapCamera?
     @State private var globeDragStart: GlobeCamera?
     /// Zoom value (flat: distance; globe: altitude) and magnification when the pinch started or changed mode.
@@ -24,8 +25,40 @@ struct MapScreen: View {
     @State private var hutMemory = MapHutMemory()
 
     var body: some View {
+        // The peak book: beside the map where there is room (iPad), else a sheet on it. Always there, except while the
+        // interface is hidden. The map stays the same view in both, so resizing the window keeps it.
+        HStack(spacing: 0) {
+            if isRoomy && !model.hidesInterface {
+                BookPanel().transition(.move(edge: .leading))
+            }
+            mapArea
+        }
+        .animation(.smooth, value: model.hidesInterface)
+        .sheet(isPresented: Binding(get: { !model.hidesInterface && !isRoomy }, set: { _ in })) { BookSheet() }
+        // The start view the first time (waits for a position), afterwards just what changed meanwhile.
+        .task {
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
+            await model.showStartView()
+            refresh()
+        }
+        .onChange(of: model.settings.mapStyle) { refresh() }
+        .onChange(of: model.settings.mapExaggeration) { refresh() }
+        .onChange(of: model.packs.version) { refresh() }
+        .onChange(of: model.settings.mapContours) {
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
+        }
+        .onChange(of: model.settings.mapRivers) {
+            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
+        }
+        .task { model.mapTracks.update(from: model.peakBook) }
+        .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
+        .preferredColorScheme(.light)
+    }
+
+    /// The map with its gestures and floating controls.
+    private var mapArea: some View {
         let map = model.map
-        GeometryReader { geo in
+        return GeometryReader { geo in
             let size = geo.size
             let usesGlobe = map.sceneUsesGlobe
             let entities = map.renderedEntities
@@ -97,30 +130,9 @@ struct MapScreen: View {
             if model.hidesInterface {
                 ShowInterfaceButton()
             } else {
-                MapBottomControls().transition(.opacity)
+                MapBottomControls(besideBook: isRoomy).transition(.opacity)
             }
         }
-        .animation(.smooth, value: model.hidesInterface)
-        // The book sheet is always there, except while the interface is hidden.
-        .sheet(isPresented: Binding(get: { !model.hidesInterface }, set: { _ in })) { BookSheet() }
-        // The start view the first time (waits for a position), afterwards just what changed meanwhile.
-        .task {
-            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
-            await model.showStartView()
-            refresh()
-        }
-        .onChange(of: model.settings.mapStyle) { refresh() }
-        .onChange(of: model.settings.mapExaggeration) { refresh() }
-        .onChange(of: model.packs.version) { refresh() }
-        .onChange(of: model.settings.mapContours) {
-            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
-        }
-        .onChange(of: model.settings.mapRivers) {
-            model.map.setLines(contours: model.settings.mapContours, rivers: model.settings.mapRivers)
-        }
-        .task { model.mapTracks.update(from: model.peakBook) }
-        .onChange(of: model.peakBook.entries) { model.mapTracks.update(from: model.peakBook) }
-        .preferredColorScheme(.light)
     }
 
     /// The style's sea colour, so whatever lies beyond the loaded area reads as open water.

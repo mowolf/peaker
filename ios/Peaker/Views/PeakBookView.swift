@@ -1,11 +1,12 @@
 import PeakerKit
 import SwiftUI
 
-/// The peak book, as the content of the sheet on the map: a header with search and actions, the statistics,
+/// The peak book, as the content of the sheet on the map (or of the panel beside it): a header with search and actions, the statistics,
 /// the filter chips, the wishlist and climbed peaks by year. Entries, the editor, peak cards and search are
 /// pushed in the same stack (`AppModel.bookPath`), so the map behind the sheet can show what is open.
 struct PeakBookView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isInBookPanel) private var isInPanel
 
     enum Filter: String, CaseIterable, Identifiable {
         case all, climbed, wishlist
@@ -30,9 +31,12 @@ struct PeakBookView: View {
     @State private var pendingDelete: StoredEntry?
     @State private var error: String?
 
+    /// Down to the search bar (the sheet only).
+    private var collapsed: Bool { !isInPanel && model.bookDetent == .bar }
+
     var body: some View {
         @Bindable var model = model
-        let collapsed = model.bookDetent == .bar
+        let collapsed = collapsed
         NavigationStack(path: $model.bookPath) {
             list
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -94,7 +98,7 @@ struct PeakBookView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            if book.isLoaded, entries.isEmpty, book.unreadable.isEmpty, model.bookDetent != .bar {
+            if book.isLoaded, entries.isEmpty, book.unreadable.isEmpty, !collapsed {
                 Section { emptyState }
             }
             if !book.unreadable.isEmpty {
@@ -262,7 +266,7 @@ struct PeakBookView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Label(copy.title, systemImage: copy.icon)
                 .font(.headline)
-            if model.bookDetent == .full {
+            if isInPanel || model.bookDetent == .full {
                 Text(copy.description)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

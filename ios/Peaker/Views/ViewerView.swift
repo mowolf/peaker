@@ -32,6 +32,7 @@ struct RootView: View {
 /// right, where the map's peak finder button was.
 struct ViewerView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isRoomy) private var isRoomy
 
     var body: some View {
         let noData = model.horizonStore.noDataHere
@@ -48,6 +49,7 @@ struct ViewerView: View {
         }
         .animation(.smooth, value: noData)
         .animation(.smooth, value: model.hidesInterface)
+        .animation(.smooth, value: model.showFinderLight)
     }
 
     @ViewBuilder private var controls: some View {
@@ -66,6 +68,7 @@ struct ViewerView: View {
                 } else if model.showsCamera {
                     CalibrationHint()
                 }
+                if isRoomy && model.showFinderLight { lightCard }
                 ControlBar()
             }
             .padding(.horizontal, 16)
@@ -79,6 +82,15 @@ struct ViewerView: View {
             EdgeButtons()
         }
         .transition(.opacity)
+    }
+
+    /// The light's controls on the terrain, where a sheet would cover the middle of it (iPad).
+    private var lightCard: some View {
+        FinderLightView(onClose: { model.showFinderLight = false })
+            .frame(maxWidth: 420)
+            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .onDisappear { model.showFinderLight = false }
     }
 
     /// The camera preview stays in the view hierarchy once access is granted (so it isn't rebuilt on every
@@ -101,6 +113,7 @@ struct ViewerView: View {
 /// `ViewerView.body`, which otherwise took Xcode > 300 ms to type-check.)
 private struct ViewerSheets: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.isRoomy) private var isRoomy
 
     func body(content: Content) -> some View {
         @Bindable var model = model
@@ -117,7 +130,9 @@ private struct ViewerSheets: ViewModifier {
                 PeakSearchView()
                     .presentationDetents([.medium, .large])
             }
-            .sheet(isPresented: $model.showFinderLight) {
+            // A card in `ViewerView` where there is room.
+            .sheet(isPresented: Binding(get: { model.showFinderLight && !isRoomy },
+                                        set: { if !isRoomy { model.showFinderLight = $0 } })) {
                 // Small, with the terrain usable above it: the light changes while the slider moves.
                 FinderLightView()
                     .presentationDetents([.height(230)])
@@ -300,7 +315,7 @@ private struct EdgeButtons: View {
             // Below the map button where there is room, else above it.
             let slots = [mapY + 62, mapY - 62, mapY + 124, mapY - 124].filter { $0 >= highest && $0 <= lowest }
             if showsLight, let y = slots.first {
-                GlassCircleButton(title: "Light", action: { model.showFinderLight = true }) {
+                GlassCircleButton(title: "Light", action: { model.showFinderLight.toggle() }) {
                     Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
                 }
                 .position(x: x, y: y)

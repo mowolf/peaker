@@ -1,6 +1,7 @@
 # Peaker for iOS
 
-SwiftUI app for iOS 26 (Liquid Glass). The project file is generated from `project.yml` by XcodeGen.
+SwiftUI app for iPhone and iPad, iOS 27 (Liquid Glass). On an iPad the peak book lies beside the map (`BookPanel`), in a
+narrow window and on the iPhone it is a sheet on it (`BookSheet`). The project file is generated from `project.yml` by XcodeGen.
 
 Features (V1): ridge lines and peak labels from offline elevation data; direction from gyro + compass or by
 dragging; pinch zoom shared between the drawn view and the live camera (with hand alignment for compass
