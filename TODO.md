@@ -416,7 +416,7 @@ Still open:
 - [x] **RV-21** Perceived effort, 1 to 9 in three groups (easy, medium, hard), set with a slider in the editor
       (`effort:` in the entry file, `EffortSlider`).
 - [x] **RV-24** Photos of an entry can be rearranged: the editor shows them as a grid, drag one to another place
-      (`PhotoGrid`, `EntryPhotos.moving`). The order is that of the links in the entry file.
+      (`PhotoArranger`, `EntryPhotos.moving`). The order is that of the links in the entry file.
 - [x] **RV-23** Pictures of entries: the first photo (setting, on by default), else the peak in 3D, else a grey
       mountain where there is no elevation data (`PeakPicture`).
 - [x] **RV-22** Peaks along a track: measured to the line, not only to its points; up to 150 m away when the track gets

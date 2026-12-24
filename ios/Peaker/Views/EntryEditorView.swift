@@ -514,7 +514,7 @@ struct EntryEditorView: View {
                 .padding(.horizontal, 16)
                 .accessibilityIdentifier("entry.addPhotos")
             } else {
-                PhotoGrid(urls: photoURLs, onMove: { from, to in
+                PhotoArranger(urls: photoURLs, onMove: { from, to in
                     let paths = photoPaths
                     if from < paths.count { entry.body = EntryPhotos.moving(paths[from], to: to, in: entry.body) }
                 }, onRemove: { index in

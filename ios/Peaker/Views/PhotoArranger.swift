@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// The photos of an entry in the editor, all in view: touch and hold one to drag it to another place or to remove it,
 /// tap to view full screen. The first photo is the entry's picture (`PeakPicture`).
-struct PhotoGrid: View {
+struct PhotoArranger: View {
     let urls: [URL]
     /// Move the photo at the first index to the second.
     let onMove: (Int, Int) -> Void

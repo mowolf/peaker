@@ -332,7 +332,7 @@ private struct TourStatsRow: View {
 
 // MARK: - Photos
 
-/// The photos in a row that scrolls sideways; tap to view full screen. The editor shows them as `PhotoGrid`.
+/// The photos in a row that scrolls sideways; tap to view full screen. The editor shows them as `PhotoArranger`.
 struct PhotoStrip: View {
     let urls: [URL]
     let onOpen: (Int) -> Void
