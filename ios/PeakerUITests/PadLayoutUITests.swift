@@ -52,7 +52,12 @@ final class PadLayoutUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 10), "search didn't open")
+        sleep(2)  // the search field takes the focus, which may change the bar
         keepScreenshot("Search")
+        let back = app.navigationBars["Search"].buttons.firstMatch
+        XCTAssertTrue(back.isHittable, "no way out of the search")
+        back.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "search didn't close")
         assertStillRunning(app, after: "using the book beside the map")
     }
 

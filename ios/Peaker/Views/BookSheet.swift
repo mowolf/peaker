@@ -182,6 +182,8 @@ struct BookSearchView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Peaks and entries")
         .searchFocused($focused)
+        // An iPad shows no cancel button for a search in the panel: keep the bar with the back button.
+        .searchPresentationToolbarBehavior(isInPanel ? .avoidHidingContent : .automatic)
         .autocorrectionDisabled()
         .task(id: query) { await search() }
         .onAppear { focused = isInPanel || model.bookDetent != .bar }
