@@ -339,3 +339,15 @@ def test_world_file(tmp_path):
     # The fixture the Swift tests read (ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksTests.swift) is this file.
     fixture = Path(__file__).parents[2] / "ios/PeakerKit/Tests/PeakerKitTests/WorldPeaksFixture.swift"
     assert base64.b64encode(raw).decode() in fixture.read_text(), "regenerate the Swift fixture (see its header)"
+
+
+def test_isolation_matches_brute_force():
+    import random
+
+    rng = random.Random(1)
+    peaks = [Peak(rng.uniform(45, 47), rng.uniform(6, 9), name=str(i), ele=rng.randint(500, 2500)) for i in range(400)]
+    for some in (peaks, peaks[:1], peaks[:5]):
+        compute_isolation(some)
+        for p in some:
+            higher = [haversine_m(p.lat, p.lon, q.lat, q.lon) / 1000 for q in some if q.ele > p.ele]
+            assert abs(p.isolation_km - min([500.0, *higher])) < 1e-6

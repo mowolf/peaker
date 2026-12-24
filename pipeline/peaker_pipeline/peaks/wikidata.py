@@ -22,7 +22,7 @@ from pathlib import Path
 
 import requests
 
-from ..http import USER_AGENT, write_atomic
+from ..http import USER_AGENT, retry_after, write_atomic
 from ..tiles import TileId
 from .model import Peak
 
@@ -82,7 +82,7 @@ def query(sparql: str, retries: int = 4) -> list[dict]:
         if r.status_code == 504 or (r.status_code == 500 and "TimeoutException" in r.text):
             raise QueryTimeout(r.text[:200])
         if r.status_code in (429, 502, 503) and attempt < retries:
-            wait = float(r.headers.get("Retry-After", delay))
+            wait = retry_after(r, delay)
             log.warning("wikidata %s, retrying in %.0fs", r.status_code, wait)
             time.sleep(wait)
             delay *= 2
@@ -159,7 +159,7 @@ def rows_to_peaks(rows: list[dict]) -> list[Peak]:
         if "label" in b:
             p.names.setdefault(b["lang"]["value"], b["label"]["value"])
         if "article" in b and not p.wikipedia:
-            p.wikipedia = "en:" + requests.utils.unquote(b["article"]["value"].rsplit("/", 1)[-1]).replace("_", " ")
+            p.wikipedia = "en:" + requests.utils.unquote(b["article"]["value"].split("/wiki/", 1)[-1]).replace("_", " ")
         if "class" in b:
             classes[qid].add(b["class"]["value"].rsplit("/", 1)[-1])
     for qid, p in by_item.items():

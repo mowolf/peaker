@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
-from ..http import USER_AGENT, write_atomic
+from ..http import USER_AGENT, retry_after, write_atomic
 from .model import Peak
 
 log = logging.getLogger(__name__)
@@ -28,11 +29,15 @@ MAX_CHARS = 1200
 CACHE_DAYS = 180
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 
+# Language of a `wikipedia` tag ("de:Dom", "simple:…"), not the "https" of a pasted address.
+_LANGUAGE = re.compile(r"[a-z]{2,3}(-[a-z]+)*|simple")
+
 Getter = Callable[[str, dict], dict]
 
 
 def _get(url: str, params: dict) -> dict:
-    """GET JSON politely: identifies the project, waits as told on 429, retries network errors."""
+    """GET JSON politely: identifies the project, waits as told on 429 and when the servers lag behind (`maxlag`:
+    an error in a 200 answer), retries network errors. Other errors in the answer raise."""
     import requests
 
     for attempt in range(6):
@@ -40,15 +45,27 @@ def _get(url: str, params: dict) -> dict:
             r = requests.get(url, params={**params, "format": "json", "maxlag": 5},
                              headers={"User-Agent": USER_AGENT}, timeout=60)
             if r.status_code == 429 or r.status_code >= 500:
-                time.sleep(float(r.headers.get("Retry-After", 5 * (attempt + 1))))
+                time.sleep(retry_after(r, 5 * (attempt + 1)))
                 continue
             r.raise_for_status()
+            data = r.json()
+            if error := data.get("error"):
+                if error.get("code") not in ("maxlag", "ratelimited", "readonly"):
+                    raise RuntimeError(f"{url}: {error.get('code')}: {error.get('info')}")
+                time.sleep(retry_after(r, 5 * (attempt + 1)))
+                continue
             time.sleep(0.05)
-            return r.json()
+            return data
         except requests.RequestException as e:
             log.warning("wikipedia request failed (%s), retrying", e)
             time.sleep(5 * (attempt + 1))
     raise RuntimeError(f"giving up on {url}")
+
+
+def _tag(peak: Peak) -> tuple[str, str] | None:
+    """(language, title) of the peak's wikipedia tag, if it has the usual form."""
+    lang, colon, title = (peak.wikipedia or "").partition(":")
+    return (lang, title) if colon and title and _LANGUAGE.fullmatch(lang) else None
 
 
 def trim(text: str, max_chars: int = MAX_CHARS) -> str:
@@ -63,7 +80,7 @@ def trim(text: str, max_chars: int = MAX_CHARS) -> str:
 
 def pack_languages(peaks: list[Peak], extra: int = 3) -> list[str]:
     """English plus the most common languages of the peaks' wikipedia tags."""
-    counts = Counter(p.wikipedia.split(":", 1)[0] for p in peaks if p.wikipedia and ":" in p.wikipedia)
+    counts = Counter(tag[0] for p in peaks if (tag := _tag(p)))
     return ["en"] + [lang for lang, _ in counts.most_common() if lang != "en"][:extra]
 
 
@@ -71,9 +88,8 @@ def article_links(peaks: list[Peak], languages: list[str], get: Getter = _get) -
     """Peak id → {language: article title} from the wikipedia tags and the Wikidata sitelinks."""
     links: dict[str, dict[str, str]] = {}
     for p in peaks:
-        if p.wikipedia and ":" in p.wikipedia:
-            lang, title = p.wikipedia.split(":", 1)
-            links.setdefault(p.id, {})[lang] = title
+        if tag := _tag(p):
+            links.setdefault(p.id, {})[tag[0]] = tag[1]
     by_qid: dict[str, list[str]] = {}
     for p in peaks:
         if p.wikidata:
@@ -137,7 +153,13 @@ def collect(peaks: list[Peak], cache_dir: Path, get: Getter = _get) -> dict[str,
     for articles in chosen.values():
         for lang, title in articles.items():
             wanted.setdefault(lang, set()).add(title)
-    texts = {lang: intros(lang, titles, cache_dir, get) for lang, titles in wanted.items()}
+    texts: dict[str, dict[str, str]] = {}
+    for lang, titles in wanted.items():
+        try:
+            texts[lang] = intros(lang, titles, cache_dir, get)
+        except Exception as e:  # e.g. a tag with a language that has no Wikipedia: the others still count
+            log.warning("no %s wikipedia texts: %s", lang, e)
+            texts[lang] = {}
     out: dict[str, list[tuple[str, str, str]]] = {}
     for pid, articles in chosen.items():
         rows = [(lang, title, texts[lang].get(title, "")) for lang, title in articles.items()]

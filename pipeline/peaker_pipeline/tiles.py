@@ -101,22 +101,19 @@ class TileId:
         return cls.parse(f"{m.group(1)}{m.group(2)}{m.group(3)}{m.group(4)}")
 
 
-def copernicus_cols(lat: int, res: Resolution) -> int:
-    """Columns of a Copernicus tile at this latitude (spec: longitude spacing grows towards the poles)."""
+def column_factor(lat: int) -> float:
+    """How much wider (in degrees) a Copernicus cell is than tall in the tiles with this south edge: the longitude
+    spacing grows towards the poles."""
     a = abs(lat + 0.5)  # band is decided by the tile's position, not its south edge sign
-    if a < 50:
-        factor = 1.0
-    elif a < 60:
-        factor = 1.5
-    elif a < 70:
-        factor = 2.0
-    elif a < 80:
-        factor = 3.0
-    elif a < 85:
-        factor = 5.0
-    else:
-        factor = 10.0
-    return int(round(res.rows / factor))
+    for limit, factor in ((50, 1.0), (60, 1.5), (70, 2.0), (80, 3.0), (85, 5.0)):
+        if a < limit:
+            return factor
+    return 10.0
+
+
+def copernicus_cols(lat: int, res: Resolution) -> int:
+    """Columns of a Copernicus tile at this latitude."""
+    return int(round(res.rows / column_factor(lat)))
 
 
 def tiles_in_bbox(west: float, south: float, east: float, north: float) -> list[TileId]:

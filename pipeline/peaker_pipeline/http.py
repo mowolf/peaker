@@ -50,7 +50,8 @@ def download(url: str, dest: Path | str, retries: int = 4, timeout: float = 120)
                 return dest
             except requests.RequestException as e:
                 if attempt == retries or (isinstance(e, requests.HTTPError) and e.response is not None
-                                          and 400 <= e.response.status_code < 500):
+                                          and 400 <= e.response.status_code < 500
+                                          and e.response.status_code not in (408, 429)):
                     raise
                 log.warning("download failed (%s), retrying in %.0fs: %s", e, delay, url)
                 time.sleep(delay)
@@ -58,6 +59,14 @@ def download(url: str, dest: Path | str, retries: int = 4, timeout: float = 120)
     finally:
         tmp.unlink(missing_ok=True)
     raise requests.ConnectionError(f"download failed after {retries + 1} attempts: {url}")
+
+
+def retry_after(r: requests.Response, default: float) -> float:
+    """Seconds to wait before asking again: the `Retry-After` header, or `default` (also when it is a date)."""
+    try:
+        return max(0.0, float(r.headers.get("Retry-After", default)))
+    except ValueError:
+        return default
 
 
 def _validator(r: requests.Response) -> str | None:

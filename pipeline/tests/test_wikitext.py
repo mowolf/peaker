@@ -71,3 +71,41 @@ def test_texts_in_the_peak_db(tmp_path):
                                               "wd:unknown": [("en", "X", "dropped")]})
     rows = sqlite3.connect(db).execute("SELECT peak_id, lang, title, text FROM peak_texts").fetchall()
     assert rows == [("wd:Q1374", "en", "Matterhorn", "A mountain.")]
+
+
+class Answer:
+    status_code = 200
+
+    def __init__(self, data):
+        self.data, self.headers = data, {"Retry-After": "0"}
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.data
+
+
+def test_lagging_servers_are_asked_again(monkeypatch):
+    """`maxlag` comes as an error in a 200 answer: taken for a result, "no text" would be cached for months."""
+    answers = [Answer({"error": {"code": "maxlag", "info": "Waiting"}}), Answer({"query": {"pages": {}}})]
+    monkeypatch.setattr("requests.get", lambda *a, **k: answers.pop(0))
+    assert wikitext._get("https://en.wikipedia.org/w/api.php", {}) == {"query": {"pages": {}}}
+    assert not answers
+
+
+def test_odd_wikipedia_tags(tmp_path):
+    """A pasted address is no language, and a language without a Wikipedia doesn't cost the other texts."""
+    odd = [Peak(46, 7, name="A", wikipedia="https://de.wikipedia.org/wiki/A", osm_id=1, sources=["osm"]),
+           Peak(46, 8, name="B", wikipedia="xx:B", osm_id=2, sources=["osm"]),
+           Peak(46, 9, name="C", wikipedia="de:C", osm_id=3, sources=["osm"])]
+    fake = FakeWiki()
+
+    def get(url, params):
+        if url.startswith("https://xx."):
+            raise RuntimeError("no such host")
+        return fake(url, params)
+
+    texts = wikitext.collect(odd, tmp_path, get)
+    assert list(texts) == ["osm:n3"]
+    assert not any("https." in url for url, _ in fake.calls)

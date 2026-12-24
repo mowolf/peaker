@@ -24,9 +24,10 @@ from .model import parse_ele
 # Restaurants, cafés and beer gardens at least this high (metres, DEM) count as mountain places.
 MOUNTAIN_ELE = 1000.0
 
-# Words in names of mountain places to eat and stay (de/at/ch, it, fr, sl, cs/sk, pl, en).
+# Words in names of mountain places to eat and stay (de/at/ch, it, fr, sl, cs/sk, pl, en). "alm" also ends
+# compounds (Kaseralm), but isn't meant in Palma, Alma or Salmon.
 MOUNTAIN_WORDS = re.compile(
-    r"(alm|alpe|alp\b|hütte|huette|hütt|jausen|berggasthaus|berggasthof|bergrestaurant|bergstation|gipfel|"
+    r"((?<!p)alm(?!a\b|on)|alpe|alp\b|hütte|huette|hütt|jausen|berggasthaus|berggasthof|bergrestaurant|bergstation|gipfel|"
     r"baude|rifugio|baita|malga|capanna|bivacco|refuge|cabane|chalet d'alpage|buvette|koča|koca|chata|"
     r"chalupa|schronisko|bothy|mountain hut)",
     re.IGNORECASE)

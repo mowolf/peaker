@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 
 @dataclass
@@ -103,6 +104,7 @@ def parse_ele(value: str | None) -> float | None:
     return v
 
 
+@lru_cache(maxsize=100_000)  # merging compares the same neighbours again and again
 def normalise_name(name: str) -> str:
     s = unicodedata.normalize("NFKD", name.casefold())
     s = "".join(ch for ch in s if not unicodedata.combining(ch))

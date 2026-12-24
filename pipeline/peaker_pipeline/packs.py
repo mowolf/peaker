@@ -18,10 +18,11 @@ import json
 import logging
 import os
 import time
-from typing import Callable
 import zlib
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
@@ -338,13 +339,15 @@ def collect_huts(involved: list[str], area_tiles: list[TileId], cache_dir: Path,
     inside = prep(unary_union([box(*t.bounds) for t in area_tiles]))
     huts = [h for h in unique_huts(found) if inside.contains(Point(h.lon, h.lat))]
 
-    grids: dict[TileId, object] = {}
+    # Tile by tile, holding one grid at a time: all of a large country's would take gigabytes.
+    huts.sort(key=lambda h: TileId.containing(h.lat, h.lon))
+
+    @lru_cache(maxsize=1)
+    def grid(tile: TileId):
+        return grid_for(tile)
 
     def sample(lat: float, lon: float) -> float | None:
-        tile = TileId.containing(lat, lon)
-        if tile not in grids:
-            grids[tile] = grid_for(tile)
-        g = grids[tile]
+        g = grid(TileId.containing(lat, lon))
         return None if g is None else g.sample(lat, lon)
 
     huts = add_hut_heights(huts, sample)

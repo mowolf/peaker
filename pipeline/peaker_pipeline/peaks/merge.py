@@ -169,23 +169,28 @@ def compute_isolation(peaks: list[Peak], max_km: float = 500.0) -> None:
     h = np.array([_height(p) for p in pts])
     tree = cKDTree(xyz)
     n = len(pts)
-    for i, p in enumerate(pts):
-        k = 16
-        found = None
-        while found is None:
-            kk = min(k, n)
-            dist, idx = tree.query(xyz[i], k=kk)
-            dist, idx = np.atleast_1d(dist), np.atleast_1d(idx)
-            higher = h[idx] > h[i]
-            if higher.any():
-                found = float(dist[higher][0])  # chord length on the unit sphere
-            elif kk == n:
-                break
-            k *= 4
-        if found is None:
-            p.isolation_km = max_km
-        else:
-            p.isolation_km = min(max_km, 2 * math.asin(min(1.0, found / 2)) * EARTH_RADIUS_M / 1000)
+    chord = np.full(n, np.inf)  # to the nearest higher peak, on the unit sphere
+    todo = np.arange(n)
+    k = 16
+    while todo.size:
+        k = min(k, n)
+        open_ = []
+        # Many peaks per query (far faster than one by one), bounded for memory.
+        step = max(1, 2_000_000 // k)
+        for start in range(0, todo.size, step):
+            part = todo[start:start + step]
+            dist, idx = tree.query(xyz[part], k=[1] if k == 1 else k)  # a plain 1 drops the axis
+            higher = h[idx] > h[part, None]
+            found = higher.any(axis=1)
+            chord[part[found]] = dist[found, higher[found].argmax(axis=1)]
+            open_.append(part[~found])
+        if k == n:
+            break
+        todo = np.concatenate(open_)
+        k *= 4
+    for p, c in zip(pts, chord.tolist()):
+        p.isolation_km = max_km if math.isinf(c) else \
+            min(max_km, 2 * math.asin(min(1.0, c / 2)) * EARTH_RADIUS_M / 1000)
 
 
 def _height(p: Peak) -> float | None:

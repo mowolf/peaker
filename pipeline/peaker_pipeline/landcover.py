@@ -26,7 +26,7 @@ import numpy as np
 import requests
 
 from .http import download
-from .tiles import TileId
+from .tiles import TileId, column_factor
 
 log = logging.getLogger(__name__)
 
@@ -68,15 +68,6 @@ ATTRIBUTION = {
             "processed by ESA WorldCover consortium, CC BY 4.0",
     "url": "https://esa-worldcover.org",
 }
-
-
-def column_factor(lat: int) -> float:
-    """How much wider (in degrees) a cell is than tall at this latitude: the Copernicus bands."""
-    a = abs(lat + 0.5)
-    for limit, factor in ((50, 1.0), (60, 1.5), (70, 2.0), (80, 3.0), (85, 5.0)):
-        if a < limit:
-            return factor
-    return 10.0
 
 
 def grid_shape(tile: TileId, level: str) -> tuple[int, int, int, int]:

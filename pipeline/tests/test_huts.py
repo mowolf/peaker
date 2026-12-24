@@ -60,6 +60,10 @@ def test_classify():
     assert classify({"amenity": "restaurant", "name": "Pizzeria", "ele": "1800"}) == ("restaurant", False)
     assert classify({"amenity": "restaurant", "name": "Pizzeria", "ele": "400"}) is None
     assert classify({"amenity": "bench"}) is None
+    for name in ("Kaseralm", "Almgasthof Huber", "Schlossalm"):
+        assert classify({"amenity": "restaurant", "name": name}) == ("restaurant", False)
+    for name in ("Restaurante Palma", "Alma", "Salmon House"):
+        assert classify({"amenity": "restaurant", "name": name}) == ("restaurant", True)  # by its height
 
 
 def test_heights_and_village_restaurants():
