@@ -486,7 +486,7 @@ struct EntryEditorView: View {
         }
     }
 
-    /// The photos (tap to view, touch and hold to rearrange or remove); adding is the section's action, or the
+    /// The photos (tap to view, touch and hold to rearrange); adding is the section's action, or the
     /// placeholder while there are none.
     private var photosSection: some View {
         EntrySection(String(localized: "Photos")) {

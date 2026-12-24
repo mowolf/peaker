@@ -1,8 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The photos of an entry in the editor, all in view: touch and hold one to drag it to another place or to remove it,
-/// tap to view full screen. The first photo is the entry's picture (`PeakPicture`).
+/// The photos of an entry in the editor, all in view: touch and hold one to drag it to another place, tap to
+/// view full screen; its small button has the rest. That isn't a context menu, which would open on the same touch and
+/// hold and keep the drag from starting. The first photo is the entry's picture (`PeakPicture`).
 struct PhotoArranger: View {
     let urls: [URL]
     /// Move the photo at the first index to the second.
@@ -40,7 +41,7 @@ struct PhotoArranger: View {
             PhotoThumbnail(url: url)
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: 12))
-                .contentShape([.interaction, .dragPreview, .contextMenuPreview], .rect(cornerRadius: 12))
+                .contentShape([.interaction, .dragPreview], .rect(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .onDrag {
@@ -53,13 +54,6 @@ struct PhotoArranger: View {
             }
             return item
         }
-        .onDrop(of: [.data], delegate: PhotoDrop(target: url, dragged: $dragged, move: move))
-        .contextMenu {
-            if index > 0 {
-                Button("Make First Photo", systemImage: "arrow.up.to.line") { onMoveAnimated(index, 0) }
-            }
-            Button("Remove Photo", systemImage: "trash", role: .destructive) { onRemove(index) }
-        }
         .accessibilityLabel("Photo \(index + 1) of \(urls.count)")
         .accessibilityIdentifier("entry.photo.\(url.lastPathComponent)")
         .accessibilityActions {
@@ -70,6 +64,27 @@ struct PhotoArranger: View {
                 Button("Move Later") { onMoveAnimated(index, index + 1) }
             }
         }
+        .overlay(alignment: .topTrailing) { menu(index: index) }
+        .onDrop(of: [.data], delegate: PhotoDrop(target: url, dragged: $dragged, move: move))
+    }
+
+    private func menu(index: Int) -> some View {
+        Menu {
+            if index > 0 {
+                Button("Make First Photo", systemImage: "arrow.up.to.line") { onMoveAnimated(index, 0) }
+            }
+            Button("Remove Photo", systemImage: "trash", role: .destructive) { onRemove(index) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(.black.opacity(0.5), in: Circle())
+                .padding(6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Options for photo \(index + 1)")
     }
 
     private func move(_ url: URL, to target: URL) {
