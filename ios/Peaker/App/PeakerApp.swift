@@ -13,6 +13,7 @@ struct PeakerApp: App {
                 .preferredColorScheme(.dark)
                 .task { await model.start() }
         }
+        .commands { PeakerCommands(model: model) }
     }
 }
 

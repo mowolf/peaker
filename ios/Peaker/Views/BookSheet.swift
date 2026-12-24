@@ -87,8 +87,7 @@ struct BookSearchField: View {
 
     var body: some View {
         Button {
-            if model.bookPath.last != .search { model.bookPath.append(.search) }
-            model.bookDetent = .full
+            model.openBookSearch()
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")

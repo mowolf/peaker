@@ -6,6 +6,7 @@ import UIKit
 /// The 3D map: our own terrain from the elevation tiles, peaks labelled where they can be seen.
 /// Drag to move, pinch to zoom, twist to turn, drag two fingers up or down to tilt; 2D/3D switches between a
 /// flat map and a bird's-eye view.
+/// With a mouse or trackpad: the wheel zooms, two fingers move, and ⌥ or the right button turns and tilts.
 /// Zoomed out past the flat map's range it becomes a globe of the whole Earth.
 struct MapScreen: View {
     @Environment(AppModel.self) private var model
@@ -17,6 +18,8 @@ struct MapScreen: View {
     @State private var rotateStart: Float?
     /// Pitch when a two-finger tilt started; while set, one-finger panning pauses.
     @State private var tiltStart: Float?
+    /// Heading and pitch when dragging with the right mouse button (or ⌥) started; panning pauses then too.
+    @State private var turnStart: (heading: Float, pitch: Float)?
     /// Drag translation when panning resumed after a tilt, so the map doesn't jump.
     @State private var dragOrigin: CGSize = .zero
     @State private var labelMemory = MapLabelMemory()
@@ -93,6 +96,7 @@ struct MapScreen: View {
                 .simultaneousGesture(pinchGesture)
                 .simultaneousGesture(rotateGesture)
                 .gesture(TiltGesture(onChanged: tilt, onEnded: endTilt))
+                .modifier(MapPointerGestures(size: size, onTurn: turn, onTurnEnded: endTurn))
                 .onTapGesture(coordinateSpace: .local) { point in
                     model.map.stopCinematic()
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
@@ -143,20 +147,9 @@ struct MapScreen: View {
 
     private static let space = UIColor(red: 0.01, green: 0.012, blue: 0.03, alpha: 1)
 
-    private func refresh() {
-        let map = model.map, packs = model.packs.snapshot()
-        if map.mode == .globe {
-            map.buildGlobe(style: model.settings.mapStyle, packs: packs, packVersion: model.packs.version)
-        } else {
-            map.update(settings: model.settings, packs: packs, packVersion: model.packs.version)
-        }
-    }
+    private func refresh() { model.refreshMap() }
 
-    /// During a gesture: start building where the view is going before the finger lifts (throttled in the model).
-    private func refreshWhileMoving() {
-        model.map.updateWhileMoving(settings: model.settings, packs: model.packs.snapshot(),
-                                    packVersion: model.packs.version)
-    }
+    private func refreshWhileMoving() { model.refreshMapWhileMoving() }
 
     private func select(_ peak: PeakInfo) {
         model.showPeakCard(peak, circle: false)
@@ -169,7 +162,7 @@ struct MapScreen: View {
             .onChanged { value in
                 let map = model.map
                 map.stopCinematic()
-                if tiltStart != nil {
+                if tiltStart != nil || turnStart != nil {
                     // Tilting: no panning; start afresh from here once the tilt ends.
                     dragStart = nil
                     dragOrigin = value.translation
@@ -213,33 +206,10 @@ struct MapScreen: View {
                 map.stopCinematic()
                 let m = max(0.05, value.magnification)
                 if tiltStart != nil { pinchBase = nil; return }  // two fingers tilting: no zoom
-                let current = map.mode == .globe ? map.globe.altitude : map.camera.distance
-                let base = pinchBase ?? (current, m)
+                let base = pinchBase ?? (model.mapZoom, m)
                 if pinchBase == nil { pinchBase = base }
-                let wanted = base.value * Float(base.magnification / m)
-                if map.mode == .flat {
-                    if wanted > MapCamera.distanceRange.upperBound {
-                        map.enterGlobe(settings: model.settings, packs: model.packs.snapshot(),
-                                       packVersion: model.packs.version)
-                        pinchBase = (map.globe.altitude, m)
-                        return
-                    }
-                    var camera = map.camera
-                    camera.distance = wanted
-                    map.camera = camera.clamped()
-                    map.cameraDidChange()
-                    refreshWhileMoving()
-                } else {
-                    if wanted < MapModel.globeExitAltitude {
-                        map.leaveGlobe(settings: model.settings, packs: model.packs.snapshot(),
-                                       packVersion: model.packs.version)
-                        pinchBase = (map.camera.distance, m)
-                        return
-                    }
-                    var globe = map.globe
-                    globe.altitude = wanted
-                    map.globe = globe.clamped()
-                }
+                // Turned into the globe or back: go on from there.
+                if model.zoomMap(to: base.value * Float(base.magnification / m)) { pinchBase = (model.mapZoom, m) }
             }
             .onEnded { _ in
                 pinchBase = nil
@@ -287,6 +257,21 @@ struct MapScreen: View {
     private func endTilt() {
         guard tiltStart != nil else { return }
         tiltStart = nil
+        refresh()
+    }
+
+    /// Right mouse button or ⌥: sideways turns, up and down tilts.
+    private func turn(_ moved: CGSize) {
+        let map = model.map
+        map.stopCinematic()
+        let start = turnStart ?? (map.mode == .globe ? map.globe.heading : map.camera.heading, map.camera.pitch)
+        if turnStart == nil { turnStart = start }
+        model.turnMap(heading: start.heading + Float(moved.width) * 0.3, pitch: start.pitch + Float(moved.height) * 0.3)
+    }
+
+    private func endTurn() {
+        guard turnStart != nil else { return }
+        turnStart = nil
         refresh()
     }
 
@@ -676,5 +661,34 @@ final class MapTrackMemory {
                         radius: (d * d).sum().squareRoot() / 2)
         }
         return cached
+    }
+}
+
+/// Mouse and trackpad on the map. (Apart from the touch gestures: one long chain is slow to type-check.)
+private struct MapPointerGestures: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let size: CGSize
+    let onTurn: (CGSize) -> Void
+    let onTurnEnded: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(PointerTurnGesture(onChanged: onTurn, onEnded: onTurnEnded))
+            .gesture(ScrollGesture(isWheel: true, onChanged: scroll, onEnded: model.refreshMap))
+            .gesture(ScrollGesture(isWheel: false, onChanged: scroll, onEnded: model.refreshMap))
+    }
+
+    private func scroll(_ action: ScrollGesture.Action, _ moved: CGSize) {
+        let map = model.map
+        map.stopCinematic()
+        switch action {
+        case .zoom:
+            model.zoomMap(to: model.mapZoom / Float(ScrollGesture.magnification(moved.height)))
+        case .move:
+            model.moveMap(by: moved, size: size)
+        case .turn:
+            let heading = map.mode == .globe ? map.globe.heading : map.camera.heading
+            model.turnMap(heading: heading + Float(moved.width) * 0.3, pitch: map.camera.pitch + Float(moved.height) * 0.3)
+        }
     }
 }

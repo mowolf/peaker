@@ -60,6 +60,11 @@ struct PeakBookView: View {
             .modifier(DeleteConfirmation(pendingDelete: $pendingDelete, error: $error))
             .modifier(BookTourFilter(filter: $tourFilter, isShown: $showsFilter,
                                      sortsByPlace: sorting == .place))
+            .onChange(of: model.wantsNewEntry, initial: true) { _, wanted in
+                guard wanted else { return }
+                model.wantsNewEntry = false
+                newEntry()
+            }
             .task { await model.peakBook.reload() }  // pick up edits made in the Files app
         }
         // Keep destination views mounted so a swipe preserves the entry, draft and search query.

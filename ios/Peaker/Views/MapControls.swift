@@ -35,12 +35,12 @@ struct MapTopControls: View {
             VStack(spacing: 10) {
                 VStack(spacing: 0) {
                     if map.mode == .flat {
-                        pillButton(map.camera.pitch > 80 ? "3D view" : "Flat map", action: toggleTilt) {
+                        pillButton(map.camera.pitch > 80 ? "3D view" : "Flat map", action: { model.tiltMap(flat: map.camera.pitch <= 80) }) {
                             Text(map.camera.pitch > 80 ? "3D" : "2D").font(.headline)
                         }
                         Divider().frame(width: 28)
                     }
-                    pillButton("My position", action: locate) {
+                    pillButton("My position", action: model.showMyPosition) {
                         Image(systemName: "location.fill").font(.title3)
                     }
                     Divider().frame(width: 28)
@@ -48,7 +48,7 @@ struct MapTopControls: View {
                 }
                 .glassEffect(.regular, in: .capsule)
                 if isRotated {
-                    GlassCircleButton(title: "North up", action: northUp) {
+                    GlassCircleButton(title: "North up", action: model.turnMapNorth) {
                         Image(systemName: "location.north.line.fill")
                             .font(.title3)
                             .rotationEffect(.degrees(Double(-heading)))
@@ -70,24 +70,6 @@ struct MapTopControls: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(title)
-    }
-
-    private func toggleTilt() {
-        var camera = model.map.camera
-        camera.pitch = camera.pitch > 80 ? 55 : 90
-        withAnimation(.smooth) { model.map.camera = camera.clamped() }
-    }
-
-    private func northUp() {
-        if model.map.mode == .globe {
-            model.map.globe.heading = 0
-        } else {
-            model.map.camera.heading = 0
-        }
-    }
-
-    private func locate() {
-        if let here = model.currentViewpoint { model.showOnMap(coordinate: here, peakID: nil) }
     }
 }
 

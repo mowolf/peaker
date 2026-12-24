@@ -188,6 +188,15 @@ final class AppModel {
         }
     }
     var bookPath: [BookRoute] = []
+    /// Asks the peak book for a new entry (keyboard shortcut); it resets this.
+    var wantsNewEntry = false
+
+    /// The peak book's search page, at full height.
+    func openBookSearch() {
+        if bookPath.last != .search { bookPath.append(.search) }
+        bookDetent = .full
+    }
+
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
     /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the

@@ -93,6 +93,47 @@ final class PadLayoutUITests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// Shortcuts open what they say, and a trackpad and mouse move the map.
+    @MainActor
+    func testKeyboardAndPointer() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Map style"].waitForExistence(timeout: 30), "map controls missing")
+
+        // ⌥ and two fingers sideways turn the map: the north button shows, and ⌘0 turns it back.
+        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        let north = app.buttons["North up"].firstMatch
+        XCTAssertFalse(north.exists)
+        XCUIElement.perform(withKeyModifiers: .option) { map.scroll(byDeltaX: 200, deltaY: 0) }
+        XCTAssertTrue(north.waitForExistence(timeout: 10), "scrolling with ⌥ didn't turn the map")
+        app.typeKey("0", modifierFlags: .command)
+        XCTAssertTrue(north.waitForNonExistence(timeout: 10), "⌘0 didn't turn the map north")
+
+        // Zooming in turns the globe into the flat map, which has a 2D/3D button.
+        let angle = app.buttons.matching(NSPredicate(format: "label IN {'3D view', 'Flat map'}")).firstMatch
+        for _ in 0..<8 { app.typeKey("-", modifierFlags: .command) }
+        XCTAssertTrue(angle.waitForNonExistence(timeout: 10), "⌘- didn't zoom out to the globe")
+        for _ in 0..<12 where !angle.exists { app.typeKey("+", modifierFlags: .command) }
+        XCTAssertTrue(angle.waitForExistence(timeout: 10), "⌘+ didn't zoom in to the flat map")
+        keepScreenshot("Zoomed in with the keyboard")
+
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.buttons["Back to the map"].waitForExistence(timeout: 10), "⇧⌘F didn't open the finder")
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.buttons["Peak finder"].waitForExistence(timeout: 10), "⇧⌘F didn't go back to the map")
+
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.navigationBars["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "⌘, didn't open Settings")
+        settings.buttons.firstMatch.tap()
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 10))
+
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 10), "⌘F didn't open the search")
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.navigationBars["Entry"].waitForExistence(timeout: 10), "⌘N didn't start an entry")
+        assertStillRunning(app, after: "using the keyboard")
+    }
+
     @MainActor
     private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

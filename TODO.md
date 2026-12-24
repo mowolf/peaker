@@ -465,7 +465,8 @@ Open:
       texts, UI tests on an iPad with screenshots.
 - [ ] **D-2** Look at it on a real iPad: finder with compass and camera, resized windows (window buttons over the finder's
       top bar?), the pickers' sheets.
-- [ ] **D-3** Mouse, trackpad and keyboard: scroll to zoom, tilt without two fingers on the screen, shortcuts.
+- [x] **D-3** Mouse, trackpad and keyboard: the wheel zooms, two fingers move, ⌥ or the right button turns and tilts
+      (`PointerGestures`), shortcuts in the menu bar (`PeakerCommands`).
 - [ ] **D-4** The iPad app on a Mac (Apple silicon); Mac Catalyst only if that isn't good enough.
 - [ ] Before a release: sync tested on two devices (B-17). Once in the App Store, iPad support can't be dropped again.
 

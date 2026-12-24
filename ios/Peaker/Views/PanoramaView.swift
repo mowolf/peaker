@@ -7,6 +7,8 @@ struct PanoramaView: View {
     @Environment(AppModel.self) private var model
     @State private var dragStart: (yaw: Double, pitch: Double, heading: Double, pitchOffset: Double)?
     @State private var zoomStart: Double?
+    /// How far a trackpad has scrolled since its fingers went down.
+    @State private var scrolled = CGSize.zero
     /// Per-result label data and the label rows of the last frame (not observed: no redraws).
     @State private var labelMemory = LabelMemory()
     @State private var labelRows = LabelRows()
@@ -78,6 +80,8 @@ struct PanoramaView: View {
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
                 .simultaneousGesture(zoomGesture)
+                .gesture(scrollGesture(isWheel: true, size: size))
+                .gesture(scrollGesture(isWheel: false, size: size))
                 .onTapGesture(coordinateSpace: .local) { point in
                     if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
                         model.selectedPeak = hit.peak
@@ -275,6 +279,22 @@ struct PanoramaView: View {
         let start: Double = zoomStart ?? 65
         model.hasZoomed = true
         model.setFieldOfView(start / magnification)
+    }
+
+    /// Mouse and trackpad: the wheel (or ⌘) zooms, two fingers turn the view as a drag does.
+    private func scrollGesture(isWheel: Bool, size: CGSize) -> ScrollGesture {
+        ScrollGesture(isWheel: isWheel, onChanged: { action, moved in
+            if action == .zoom {
+                model.zoom(by: ScrollGesture.magnification(moved.height))
+            } else {
+                scrolled.width += moved.width
+                scrolled.height += moved.height
+                handleDrag(translation: scrolled, size: size)
+            }
+        }, onEnded: {
+            scrolled = .zero
+            dragStart = nil
+        })
     }
 
     // MARK: - Drawing
