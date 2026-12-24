@@ -96,25 +96,32 @@ final class PadLayoutUITests: XCTestCase {
     /// Shortcuts open what they say, and a trackpad and mouse move the map.
     @MainActor
     func testKeyboardAndPointer() {
+        continueAfterFailure = true  // the steps don't build on each other: see all that fail
         let app = launch()
         XCTAssertTrue(app.buttons["Map style"].waitForExistence(timeout: 30), "map controls missing")
 
-        // ⌥ and two fingers sideways turn the map: the north button shows, and ⌘0 turns it back.
-        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        let north = app.buttons["North up"].firstMatch
-        XCTAssertFalse(north.exists)
-        XCUIElement.perform(withKeyModifiers: .option) { map.scroll(byDeltaX: 200, deltaY: 0) }
-        XCTAssertTrue(north.waitForExistence(timeout: 10), "scrolling with ⌥ didn't turn the map")
-        app.typeKey("0", modifierFlags: .command)
-        XCTAssertTrue(north.waitForNonExistence(timeout: 10), "⌘0 didn't turn the map north")
-
         // Zooming in turns the globe into the flat map, which has a 2D/3D button.
         let angle = app.buttons.matching(NSPredicate(format: "label IN {'3D view', 'Flat map'}")).firstMatch
-        for _ in 0..<8 { app.typeKey("-", modifierFlags: .command) }
-        XCTAssertTrue(angle.waitForNonExistence(timeout: 10), "⌘- didn't zoom out to the globe")
         for _ in 0..<12 where !angle.exists { app.typeKey("+", modifierFlags: .command) }
         XCTAssertTrue(angle.waitForExistence(timeout: 10), "⌘+ didn't zoom in to the flat map")
         keepScreenshot("Zoomed in with the keyboard")
+
+        // Just inside the flat map: a notch of the wheel goes out to the globe, and one back.
+        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        map.scroll(byDeltaX: 0, deltaY: -100)
+        XCTAssertTrue(angle.waitForNonExistence(timeout: 10), "scrolling up didn't zoom out to the globe")
+        keepScreenshot("Scrolled out")
+        map.scroll(byDeltaX: 0, deltaY: 100)
+        XCTAssertTrue(angle.waitForExistence(timeout: 10), "scrolling down didn't zoom in to the flat map")
+
+        // With ⌥, sideways turns the map: the north button shows, and ⌘0 turns it back.
+        let north = app.buttons["North up"].firstMatch
+        XCTAssertFalse(north.exists)
+        XCUIElement.perform(withKeyModifiers: .option) { map.scroll(byDeltaX: 100, deltaY: 0) }
+        keepScreenshot("Scrolled with ⌥")
+        XCTAssertTrue(north.waitForExistence(timeout: 10), "scrolling with ⌥ didn't turn the map")
+        app.typeKey("0", modifierFlags: .command)
+        XCTAssertTrue(north.waitForNonExistence(timeout: 10), "⌘0 didn't turn the map north")
 
         app.typeKey("f", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.buttons["Back to the map"].waitForExistence(timeout: 10), "⇧⌘F didn't open the finder")
