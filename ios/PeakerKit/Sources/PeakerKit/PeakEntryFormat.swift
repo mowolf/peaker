@@ -180,11 +180,23 @@ extension PeakEntry {
         if let close = inner.lastIndex(of: "]") { inner = String(inner[..<close]) }
         var items: [String] = [], current = ""
         var quote: Character?
+        var escaped = false
         for ch in inner {
             if let q = quote {
                 current.append(ch)
-                if ch == q { quote = nil }
-            } else if ch == "\"" || ch == "'" {
+                if escaped {
+                    escaped = false
+                } else if ch == "\\", q == "\"" {
+                    escaped = true
+                } else if ch == q {
+                    quote = nil
+                }
+            } else if ch == "'", current.first(where: { $0 != " " }) == "'" {
+                // A doubled quote inside a single-quoted item ('O''Brien, Pat').
+                quote = ch
+                current.append(ch)
+            } else if ch == "\"" || ch == "'", current.allSatisfy(\.isWhitespace) {
+                // Only at the start of an item: elsewhere it is part of the text (Pat O'Brien).
                 quote = ch
                 current.append(ch)
             } else if ch == "," {
@@ -415,7 +427,7 @@ extension PeakEntry {
         let needsQuotes = text.isEmpty || text != text.trimmingCharacters(in: .whitespaces)
             || text.contains(": ") || text.hasSuffix(":") || text.contains(" #") || text.contains("\n")
             || (text.unicodeScalars.first.map { special.contains($0) || $0 == "-" || $0 == "?" } ?? false)
-            || (inFlowList && text.contains(","))
+            || (inFlowList && text.contains { ",[]{}".contains($0) })
             || reserved.contains(text.lowercased()) || Double(text) != nil
         guard needsQuotes else { return text }
         let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
@@ -425,6 +437,6 @@ extension PeakEntry {
 
     /// 4478 → "4478", 4478.25 → "4478.3".
     private static func format(_ value: Double, decimals: Int) -> String {
-        value.rounded() == value ? String(Int(value)) : String(format: "%.\(decimals)f", value)
+        value.rounded() == value && abs(value) < 1e15 ? String(Int(value)) : String(format: "%.\(decimals)f", value)
     }
 }

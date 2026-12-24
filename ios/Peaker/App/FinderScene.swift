@@ -229,8 +229,9 @@ final class FinderScene {
         }
     }
 
+    /// A build ended. Not a cancelled one: who cancelled it may have started another for the same key already.
     private func finish(_ key: Key) {
-        guard requested == key else { return }
+        guard !Task.isCancelled, requested == key else { return }
         requested = nil
         task = nil
         if layers?.key != key { isUnproven = false }  // nothing was built

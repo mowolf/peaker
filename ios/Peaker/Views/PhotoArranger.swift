@@ -35,37 +35,37 @@ struct PhotoArranger: View {
     }
 
     private func cell(_ url: URL, index: Int) -> some View {
-        Button {
-            onOpen(index)
-        } label: {
-            PhotoThumbnail(url: url)
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 12))
-                .contentShape([.interaction, .dragPreview], .rect(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .onDrag {
-            dragged = url
-            // Only for this app, and of a type that no text field takes.
-            let item = NSItemProvider()
-            item.registerDataRepresentation(forTypeIdentifier: UTType.data.identifier, visibility: .ownProcess) { done in
-                done(Data(), nil)
-                return nil
+        // A tap gesture, not a `Button`: a button's own handling of the touch can keep the drag from starting.
+        PhotoThumbnail(url: url)
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(.rect(cornerRadius: 12))
+            .contentShape([.interaction, .dragPreview], .rect(cornerRadius: 12))
+            .onTapGesture { onOpen(index) }
+            .onDrag {
+                dragged = url
+                // Only for this app, and of a type that no text field takes.
+                let item = NSItemProvider()
+                item.registerDataRepresentation(forTypeIdentifier: UTType.data.identifier, visibility: .ownProcess) { done in
+                    done(Data(), nil)
+                    return nil
+                }
+                return item
             }
-            return item
-        }
-        .accessibilityLabel("Photo \(index + 1) of \(urls.count)")
-        .accessibilityIdentifier("entry.photo.\(url.lastPathComponent)")
-        .accessibilityActions {
-            if index > 0 {
-                Button("Move Earlier") { onMoveAnimated(index, index - 1) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen(index) }
+            .accessibilityLabel("Photo \(index + 1) of \(urls.count)")
+            .accessibilityIdentifier("entry.photo.\(url.lastPathComponent)")
+            .accessibilityActions {
+                if index > 0 {
+                    Button("Move Earlier") { onMoveAnimated(index, index - 1) }
+                }
+                if index < urls.count - 1 {
+                    Button("Move Later") { onMoveAnimated(index, index + 1) }
+                }
             }
-            if index < urls.count - 1 {
-                Button("Move Later") { onMoveAnimated(index, index + 1) }
-            }
-        }
-        .overlay(alignment: .topTrailing) { menu(index: index) }
-        .onDrop(of: [.data], delegate: PhotoDrop(target: url, dragged: $dragged, move: move))
+            .overlay(alignment: .topTrailing) { menu(index: index) }
+            .onDrop(of: [.data], delegate: PhotoDrop(target: url, dragged: $dragged, move: move))
     }
 
     private func menu(index: Int) -> some View {

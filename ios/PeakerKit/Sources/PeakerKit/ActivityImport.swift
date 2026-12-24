@@ -124,7 +124,7 @@ public struct Activity: Sendable {
         self.source = source; self.name = name; self.kind = kind; self.track = track; self.origin = origin
     }
 
-    public var start: Date? { track.points.lazy.compactMap(\.time).first }
+    public var start: Date? { track.start }
 }
 
 public enum ActivityFile {
@@ -344,9 +344,9 @@ public enum HistoryImport {
         public var points: Int
 
         public init(_ track: Track) {
-            start = track.points.lazy.compactMap(\.time).first
+            start = track.start
             length = HistoryImport.length(track)
-            points = track.points.count
+            points = track.pointCount
         }
 
         public init(start: Date?, length: Double, points: Int) {

@@ -102,7 +102,7 @@ struct HutPickerView: View {
         let trackURL = trackPath.map { model.peakBook.trackURL($0) }
         let found = await Task.detached(priority: .userInitiated) { () -> ([HutInfo], [HutInfo]) in
             var onTrack: [HutInfo] = []
-            if let trackURL, let data = try? Data(contentsOf: trackURL), let track = try? TrackParser.parse(data) {
+            if let trackURL, let data = try? Data(contentsOf: trackURL), let track = try? ActivityFile.parse(data) {
                 onTrack = HutsAlongTrack.find(track, in: databases)
             }
             var seen = Set(onTrack.map(\.id))

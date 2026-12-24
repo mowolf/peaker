@@ -82,10 +82,10 @@ public struct LandCoverTile: Sendable {
         classes.withUnsafeBufferPointer { src in
             for row in 0..<r {
                 for col in 0..<c {
-                    for k in 0..<counts.count where counts[k] != 0 { counts[k] = 0 }
                     var best: UInt8 = 0, bestCount = 0
-                    for y in (row * step)..<min(rows, (row + 1) * step) {
-                        for x in (col * step)..<min(cols, (col + 1) * step) {
+                    let ys = (row * step)..<min(rows, (row + 1) * step), xs = (col * step)..<min(cols, (col + 1) * step)
+                    for y in ys {
+                        for x in xs {
                             let v = src[y * cols + x]
                             guard v != 0 else { continue }
                             counts[Int(v)] += 1
@@ -94,6 +94,7 @@ public struct LandCoverTile: Sendable {
                             }
                         }
                     }
+                    for y in ys { for x in xs { counts[Int(src[y * cols + x])] = 0 } }
                     out[row * c + col] = best
                 }
             }

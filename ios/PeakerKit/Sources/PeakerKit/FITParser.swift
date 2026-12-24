@@ -83,7 +83,7 @@ public enum FITParser {
                 var timestamp: UInt32?
                 if let last = lastTimestamp {
                     var t = (last & ~UInt32(0x1F)) + offset
-                    if offset < (last & 0x1F) { t += 0x20 }
+                    if offset < (last & 0x1F) { t &+= 0x20 }
                     timestamp = t
                     lastTimestamp = t
                 }
@@ -137,7 +137,8 @@ public enum FITParser {
             var o = i
             for field in def.fields {
                 if field.number == 253, field.size == 4 {
-                    lastTimestamp = UInt32(truncatingIfNeeded: uint(b, o, 4, def.bigEndian))
+                    let value = uint(b, o, 4, def.bigEndian)
+                    if value != 0xFFFF_FFFF { lastTimestamp = UInt32(truncatingIfNeeded: value) }
                 }
                 o += field.size
             }

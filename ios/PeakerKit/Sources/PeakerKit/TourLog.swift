@@ -197,22 +197,30 @@ public struct Difficulty: Sendable, Equatable {
     /// Read a stored grade: "SAC T4", "via ferrata b", or an unambiguous bare grade ("T4", "WT3"); else free text.
     public init(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespaces)
-        for scale in DifficultyScale.allCases.sorted(by: { $0.prefix.count > $1.prefix.count }) {
-            guard t.lowercased().hasPrefix(scale.prefix.lowercased() + " ") else { continue }
-            let rest = t.dropFirst(scale.prefix.count + 1).trimmingCharacters(in: .whitespaces)
-            if let grade = scale.grades.first(where: { $0.lowercased() == rest.lowercased() }) {
-                self.init(scale: scale, grade: grade)
+        let lower = t.lowercased()
+        for entry in Self.table where lower.hasPrefix(entry.prefix) {
+            let rest = lower.dropFirst(entry.prefix.count).trimmingCharacters(in: .whitespaces)
+            if let grade = entry.grades[rest] {
+                self.init(scale: entry.scale, grade: grade)
                 return
             }
         }
-        for scale in [DifficultyScale.hiking, .snowshoe] {
-            if let grade = scale.grades.first(where: { $0.lowercased() == t.lowercased() }) {
-                self.init(scale: scale, grade: grade)
+        for entry in Self.table where entry.scale == .hiking || entry.scale == .snowshoe {
+            if let grade = entry.grades[lower] {
+                self.init(scale: entry.scale, grade: grade)
                 return
             }
         }
         self.init(scale: nil, grade: t)
     }
+
+    /// The scales by their lowercased prefix (longest first), with their grades by the lowercased one. Made once: the
+    /// peak book reads the grades of every entry each time it filters.
+    private static let table: [(scale: DifficultyScale, prefix: String, grades: [String: String])] =
+        DifficultyScale.allCases.sorted { $0.prefix.count > $1.prefix.count }.map { scale in
+            (scale, scale.prefix.lowercased() + " ",
+             Dictionary(scale.grades.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first }))
+        }
 
     /// As stored in the file.
     public var text: String { scale.map { "\($0.prefix) \(grade)" } ?? grade }
@@ -244,11 +252,11 @@ public enum TourValues {
     public static func minutes(_ text: String) -> Int? {
         let t = text.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: ",", with: ".")
         if let m = t.firstMatch(of: /^(\d+):(\d{1,2})(?::\d{1,2})?$/) {
-            guard let h = Int(m.1), let min = Int(m.2), min < 60 else { return nil }
+            guard let h = Int(m.1), h < 100_000, let min = Int(m.2), min < 60 else { return nil }
             return h * 60 + min
         }
         if let m = t.firstMatch(of: /^(\d+(?:\.\d+)?)\s*(?:h|std|hours?)\s*(?:(\d{1,2})\s*(?:m|min|minutes?)?)?$/) {
-            guard let h = Double(m.1) else { return nil }
+            guard let h = Double(m.1), h < 100_000 else { return nil }
             let extra = m.2.flatMap { Int($0) } ?? 0
             return Int((h * 60).rounded()) + extra
         }

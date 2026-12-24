@@ -645,10 +645,11 @@ final class MapModel {
         install(step, entity: entity)
     }
 
-    /// A build ended (not cancelled): start the request queued behind it.
+    /// A build ended: start the request queued behind it. Not a cancelled one: who cancelled it may have started another
+    /// for the same request already.
     private func finish(_ request: MapTerrain.Request, installed: Bool) {
         let level = request.level
-        guard requested[level] == request else { return }
+        guard !Task.isCancelled, requested[level] == request else { return }
         // A failed upload must remain retryable and must not cut a hole in the other layer.
         if !installed { requested[level] = nil }
         tasks[level] = nil

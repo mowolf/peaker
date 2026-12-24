@@ -44,9 +44,14 @@ final class PeakBook {
     private(set) var unreadable: [String] = []
 
     let folder: URL
-    @ObservationIgnored private var databases: [URL] = []
+    /// The installed peak databases. An updated country keeps its file name, so the packs' version belongs to it.
+    private struct Databases: Equatable {
+        var urls: [URL] = []
+        var version = 0
+    }
+    @ObservationIgnored private var databases = Databases()
     /// The databases `entries` were matched against; a reload with others matches every entry again.
-    @ObservationIgnored private var matchedWith: [URL]?
+    @ObservationIgnored private var matchedWith: Databases?
     /// Entries saved with edited peaks: matched properly at the next reload (their file didn't change since).
     @ObservationIgnored private var unmatched: Set<String> = []
     @ObservationIgnored private var generation = 0
@@ -60,9 +65,11 @@ final class PeakBook {
     // MARK: - Loading
 
     /// Peak databases to match entries against (call when the installed packs change).
-    func setDatabases(_ urls: [URL]) async {
-        guard urls != databases else { return }
-        databases = urls
+    /// - Parameter version: `PackStore.version`.
+    func setDatabases(_ urls: [URL], version: Int) async {
+        let new = Databases(urls: urls, version: version)
+        guard new != databases else { return }
+        databases = new
         await reload()
     }
 
@@ -89,7 +96,7 @@ final class PeakBook {
                          uniquingKeysWith: { first, _ in first })
             : [:]
         let loaded = await Task.detached(priority: .utility) {
-            Self.load(folder, known: known, databases: databases)
+            Self.load(folder, known: known, databases: databases.urls)
         }.value
         guard current == generation else { return false }  // a newer reload or a write happened meanwhile
         matchedWith = databases

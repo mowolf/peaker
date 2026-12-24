@@ -169,10 +169,10 @@ public enum RichText {
 
     /// The kind of line and the style text typed at `location` gets.
     public static func typing(at location: Int, in text: NSAttributedString) -> (block: RichBlock, style: InlineStyle) {
-        let lines = lines(text)
         let p = position(location, in: text)
-        guard p.line < lines.count else { return (.body, []) }
-        let line = lines[p.line]
+        let ranges = lineRanges(text)
+        guard p.line < ranges.count else { return (.body, []) }
+        let line = read(text, ranges[p.line]).line
         var style: InlineStyle = []
         var offset = 0
         for run in line.runs where !run.raw {
@@ -489,7 +489,7 @@ extension RichText {
     public static func checkboxLocation(near location: Int, in text: NSAttributedString) -> Int? {
         let ranges = lineRanges(text)
         guard let index = ranges.firstIndex(where: { location >= $0.location && location <= NSMaxRange($0) }),
-              case .check = lines(text)[index].block else { return nil }
+              case .check = read(text, ranges[index]).line.block else { return nil }
         return ranges[index].location
     }
 }

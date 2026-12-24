@@ -82,6 +82,7 @@ final class PeakPortraits {
         defer { isRendering = false }
         while !queue.isEmpty {
             let (key, coordinate) = queue.removeFirst()
+            guard images[key] == nil else { continue }  // asked for again while it was being drawn
             let snapshot = packs.snapshot()
             let version = packs.version
             let server = packs.baseURL.map { Server(v1: $0.appendingPathComponent("v1"),

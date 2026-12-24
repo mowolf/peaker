@@ -178,7 +178,6 @@ public struct MapStyle: Sendable {
         // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
         let smooth = lines && contourOpacity > 0
             ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : []
-        let water8 = Int(LandCoverClass.water.rawValue)
         if Task.isCancelled { return out }
         let classes = cover ?? [], hasCover = cover != nil
         // Rows in parallel, each writing only its own pixels, reading plain buffers: no reference counting per
@@ -186,55 +185,13 @@ public struct MapStyle: Sendable {
         grid.heights.withUnsafeBufferPointer { heights in paint.withUnsafeBufferPointer { paint in
         classes.withUnsafeBufferPointer { classes in smooth.withUnsafeBufferPointer { smooth in
         tints.withUnsafeBufferPointer { stops in
-            nonisolated(unsafe) let (heights, paint, classes, smooth, stops) = (heights, paint, classes, smooth, stops)
-            @inline(__always) func height(_ row: Int, _ col: Int) -> Float {
-                heights[min(max(row, 0), hgt - 1) * w + min(max(col, 0), w - 1)]
-            }
-            Parallel.writeRows(&out, rows: hgt) { rows, out in
+            nonisolated(unsafe) let pixels = Pixels(width: w, height: hgt, cell: cell, exaggeration: exaggeration,
+                                                    flatShade: flatShade, heights: heights, paint: paint,
+                                                    classes: hasCover ? classes : nil, smooth: smooth, stops: stops)
+            Parallel.writeRows(&out, rows: hgt) { (rows: Range<Int>, out: UnsafeMutableBufferPointer<UInt8>) in
                 for row in rows {
                     for col in 0..<w {
-                        let h = heights[row * w + col]
-                        var c: (r: Float, g: Float, b: Float)
-                        if h.isNaN {
-                            c = noData
-                        } else if h <= 0.5 {
-                            c = water
-                        } else {
-                            c = Self.tint(h, stops: stops, noData: noData)
-                            let dzdx = (height(row, col + 1) - height(row, col - 1)) / (2 * cell) * exaggeration
-                            let dzdy = (height(row - 1, col) - height(row + 1, col)) / (2 * cell) * exaggeration
-                            if hasCover {
-                                // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m
-                                // cells don't show as steps on the finer texture.
-                                let i = row * w + col
-                                // Lakes are flat: "water" on a slope is deep shadow the satellite took for water
-                                // (north faces, glaciers); there the height tint shows instead.
-                                let sloped = !(hypot(dzdx, dzdy) / exaggeration < 0.1)
-                                @inline(__always) func kind(_ j: Int) -> Int {
-                                    let k = Int(classes[j])
-                                    return sloped && k == water8 ? 0 : k
-                                }
-                                let k = kind(i)
-                                let kw = kind(col > 0 ? i - 1 : i), ke = kind(col + 1 < w ? i + 1 : i)
-                                let kn = kind(row > 0 ? i - w : i), ks = kind(row + 1 < hgt ? i + w : i)
-                                let m = paint[k] * 0.4 + (paint[kw] + paint[ke] + paint[kn] + paint[ks]) * 0.15
-                                let a = m.w
-                                c = (c.r * (1 - a) + m.x, c.g * (1 - a) + m.y, c.b * (1 - a) + m.z)
-                            }
-                            if !dzdx.isNaN && !dzdy.isNaN {
-                                // Relative to flat ground, so plains keep their tint; shadows darken, lit slopes
-                                // brighten.
-                                let s = Self.shade(dzdx: dzdx, dzdy: dzdy) / flatShade
-                                let factor = 1 + (s - 1) * shading * 0.6
-                                c = (c.r * factor, c.g * factor, c.b * factor)
-                            }
-                            if !smooth.isEmpty, let strength = contour(at: row * w + col, col: col, row: row,
-                                                                       smooth: smooth, width: w, height: hgt) {
-                                let a = contourOpacity * strength
-                                c = (c.r + (contourColor.r - c.r) * a, c.g + (contourColor.g - c.g) * a,
-                                     c.b + (contourColor.b - c.b) * a)
-                            }
-                        }
+                        let c = color(row, col, pixels)
                         let i = (row * w + col) * 4
                         out[i] = UInt8(max(0, min(255, c.r * 255)))
                         out[i + 1] = UInt8(max(0, min(255, c.g * 255)))
@@ -244,6 +201,68 @@ public struct MapStyle: Sendable {
             }
         } } } } }
         return out
+    }
+
+    /// What `color(_:_:_:)` reads, as plain buffers.
+    private struct Pixels {
+        let width: Int, height: Int
+        let cell: Float, exaggeration: Float, flatShade: Float
+        let heights: UnsafeBufferPointer<Float>
+        let paint: UnsafeBufferPointer<SIMD4<Float>>
+        /// Land cover; nil without.
+        let classes: UnsafeBufferPointer<UInt8>?
+        /// Smoothed heights for the contours; empty without.
+        let smooth: UnsafeBufferPointer<Float>
+        let stops: UnsafeBufferPointer<Stop>
+
+        /// The height at a pixel, at the edge that of the nearest one.
+        @inline(__always) func at(_ row: Int, _ col: Int) -> Float {
+            heights[min(max(row, 0), height - 1) * width + min(max(col, 0), width - 1)]
+        }
+    }
+
+    /// One pixel: height tint, land cover, shading, contours.
+    @inline(__always)
+    private func color(_ row: Int, _ col: Int, _ p: Pixels) -> (r: Float, g: Float, b: Float) {
+        let i = row * p.width + col
+        let h = p.heights[i]
+        if h.isNaN { return noData }
+        if h <= 0.5 { return water }
+        var c: (r: Float, g: Float, b: Float) = Self.tint(h, stops: p.stops, noData: noData)
+        let dzdx = (p.at(row, col + 1) - p.at(row, col - 1)) / (2 * p.cell) * p.exaggeration
+        let dzdy = (p.at(row - 1, col) - p.at(row + 1, col)) / (2 * p.cell) * p.exaggeration
+        if let classes = p.classes {
+            // The pixel's class (weight 0.4) and its four neighbours' (0.15 each), so the 30–90 m cells don't show as
+            // steps on the finer texture.
+            // Lakes are flat: "water" on a slope is deep shadow the satellite took for water (north faces,
+            // glaciers); there the height tint shows instead.
+            let sloped = !(hypot(dzdx, dzdy) / p.exaggeration < 0.1)
+            let water8 = Int(LandCoverClass.water.rawValue)
+            @inline(__always) func paint(_ j: Int) -> SIMD4<Float> {
+                let k = Int(classes[j])
+                return p.paint[sloped && k == water8 ? 0 : k]
+            }
+            let west = paint(col > 0 ? i - 1 : i), east = paint(col + 1 < p.width ? i + 1 : i)
+            let north = paint(row > 0 ? i - p.width : i), south = paint(row + 1 < p.height ? i + p.width : i)
+            let around: SIMD4<Float> = west + east + north + south
+            let m: SIMD4<Float> = paint(i) * 0.4 + around * 0.15
+            let rest = 1 - m.w
+            c = (c.r * rest + m.x, c.g * rest + m.y, c.b * rest + m.z)
+        }
+        if !dzdx.isNaN && !dzdy.isNaN {
+            // Relative to flat ground, so plains keep their tint; shadows darken, lit slopes brighten.
+            let s = Self.shade(dzdx: dzdx, dzdy: dzdy) / p.flatShade
+            let factor = 1 + (s - 1) * shading * 0.6
+            c = (c.r * factor, c.g * factor, c.b * factor)
+        }
+        if !p.smooth.isEmpty, let strength = contour(at: i, col: col, row: row, smooth: p.smooth, width: p.width,
+                                                     height: p.height) {
+            let a = contourOpacity * strength
+            c.r += (contourColor.r - c.r) * a
+            c.g += (contourColor.g - c.g) * a
+            c.b += (contourColor.b - c.b) * a
+        }
+        return c
     }
 
     /// `tint(_:)` from a plain buffer of the stops.

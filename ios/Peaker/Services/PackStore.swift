@@ -347,6 +347,7 @@ final class PackStore {
         do {
             let pack = try await downloadPack(entry, v1: baseURL.appendingPathComponent("v1"),
                                               allowsMobileData: allowsMobileData)
+            try Task.checkCancellation()
             finishInstall(pack)
         } catch {
             // Tiles fetched so far stay on disk (with their checksums), so trying again right away resumes.
@@ -487,6 +488,7 @@ final class PackStore {
     }
 
     func remove(_ code: String) {
+        cancelInstall(code)  // an update under way would bring the country back
         guard let pack = installed.first(where: { $0.code == code }) else { return }
         deleteTiles(ledger.removable(after: code))
         installed.removeAll { $0.code == code }

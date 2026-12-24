@@ -114,6 +114,7 @@ public enum TileCodec {
         guard h.codec == 1 else { throw TileDecodingError.unsupportedCodec(h.codec) }
         guard h.predictor == 1, h.layout == 1 else { throw TileDecodingError.unsupportedLayout }
         guard data.count >= headerSize + h.payloadLength else { throw TileDecodingError.truncated }
+        guard h.rows >= 2, h.cols >= 2 else { throw TileDecodingError.unsupportedLayout }
         let start = data.startIndex + headerSize
         let payload = data.subdata(in: start..<(start + h.payloadLength))
         let n = h.rows * h.cols

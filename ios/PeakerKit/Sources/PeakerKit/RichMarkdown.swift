@@ -145,7 +145,7 @@ public enum RichMarkdown {
             buffer = ""
         }
         func has(_ s: [Character], at i: Int) -> Bool {
-            i >= 0 && i + s.count <= c.count && Array(c[i..<(i + s.count)]) == s
+            i >= 0 && i + s.count <= c.count && c[i..<(i + s.count)].elementsEqual(s)
         }
         func isSpace(_ i: Int) -> Bool { i < 0 || i >= c.count || c[i].isWhitespace }
         func isWord(_ i: Int) -> Bool { i >= 0 && i < c.count && (c[i].isLetter || c[i].isNumber) }

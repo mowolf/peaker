@@ -29,17 +29,20 @@ public struct Track: Sendable, Equatable {
         self.segments = segments.filter { !$0.isEmpty }
     }
 
+    /// All points, as a new array: for a count, the start or the bounds use the properties below.
     public var points: [Point] { segments.flatMap { $0 } }
+    public var pointCount: Int { segments.reduce(0) { $0 + $1.count } }
+    /// The first recorded time.
+    public var start: Date? { segments.lazy.joined().lazy.compactMap(\.time).first }
     public var isEmpty: Bool { segments.isEmpty }
     /// Every point has a recorded elevation.
-    public var hasElevations: Bool { !isEmpty && points.allSatisfy { $0.elevation != nil } }
+    public var hasElevations: Bool { !isEmpty && segments.allSatisfy { $0.allSatisfy { $0.elevation != nil } } }
 
     public var bounds: GeoBox? {
-        let p = points
-        guard let first = p.first else { return nil }
+        guard let first = segments.first?.first else { return nil }
         var box = GeoBox(south: first.coordinate.latitude, north: first.coordinate.latitude,
                          west: first.coordinate.longitude, east: first.coordinate.longitude)
-        for q in p {
+        for q in segments.lazy.joined() {
             box.south = min(box.south, q.coordinate.latitude); box.north = max(box.north, q.coordinate.latitude)
             box.west = min(box.west, q.coordinate.longitude); box.east = max(box.east, q.coordinate.longitude)
         }
@@ -230,6 +233,11 @@ public enum TrackParser {
             name.split(separator: ":").last.map(String.init) ?? name
         }
 
+        /// A number; nil also for "NaN", which some apps write where there is no height.
+        private static func finite(_ text: some StringProtocol) -> Double? {
+            Double(text).flatMap { $0.isFinite ? $0 : nil }
+        }
+
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String] = [:]) {
             let el = Self.local(elementName)
@@ -270,14 +278,14 @@ public enum TrackParser {
             let parent = stack.last.map(Self.local)
             switch el {
             case "ele" where point != nil:
-                point?.elevation = Double(value)
+                point?.elevation = Self.finite(value)
             case "time" where point != nil:
                 point?.time = TrackParser.date(value)
             case "type" where parent == "trk" && type == nil:
                 if !value.isEmpty { type = value }
             case "LatitudeDegrees" where tcxPoint != nil: tcxPoint?.lat = Double(value)
             case "LongitudeDegrees" where tcxPoint != nil: tcxPoint?.lon = Double(value)
-            case "AltitudeMeters" where tcxPoint != nil: tcxPoint?.ele = Double(value)
+            case "AltitudeMeters" where tcxPoint != nil: tcxPoint?.ele = Self.finite(value)
             case "Time" where tcxPoint != nil: tcxPoint?.time = TrackParser.date(value)
             case "Trackpoint":
                 // Points without a position (heart rate only, e.g. a pause indoors) are left out.
@@ -305,7 +313,7 @@ public enum TrackParser {
             case "when":
                 whens.append(TrackParser.date(value))
             case "coord":
-                let parts = value.split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
+                let parts = value.split(whereSeparator: \.isWhitespace).compactMap(Self.finite)
                 if parts.count >= 2, (-90...90).contains(parts[1]), (-180...180).contains(parts[0]) {
                     coords.append(Track.Point(coordinate: GeoCoordinate(latitude: parts[1], longitude: parts[0]),
                                               elevation: parts.count > 2 ? parts[2] : nil))
@@ -327,7 +335,7 @@ public enum TrackParser {
         /// means "clamped to ground" (no data), not sea level.
         private static func kmlCoordinates(_ text: String) -> [Track.Point] {
             var points = text.split(whereSeparator: \.isWhitespace).compactMap { tuple -> Track.Point? in
-                let parts = tuple.split(separator: ",").compactMap { Double($0) }
+                let parts = tuple.split(separator: ",").compactMap(Self.finite)
                 guard parts.count >= 2, (-90...90).contains(parts[1]), (-180...180).contains(parts[0]) else { return nil }
                 return Track.Point(coordinate: GeoCoordinate(latitude: parts[1], longitude: parts[0]),
                                    elevation: parts.count > 2 ? parts[2] : nil)

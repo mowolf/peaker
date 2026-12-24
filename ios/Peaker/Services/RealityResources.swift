@@ -65,7 +65,9 @@ enum RealityResources {
     /// Halve the image again and again down to 1×1, each pixel the mean of the four below it.
     @concurrent
     private static func mipChain(_ pixels: [UInt8], width: Int, height: Int) async -> MipChain {
-        var bytes = pixels
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(pixels.count / 3 * 4 + 64)  // all levels together: a third more
+        bytes += pixels
         var levels = [MipChain.Level(offset: 0, width: width, height: height)]
         var previous = pixels, w = width, h = height
         while w > 1 || h > 1 {

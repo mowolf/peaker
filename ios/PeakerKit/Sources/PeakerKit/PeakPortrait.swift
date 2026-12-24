@@ -237,16 +237,19 @@ public enum PeakPortrait {
         return Image(width: out, height: out, rgba: rgba)
     }
 
+    private typealias Color = (Double, Double, Double)
+    private static let snow: Color = (0.95, 0.97, 1.0), rock: Color = (0.62, 0.58, 0.56), meadow: Color = (0.55, 0.76, 0.38)
+    private static let forest: Color = (0.27, 0.55, 0.30), scree: Color = (0.72, 0.68, 0.62)
+
+    private static func mix(_ a: Color, _ b: Color, _ t: Double) -> Color {
+        let t = min(1, max(0, t))
+        return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+    }
+
     /// Ground colour of a land cover class (`LandCoverClass` raw value), in the same palette as `ground(height:…)`;
     /// cliffs show rock whatever the class. nil for no data.
     static func ground(_ kind: UInt8, slope: Double) -> (Double, Double, Double)? {
         guard let kind = LandCoverClass(rawValue: kind), kind != .none else { return nil }
-        let snow = (0.95, 0.97, 1.0), rock = (0.62, 0.58, 0.56), meadow = (0.55, 0.76, 0.38)
-        let forest = (0.27, 0.55, 0.30), scree = (0.72, 0.68, 0.62)
-        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (Double, Double, Double) {
-            let t = min(1, max(0, t))
-            return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
-        }
         let steep = min(1, max(0, (slope - 38) / 14))
         let c: (Double, Double, Double)
         switch kind {
@@ -269,12 +272,6 @@ public enum PeakPortrait {
     /// Ground colour by height (alpine zones) and slope: snow above the snow line, grey rock where steep or
     /// high, meadow, forest in the valleys.
     static func ground(height: Double, slope: Double, top: Double) -> (Double, Double, Double) {
-        let snow = (0.95, 0.97, 1.0), rock = (0.62, 0.58, 0.56), meadow = (0.55, 0.76, 0.38)
-        let forest = (0.27, 0.55, 0.30), scree = (0.72, 0.68, 0.62)
-        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ t: Double) -> (Double, Double, Double) {
-            let t = min(1, max(0, t))
-            return (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
-        }
         // Alpine summits below the real snow line keep a little snow on their very top, which reads as
         // "mountain"; hills don't.
         let snowLine = top > 2_000 ? min(2_900, top - 150) : .infinity

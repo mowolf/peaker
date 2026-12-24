@@ -341,8 +341,10 @@ public enum HorizonEngine {
         func continuation(_ previous: RawRidgePoint, _ next: RawRidgePoint) -> Double? {
             let dPrev = distances[previous.sample], d = distances[next.sample]
             let rel = abs(dPrev - d) / max(d, dPrev)
+            // The distance first: it rules out nearly every pair without the two arctangents.
+            guard rel <= 0.08 || abs(dPrev - d) <= 250 else { return nil }
             let dAlt = abs(altitude(previous) - altitude(next))
-            guard rel <= 0.08 || abs(dPrev - d) <= 250, dAlt <= 0.6 else { return nil }
+            guard dAlt <= 0.6 else { return nil }
             return rel + dAlt / 2
         }
 
@@ -363,6 +365,7 @@ public enum HorizonEngine {
                 if best >= 0 {
                     used[best] = true
                     var o = open[best]
+                    open[best].points = []  // only one owner, so appending doesn't copy the whole line
                     o.points.append(point)
                     o.skylineCount += p.skyline ? 1 : 0
                     o.last = p

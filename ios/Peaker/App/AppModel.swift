@@ -251,7 +251,7 @@ final class AppModel {
             let found = await Task.detached(priority: .userInitiated) { () -> (start: GeoCoordinate, span: Double)? in
                 guard let data = try? Data(contentsOf: url),
                       let track = try? ActivityFile.parse(data).withoutJumps(),
-                      let start = track.points.first?.coordinate, let b = track.bounds else { return nil }
+                      let start = track.segments.first?.first?.coordinate, let b = track.bounds else { return nil }
                 let span = Geo.distance(GeoCoordinate(latitude: b.south, longitude: b.west),
                                         GeoCoordinate(latitude: b.north, longitude: b.east))
                 return (start, span)
@@ -422,7 +422,7 @@ final class AppModel {
     /// Packs were installed or removed: recompute the view and re-match the peak book.
     func packsChanged() {
         Task { await recompute() }
-        Task { await peakBook.setDatabases(packs.snapshot().peakDatabases) }
+        Task { await peakBook.setDatabases(packs.snapshot().peakDatabases, version: packs.version) }
     }
 
     /// The peak picked in search: highlighted in the view, with a marker at the screen edge while it is off screen.
@@ -449,7 +449,6 @@ final class AppModel {
         pickViewpoint(peak.coordinate)
     }
 
-    /// After a recompute: the target's new direction, or no target if it is no longer visible from here.
     /// After a recompute: the target's new direction when it is visible; a peak found although it isn't
     /// visible (too far, hidden) keeps its direction from where it was searched.
     func refreshSearchTarget() {
@@ -600,7 +599,7 @@ final class AppModel {
         setActive(screen == .finder)  // sensors run only in the peak finder (the app starts on the map)
         // Catalog and first view at the same time (the catalog only needs the network).
         async let catalog: Void = packs.refreshCatalog()
-        async let book: Void = peakBook.setDatabases(packs.snapshot().peakDatabases)
+        async let book: Void = peakBook.setDatabases(packs.snapshot().peakDatabases, version: packs.version)
         await recompute(force: true)
         await catalog
         await book

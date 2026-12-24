@@ -448,7 +448,7 @@ struct BookRow: View {
     private var peaksText: String {
         if let title = stored.entry.title { return title }
         let names = stored.entry.peaks.map(\.displayName)
-        if names.isEmpty { return stored.fileName.replacingOccurrences(of: ".md", with: "") }
+        if names.isEmpty { return stored.stem }
         return names.joined(separator: " · ")
     }
 

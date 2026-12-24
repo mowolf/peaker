@@ -18,27 +18,7 @@ public enum Globe {
 
     /// Sphere mesh: `columns` × `rows` cells, vertices duplicated along the date line so the texture wraps.
     public static func mesh(columns: Int = 256, rows: Int = 128) -> TerrainMesh {
-        var positions: [SIMD3<Float>] = [], normals: [SIMD3<Float>] = [], uvs: [SIMD2<Float>] = []
-        for r in 0...rows {
-            let lat = 90 - 180 * Double(r) / Double(rows)
-            for c in 0...columns {
-                let lon = -180 + 360 * Double(c) / Double(columns)
-                let n = direction(latitude: lat, longitude: lon)
-                positions.append(n * radius)
-                normals.append(n)
-                uvs.append(SIMD2(Float(c) / Float(columns), Float(r) / Float(rows)))
-            }
-        }
-        var indices: [UInt32] = []
-        let w = UInt32(columns + 1)
-        for r in 0..<UInt32(rows) {
-            for c in 0..<UInt32(columns) {
-                let i = r * w + c, right = i + 1, below = i + w, diagonal = below + 1
-                // Counter-clockwise seen from outside.
-                indices += [i, below, right, right, below, diagonal]
-            }
-        }
-        return TerrainMesh(positions: positions, normals: normals, uvs: uvs, indices: indices)
+        patchMesh(west: -180, south: -90, east: 180, north: 90, columns: columns, rows: rows, lift: 0)
     }
 }
 
@@ -64,6 +44,7 @@ public extension Globe {
         for r in 0..<UInt32(rows) {
             for c in 0..<UInt32(columns) {
                 let i = r * w + c, right = i + 1, below = i + w, diagonal = below + 1
+                // Counter-clockwise seen from outside.
                 indices += [i, below, right, right, below, diagonal]
             }
         }

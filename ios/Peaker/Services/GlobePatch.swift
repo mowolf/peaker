@@ -34,7 +34,7 @@ struct GlobePatch: Sendable {
         let west = key.center.longitude - halfLon, east = key.center.longitude + halfLon
         func lat(_ r: Int) -> Double { north - (Double(r) + 0.5) / Double(n) * (north - south) }
         func lon(_ c: Int) -> Double { west + (Double(c) + 0.5) / Double(n) * (east - west) }
-        func wrapped(_ l: Double) -> Double { l > 180 ? l - 360 : l < -180 ? l + 360 : l }
+        func wrapped(_ l: Double) -> Double { l >= 180 ? l - 360 : l < -180 ? l + 360 : l }
 
         var heights = [Float](repeating: .nan, count: n * n)
         var cover = [UInt8](repeating: 0, count: n * n)

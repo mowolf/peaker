@@ -50,8 +50,8 @@ public struct Waterway: Sendable, Equatable {
             var complete = true
             for _ in 0..<n {
                 guard let dx = signed(), let dy = signed() else { complete = false; break }
-                x += dx
-                y += dy
+                x &+= dx  // a damaged step must not overflow
+                y &+= dy
                 if keep { points.append(SIMD2(Double(x) * scale, Double(y) * scale)) }
             }
             guard complete else { break }

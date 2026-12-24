@@ -105,14 +105,15 @@ public struct ZipArchive: Sendable {
         // ZIP64: the locator just before the EOCD points to the ZIP64 EOCD with the full values.
         if (count == 0xFFFF || directory == 0xFFFF_FFFF), eocd >= 20, data.le32(eocd - 20) == 0x0706_4B50 {
             let z = data.le64(eocd - 20 + 8)
-            guard z >= 0, z + 56 <= data.count, data.le32(z) == 0x0606_4B50 else { throw ArchiveFailure.corrupt }
+            guard z >= 0, z <= data.count - 56, data.le32(z) == 0x0606_4B50 else { throw ArchiveFailure.corrupt }
             count = data.le64(z + 32)
             directory = data.le64(z + 48)
+            guard count >= 0 else { throw ArchiveFailure.corrupt }
         }
         var entries: [Entry] = []
         var p = directory
         for _ in 0..<count {
-            guard p >= 0, p + 46 <= data.count, data.le32(p) == 0x0201_4B50 else { throw ArchiveFailure.corrupt }
+            guard p >= 0, p <= data.count - 46, data.le32(p) == 0x0201_4B50 else { throw ArchiveFailure.corrupt }
             let method = data.le16(p + 10)
             var compressed = data.le32(p + 20)
             var size = data.le32(p + 24)
@@ -142,9 +143,9 @@ public struct ZipArchive: Sendable {
     /// The file's bytes.
     public func contents(of entry: Entry) throws -> Data {
         let h = entry.localHeader
-        guard h >= 0, h + 30 <= data.count, data.le32(h) == 0x0403_4B50 else { throw ArchiveFailure.corrupt }
+        guard h >= 0, h <= data.count - 30, data.le32(h) == 0x0403_4B50 else { throw ArchiveFailure.corrupt }
         let start = h + 30 + data.le16(h + 26) + data.le16(h + 28)
-        guard entry.compressedSize >= 0, start + entry.compressedSize <= data.count else { throw ArchiveFailure.corrupt }
+        guard entry.compressedSize >= 0, entry.compressedSize <= data.count - start else { throw ArchiveFailure.corrupt }
         let raw = data.part(start, entry.compressedSize)
         switch entry.method {
         case 0: return Data(raw)

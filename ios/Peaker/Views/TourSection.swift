@@ -130,7 +130,8 @@ private struct DurationPicker: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
-                        minutes = hours * 60 + mins
+                        // The wheels go in steps of 5 minutes: untouched, an imported 5:13 stays 5:13.
+                        if minutes == nil || [hours, mins] != wheels(minutes) { minutes = hours * 60 + mins }
                         dismiss()
                     }
                 }
@@ -138,10 +139,15 @@ private struct DurationPicker: View {
         }
         .presentationDetents([.height(300)])
         .onAppear {
-            let m = minutes ?? 0
-            hours = min(47, m / 60)
-            mins = (m % 60) / 5 * 5
+            let shown = wheels(minutes)
+            (hours, mins) = (shown[0], shown[1])
         }
+    }
+
+    /// The wheels' hours and minutes nearest below a time.
+    private func wheels(_ minutes: Int?) -> [Int] {
+        let m = minutes ?? 0
+        return [min(47, m / 60), (m % 60) / 5 * 5]
     }
 }
 
@@ -155,6 +161,15 @@ struct WeatherPickerView: View {
     @State private var high = 10.0
     @State private var hasTemperature = false
     @State private var isRange = false
+    /// The temperature as it was shown first: unchanged, the stored one keeps its decimals.
+    @State private var opened: TemperatureInput?
+
+    private struct TemperatureInput: Equatable {
+        var low: Double, high: Double
+        var isOn: Bool, isRange: Bool
+    }
+
+    private var input: TemperatureInput { .init(low: low, high: high, isOn: hasTemperature, isRange: isRange) }
 
     var body: some View {
         let settings = model.settings
@@ -194,10 +209,7 @@ struct WeatherPickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", systemImage: "checkmark") {
-                        saveTemperature(settings)
-                        dismiss()
-                    }
+                    Button("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
         }
@@ -211,6 +223,11 @@ struct WeatherPickerView: View {
                 low = settings.temperatureValue(10).rounded()
                 high = settings.temperatureValue(18).rounded()
             }
+            opened = input
+        }
+        // Also when the sheet is swiped away, like the weather, which is set at once.
+        .onDisappear {
+            if let opened, opened != input { saveTemperature(settings) }
         }
     }
 
