@@ -43,6 +43,18 @@ struct EntryPhotosTests {
         #expect(EntryPhotos.text(of: body) == "Nice.\n![web](https://x.org/a.jpg)\nSee ![](Photos/a.heic)")
     }
 
+    @Test func movesPhotos() {
+        let body = "One\n![a](Photos/a%20x.heic)\nTwo ![](https://x.org/w.jpg)\n![](Photos/b.heic) ![](photos:cloud/C)\n![](Photos/b.heic)\nEnd\n"
+        let last = EntryPhotos.moving("Photos/a x.heic", to: 2, in: body)
+        #expect(last == "One\n![](Photos/b.heic)\nTwo ![](https://x.org/w.jpg)\n![](photos:cloud/C) ![a](Photos/a%20x.heic)\n![](Photos/b.heic)\nEnd\n")
+        #expect(EntryPhotos.paths(in: last) == ["Photos/b.heic", "photos:cloud/C", "Photos/a x.heic"])
+        #expect(EntryPhotos.moving("Photos/a x.heic", to: 0, in: last) == body)
+        // Nothing to move.
+        #expect(EntryPhotos.moving("Photos/a x.heic", to: 0, in: body) == body)
+        #expect(EntryPhotos.moving("Photos/a x.heic", to: 3, in: body) == body)
+        #expect(EntryPhotos.moving("Photos/none.heic", to: 1, in: body) == body)
+    }
+
     @Test func uniqueNames() {
         #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: []) == "Day.heic")
         #expect(EntryPhotos.uniqueFileName(stem: "Day", fileExtension: "heic", existing: ["day.HEIC", "Day 2.heic"])

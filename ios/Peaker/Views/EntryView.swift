@@ -332,10 +332,9 @@ private struct TourStatsRow: View {
 
 // MARK: - Photos
 
-/// The photos in a row that scrolls sideways; tap to view full screen. In the editor, touch and hold to remove.
+/// The photos in a row that scrolls sideways; tap to view full screen. The editor shows them as `PhotoGrid`.
 struct PhotoStrip: View {
     let urls: [URL]
-    var onRemove: ((Int) -> Void)? = nil
     let onOpen: (Int) -> Void
 
     static let height: CGFloat = 195
@@ -352,11 +351,6 @@ struct PhotoStrip: View {
                             .clipShape(.rect(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        if let onRemove {
-                            Button("Remove Photo", systemImage: "trash", role: .destructive) { onRemove(index) }
-                        }
-                    }
                     .accessibilityLabel("Photo \(index + 1) of \(urls.count)")
                 }
             }

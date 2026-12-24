@@ -280,8 +280,9 @@ The peak book stays in the app's folder and is mirrored to iCloud Drive (`PeakBo
 - [x] **B-16** First sync merges both sides after a local backup (Backups folder). Many deletions at once, or another
       Apple Account, pause the sync; files deleted elsewhere are kept for 30 days.
 - [ ] **B-17** Check on two devices: first sync, edit on each, the same entry on both while offline, delete, off and on.
-- [ ] **B-18** Before the App Store: guideline 5.1.3 forbids storing personal health information in iCloud. Decide
-      whether routes and values imported from Apple Health may sync.
+- [x] **B-18** Apple Health tours sync like the others (decided): Peaker reads only workouts and their GPS routes, no
+      body values. App Store guideline 5.1.3 forbids personal health information in iCloud; if review objects,
+      leave out the entries with `imported_from: [health:…]`.
 - [ ] **B-19** Free the space of the iCloud copies on the device (`evictUbiquitousItem` for photos and tracks once
       uploaded); so far iOS does it when storage runs low.
 
@@ -414,6 +415,8 @@ Still open:
       import tags. The lists filter and sort by it.
 - [x] **RV-21** Perceived effort, 1 to 9 in three groups (easy, medium, hard), set with a slider in the editor
       (`effort:` in the entry file, `EffortSlider`).
+- [x] **RV-24** Photos of an entry can be rearranged: the editor shows them as a grid, drag one to another place
+      (`PhotoGrid`, `EntryPhotos.moving`). The order is that of the links in the entry file.
 - [x] **RV-23** Pictures of entries: the first photo (setting, on by default), else the peak in 3D, else a grey
       mountain where there is no elevation data (`PeakPicture`).
 - [x] **RV-22** Peaks along a track: measured to the line, not only to its points; up to 150 m away when the track gets

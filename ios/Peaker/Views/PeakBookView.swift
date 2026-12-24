@@ -294,9 +294,13 @@ struct PeakBookView: View {
     }
 
     private func newEntry() {
-        let entry = filter == .wishlist
+        var entry = filter == .wishlist
             ? PeakEntry(date: nil, status: .planned, peaks: [])
             : PeakEntry(date: nil, status: .summited, peaks: [])  // the date is picked in the editor
+        // For the UI test that rearranges photos: links are enough, the files needn't exist.
+        if ProcessInfo.processInfo.arguments.contains("-UITestEntryPhotos") {
+            entry.body = EntryPhotos.appending(["A", "B", "C"].map { "Photos/\($0).heic" }, to: entry.body)
+        }
         do {
             let stored = try model.peakBook.create(entry, resolvedIDs: [])
             model.bookDetent = .full

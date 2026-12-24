@@ -486,7 +486,7 @@ struct EntryEditorView: View {
         }
     }
 
-    /// The photos as on the page (tap to view, touch and hold to remove); adding is the section's action, or the
+    /// The photos (tap to view, touch and hold to rearrange or remove); adding is the section's action, or the
     /// placeholder while there are none.
     private var photosSection: some View {
         EntrySection(String(localized: "Photos")) {
@@ -514,8 +514,12 @@ struct EntryEditorView: View {
                 .padding(.horizontal, 16)
                 .accessibilityIdentifier("entry.addPhotos")
             } else {
-                PhotoStrip(urls: photoURLs, onRemove: { index in
-                    if index < photoPaths.count { removePhoto(photoPaths[index]) }
+                PhotoGrid(urls: photoURLs, onMove: { from, to in
+                    let paths = photoPaths
+                    if from < paths.count { entry.body = EntryPhotos.moving(paths[from], to: to, in: entry.body) }
+                }, onRemove: { index in
+                    let paths = photoPaths
+                    if index < paths.count { removePhoto(paths[index]) }
                 }, onOpen: { viewedPhoto = PhotoIndex(index: $0) })
             }
         } accessory: {

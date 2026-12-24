@@ -95,6 +95,25 @@ public enum EntryPhotos {
         return result.joined(separator: "\n")
     }
 
+    /// The body with the photo `path` moved to `index` among the entry's photos (as `paths` lists them). Only the image
+    /// links trade places; the text around them stays as it is. A repeated link to a photo stays where it is.
+    public static func moving(_ path: String, to index: Int, in body: String) -> String {
+        var seen = Set<String>()
+        let slots = images(in: body).filter { !isRemote($0.path) && seen.insert($0.path).inserted }
+        guard let from = slots.firstIndex(where: { $0.path == path }), slots.indices.contains(index), from != index
+        else { return body }
+        var links = slots.map { String(body[$0.range]) }
+        links.insert(links.remove(at: from), at: index)
+        var result = ""
+        var end = body.startIndex
+        for (slot, link) in zip(slots, links) {
+            result += body[end..<slot.range.lowerBound]
+            result += link
+            end = slot.range.upperBound
+        }
+        return result + body[end...]
+    }
+
     /// The body without lines that hold only local photos (for previews that show the photos apart).
     public static func text(of body: String) -> String {
         body.split(separator: "\n", omittingEmptySubsequences: false)

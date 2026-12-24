@@ -53,6 +53,38 @@ final class EntryEditorUITests: XCTestCase {
         assertEditorStillOpen(app, after: "huts")
     }
 
+    /// Dragging a photo in the editor changes the order.
+    @MainActor
+    func testRearrangingPhotos() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestOpenPeakBook", "-UITestEntryPhotos"]
+        app.launch()
+        allowSystemAlerts()
+
+        let newEntry = app.buttons["New Entry"]
+        XCTAssertTrue(newEntry.waitForExistence(timeout: 30), "peak book didn't open")
+        newEntry.tap()
+
+        let first = app.buttons["entry.photo.A.heic"], last = app.buttons["entry.photo.C.heic"]
+        var swipes = 0
+        while !(last.waitForExistence(timeout: 2) && last.isHittable) && swipes < 8 {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+        XCTAssertTrue(first.isHittable && last.isHittable, "photos not on screen")
+        XCTAssertEqual(first.label, "Photo 1 of 3")
+
+        first.press(forDuration: 1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 1)
+        let moved = NSPredicate(format: "label == 'Photo 3 of 3'")
+        let deadline = Date.now.addingTimeInterval(10)
+        while !moved.evaluate(with: first) && Date.now < deadline {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.5))
+        }
+        XCTAssertEqual(first.label, "Photo 3 of 3", "photo didn't move")
+        XCTAssertEqual(app.buttons["entry.photo.B.heic"].label, "Photo 1 of 3")
+        assertStillRunning(app, after: "rearranging photos")
+    }
+
     @MainActor
     func testExpandedBookFillsWindowWidth() {
         let app = XCUIApplication()
