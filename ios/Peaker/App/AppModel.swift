@@ -735,19 +735,19 @@ final class AppModel {
         }
     }
 
-    /// Range of fields of view the camera can show: its native angle down to its maximum zoom.
+    /// Range of fields of view the camera can show: from its widest lens to its closest zoom.
     var cameraFieldOfViewRange: ClosedRange<Double> {
-        let base = camera.fieldOfView
-        return CameraZoom.fieldOfView(factor: camera.zoom.maximum, base: base)...base
+        let zoom = camera.zoom
+        return zoom.fieldOfView(factor: zoom.maximum)...zoom.fieldOfView(factor: zoom.minimum)
     }
 
     /// The camera's zoom, 1 = its main lens.
-    var cameraZoomFactor: Double { CameraZoom.factor(fieldOfView: fieldOfView, base: camera.fieldOfView) }
+    var cameraZoomFactor: Double { camera.zoom.factor(fieldOfView: fieldOfView) }
 
-    /// A zoom button (1×, 2×, 4×, 8×).
+    /// A zoom button (0.5×, 1×, 2×, 4×, 8×).
     func setCameraZoom(_ factor: Double) {
         hasZoomed = true
-        setFieldOfView(CameraZoom.fieldOfView(factor: factor, base: camera.fieldOfView))
+        setFieldOfView(camera.zoom.fieldOfView(factor: factor))
     }
 
     /// Set the zoom (field of view across the screen's long side, degrees) for whichever view is showing.

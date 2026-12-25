@@ -753,7 +753,7 @@ private struct EyeHeightSlider: View {
 
 // MARK: - Bottom controls
 
-/// The camera's lenses, as in Apple's Camera: 1×, 2×, the telephoto and twice that. The one in use shows the exact
+/// The camera's lenses, as in Apple's Camera: 0.5×, 1×, 2×, the telephoto and twice that. The one in use shows the exact
 /// zoom, which pinching sets too.
 private struct ZoomButtons: View {
     @Environment(AppModel.self) private var model

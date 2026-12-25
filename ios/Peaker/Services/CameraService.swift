@@ -44,9 +44,9 @@ final class CameraService {
 
     /// The preview layer's session.
     var session: AVCaptureSession { capture.session }
-    /// Field of view across the sensor's long side (degrees), i.e. the screen height in portrait.
-    private(set) var fieldOfView: Double = 65
-    /// Zoom steps and the largest useful zoom factor of the back camera.
+    /// Field of view at 1× across the sensor's long side (degrees), i.e. the screen height in portrait.
+    var fieldOfView: Double { zoom.base }
+    /// The back camera's lenses: zoom steps, range and angles.
     private(set) var zoom = CameraZoom(telephoto: nil, deviceMaximum: 1)
     private(set) var authorization = AVCaptureDevice.authorizationStatus(for: .video)
     /// True while the session delivers frames.
@@ -100,9 +100,9 @@ final class CameraService {
         }
     }
 
-    /// Optical/digital zoom of the preview (1 = widest). The overlay uses the same factor.
+    /// Zoom of the preview (1 = the main lens). The overlay uses the same factor.
     func setZoom(_ factor: Double) {
-        let clamped = CGFloat(max(1, min(factor, zoom.maximum)))
+        let clamped = CGFloat(zoom.deviceFactor(factor))
         let capture = capture
         capture.queue.async {
             guard let device = capture.device, (try? device.lockForConfiguration()) != nil else { return }
@@ -215,22 +215,39 @@ final class CameraService {
         capture.queue.async { [weak self] in
             if needsConfig, !capture.configured {
                 capture.configured = true
-                let lens = Self.configure(capture)
-                Task { @MainActor in self?.didConfigure(fieldOfView: lens?.fieldOfView, zoom: lens?.zoom) }
+                let zoom = Self.configure(capture)
+                Task { @MainActor in self?.didConfigure(zoom) }
             }
             if start, !capture.session.isRunning { capture.session.startRunning() }
         }
     }
 
-    /// Add the back camera to the session: wide and telephoto as one where there are both (iOS changes lenses as the
-    /// zoom passes the telephoto's), else the wide one. Zoom factor 1 is the wide lens either way. Runs on the capture queue.
-    nonisolated private static func configure(_ capture: Capture) -> (fieldOfView: Double, zoom: CameraZoom)? {
+    /// The back camera's lenses as one device, with as many of them as there are (iOS changes lenses as the zoom
+    /// passes the next one's).
+    nonisolated private static func backCamera() -> AVCaptureDevice? {
+        let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera,
+                                                   .builtInWideAngleCamera]
+        return types.lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
+    }
+
+    /// Add the back camera to the session, at 1×. Runs on the capture queue.
+    nonisolated private static func configure(_ capture: Capture) -> CameraZoom? {
+        guard let device = addCamera(to: capture) else { return nil }
+        // Read once the session is set up, as that chooses the format.
+        let zoom = Self.zoom(of: device)
+        if (try? device.lockForConfiguration()) != nil {
+            device.videoZoomFactor = CGFloat(zoom.deviceFactor(1))  // its own 1 is the ultra-wide lens
+            device.unlockForConfiguration()
+        }
+        return zoom
+    }
+
+    nonisolated private static func addCamera(to capture: Capture) -> AVCaptureDevice? {
         let session = capture.session
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         session.sessionPreset = .high
-        guard let device = AVCaptureDevice.default(.builtInDualCamera, for: .video, position: .back)
-                ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+        guard let device = backCamera(),
               let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return nil }
         session.addInput(input)
         capture.device = device
@@ -250,13 +267,38 @@ final class CameraService {
                 connection.videoRotationAngle = 0
             }
         }
-        let telephoto = device.virtualDeviceSwitchOverVideoZoomFactors.last.map { Double(truncating: $0) }
-        return (Double(device.activeFormat.videoFieldOfView),
-                CameraZoom(telephoto: telephoto, deviceMaximum: Double(device.maxAvailableVideoZoomFactor)))
+        return device
     }
 
-    private func didConfigure(fieldOfView fov: Double?, zoom: CameraZoom?) {
-        if let fov, fov > 10 { fieldOfView = fov }
+    /// The lenses' angles and where the zoom changes from one to the next.
+    nonisolated private static func zoom(of device: AVCaptureDevice) -> CameraZoom {
+        let format = device.activeFormat
+        let maximum = Double(device.maxAvailableVideoZoomFactor)
+        var changes = device.virtualDeviceSwitchOverVideoZoomFactors.map { Double(truncating: $0) }
+        let lenses = device.constituentDevices
+        guard let ultraWide = lenses.first(where: { $0.deviceType == .builtInUltraWideCamera }), !changes.isEmpty else {
+            let angle = Double(format.videoFieldOfView)
+            return CameraZoom(base: angle > 10 ? angle : 65, telephoto: changes.last, deviceMaximum: maximum)
+        }
+        let wideFactor = changes.removeFirst()
+        // iOS straightens the ultra-wide's picture, which changes its angle a little.
+        let straightened = device.isGeometricDistortionCorrectionEnabled || ultraWide.isGeometricDistortionCorrectionEnabled
+        let corrected = Double(format.geometricDistortionCorrectedVideoFieldOfView)
+        let widest = straightened && corrected > 10 ? corrected : Double(format.videoFieldOfView)
+        // The main lens's own angle in the same kind of picture; else as the factor says.
+        let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        let expected = CameraZoom(base: widest > 10 ? widest : 106, telephoto: nil, deviceMaximum: 10)
+            .fieldOfView(factor: wideFactor)
+        let own = lenses.first { $0.deviceType == .builtInWideAngleCamera }?.formats.first {
+            let other = CMVideoFormatDescriptionGetDimensions($0.formatDescription)
+            return other.width == size.width && other.height == size.height
+                && abs(Double($0.videoFieldOfView) - expected) < 8
+        }
+        return CameraZoom(base: own.map { Double($0.videoFieldOfView) } ?? expected, ultraWide: widest,
+                          wideFactor: wideFactor, telephoto: changes.last, deviceMaximum: maximum)
+    }
+
+    private func didConfigure(_ zoom: CameraZoom?) {
         if let zoom { self.zoom = zoom }
         onConfigured?()
     }

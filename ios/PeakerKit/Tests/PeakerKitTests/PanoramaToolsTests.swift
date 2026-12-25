@@ -209,9 +209,26 @@ struct CameraZoomTests {
         #expect(zoom.step(at: 1) == 1 && zoom.step(at: 3.9) == 2 && zoom.step(at: 7.999) == 8 && zoom.step(at: 11) == 8)
     }
 
+    /// iPhone 17 Pro with all lenses: the device's own factor 1 is the ultra-wide.
+    @Test func ultraWideSteps() {
+        let zoom = CameraZoom(base: 69, ultraWide: 108, wideFactor: 2, telephoto: 8, deviceMaximum: 200)
+        #expect(zoom.steps == [0.5, 1, 2, 4, 8] && zoom.minimum == 0.5 && zoom.maximum == 12)
+        #expect(zoom.deviceFactor(0.5) == 1 && zoom.deviceFactor(0.1) == 1 && zoom.deviceFactor(1) == 2)
+        #expect(zoom.deviceFactor(8) == 16 && zoom.deviceFactor(99) == 24)
+        #expect(zoom.step(at: 0.5) == 0.5 && zoom.step(at: 0.9) == 0.5 && zoom.step(at: 1) == 1)
+        #expect(close(zoom.fieldOfView(factor: 0.5), 108, 1e-9) && close(zoom.fieldOfView(factor: 1), 69, 1e-9))
+        for factor in [0.5, 0.7, 1, 3, 12] {
+            #expect(close(zoom.factor(fieldOfView: zoom.fieldOfView(factor: factor)), factor, 1e-9))
+        }
+        // Two lenses (iPhone 17): no telephoto.
+        #expect(CameraZoom(ultraWide: 106, wideFactor: 2, telephoto: nil, deviceMaximum: 100).steps == [0.5, 1, 2])
+    }
+
     @Test func fieldOfViewAndBack() {
-        let narrow = CameraZoom.fieldOfView(factor: 8, base: 65)
+        let zoom = CameraZoom(base: 65, telephoto: 4, deviceMaximum: 100)
+        let narrow = zoom.fieldOfView(factor: 8)
         #expect(abs(narrow - 9.1) < 0.1)
-        #expect(close(CameraZoom.factor(fieldOfView: narrow, base: 65), 8, 1e-9))
+        #expect(close(zoom.factor(fieldOfView: narrow), 8, 1e-9))
+        #expect(zoom.deviceFactor(8) == 8 && zoom.deviceFactor(0.5) == 1)
     }
 }
