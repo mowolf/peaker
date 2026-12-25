@@ -349,6 +349,15 @@ final class MapModel {
     @ObservationIgnored var pausesCinematic = false
 
     func stopCinematic() {
+        userMoves += 1
+        endCinematic()
+    }
+
+    /// Counts what the user does with the view (every gesture, search result or "Show on map" stops the animation):
+    /// a view that is still on its way, such as your position, doesn't take over after that.
+    @ObservationIgnored private(set) var userMoves = 0
+
+    private func endCinematic() {
         guard isCinematic else { return }
         isCinematic = false
         cinematicTask?.cancel()
@@ -358,7 +367,7 @@ final class MapModel {
     /// Show the globe above a place (no position yet, or no data to show close up).
     func showGlobe(center: GeoCoordinate, altitude: Float, settings: AppSettings, packs: PackSnapshot,
                    packVersion: Int) {
-        stopCinematic()
+        endCinematic()
         globe = GlobeCamera(center: center, altitude: altitude).clamped()
         mode = .globe
         buildGlobe(style: settings.mapStyle, packs: packs, packVersion: packVersion)

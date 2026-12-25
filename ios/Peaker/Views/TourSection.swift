@@ -58,7 +58,7 @@ struct TourSheets: ViewModifier {
                     .environment(model)
             }
             .sheet(isPresented: $ui.showsHutPicker) {
-                HutPickerView(near: entry.peaks.compactMap(\.coordinate) + (model.currentViewpoint.map { [$0] } ?? []),
+                HutPickerView(near: entry.peaks.compactMap(\.coordinate) + (model.ownPosition.map { [$0] } ?? []),
                               trackPath: entry.tour.track, taken: entry.tour.huts) { entry.tour.huts.append($0) }
                     .environment(model)
             }

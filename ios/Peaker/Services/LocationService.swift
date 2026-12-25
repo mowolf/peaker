@@ -11,8 +11,14 @@ import Observation
 final class LocationService: NSObject {
     @ObservationIgnored private let manager = CLLocationManager()
     private(set) var location: CLLocation?
+    /// The latest fix too rough for the horizon (Precise Location off, or no GPS indoors): still good enough to show
+    /// where you are on the map.
+    private(set) var roughLocation: CLLocation?
     private(set) var authorization: CLAuthorizationStatus = .notDetermined
     @ObservationIgnored var onUpdate: ((CLLocation) -> Void)?
+
+    /// UI tests: as if no position could be found.
+    @ObservationIgnored private let ignoresFixes = ProcessInfo.processInfo.arguments.contains("-UITestNoPosition")
 
     override init() {
         super.init()
@@ -50,7 +56,11 @@ extension LocationService: @MainActor CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let last = locations.last, last.horizontalAccuracy >= 0, last.horizontalAccuracy < 500 else { return }
+        guard !ignoresFixes, let last = locations.last, last.horizontalAccuracy >= 0 else { return }
+        guard last.horizontalAccuracy < 500 else {
+            roughLocation = last
+            return
+        }
         location = last
         onUpdate?(last)
     }

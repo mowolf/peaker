@@ -93,7 +93,7 @@ struct HutDetailView: View {
         var facts: [(icon: String, title: String, value: String)] = []
         if let name = hut.operatorName, !name.isEmpty { facts.append(("person.2", String(localized: "Run by"), name)) }
         if let beds = hut.beds, beds > 0 { facts.append(("bed.double", String(localized: "Sleeping places"), beds.formatted())) }
-        if let here = model.currentViewpoint {
+        if let here = model.herePosition {
             let distance = Geo.distance(here, hut.coordinate)
             if distance > 50 {
                 let bearing = Int(Geo.bearing(from: here, to: hut.coordinate).rounded()) % 360

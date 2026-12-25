@@ -49,7 +49,7 @@ struct PeakerCommands: Commands {
             Button("My position") { model.showMyPosition() }.keyboardShortcut("l").disabled(!isOnMap)
             Divider()
             if model.screen == .map {
-                Button("Peak finder") { model.screen = .finder }
+                Button("Peak finder") { model.openFinder() }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                     .disabled(isBusy || model.isPickingViewpoint)
             } else {

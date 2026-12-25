@@ -16,10 +16,14 @@ struct MapTopControls: View {
                     .glassEffect(.regular, in: .circle)
                     .transition(.blurReplace)
             }
-            Spacer()
+            if let notice = model.positionNotice {
+                PositionNoticeView(notice: notice).transition(.blurReplace)
+            }
+            Spacer(minLength: 0)
             viewControls
         }
         .animation(.smooth, value: loading)
+        .animation(.smooth, value: model.positionNotice)
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
@@ -70,6 +74,37 @@ struct MapTopControls: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(title)
+    }
+}
+
+/// After "My position" without a position to go to: still being found, no access (and where to allow it), or none found.
+private struct PositionNoticeView: View {
+    let notice: AppModel.PositionNotice
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            switch notice {
+            case .locating:
+                Image(systemName: "location.magnifyingglass")
+                Text("Finding your position…")
+            case .denied:
+                Image(systemName: "location.slash")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Location access is off. Allow it in Settings › Peaker.")
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        Link("Open Settings", destination: url).fontWeight(.semibold)
+                    }
+                }
+            case .notFound:
+                Image(systemName: "location.slash")
+                Text("No position found. Try again with a clear view of the sky.")
+            }
+        }
+        .font(.footnote.weight(.medium))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -170,7 +205,7 @@ struct MapBottomControls: View {
                     Spacer(minLength: 0)
                     if showFinder {
                         GlassCircleButton(title: "Peak finder", glass: .regular.tint(.alpine),
-                                          action: { model.screen = .finder }) {
+                                          action: { model.openFinder() }) {
                             Image(systemName: "binoculars.fill").font(.title3).foregroundStyle(.white)
                         }
                     }

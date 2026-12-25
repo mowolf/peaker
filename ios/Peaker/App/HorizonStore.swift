@@ -64,6 +64,9 @@ final class HorizonStore {
     /// The latest request that arrived while computing (older ones are dropped).
     @ObservationIgnored private var pending: (request: Request, packs: PackSnapshot)?
 
+    /// Counts `clear` calls: a computation started before one isn't shown.
+    @ObservationIgnored private var clears = 0
+
     init(tileLoader: TileLoader) {
         self.tileLoader = tileLoader
     }
@@ -83,18 +86,43 @@ final class HorizonStore {
         while let job = next {
             pending = nil
             let loader = tileLoader
+            let clears = clears
             let signpost = Signposts.signposter.beginInterval("Horizon")
             let output = await Task.detached(priority: .userInitiated) {
                 await Self.compute(job.request, packs: job.packs, loader: loader)
             }.value
             Signposts.signposter.endInterval("Horizon", signpost)
             // Always newer than what's on screen, so show it even if another request is waiting.
-            apply(output, for: job.request)
-            if job.request.shading, let output { shade(output, at: job.request.viewpoint) }
+            if clears == self.clears {
+                apply(output, for: job.request)
+                if job.request.shading, let output { shade(output, at: job.request.viewpoint) }
+            }
             next = pending
         }
         isRunning = false
         isComputing = false
+    }
+
+    /// Nothing to show any more, as before the first fix: a chosen place was left and your position isn't known.
+    func clear() {
+        clears += 1
+        pending = nil
+        computedFor = nil
+        guard observer != nil else { return }
+        resultID += 1
+        observer = nil
+        noDataHere = false
+        relief = nil
+        showNothing()
+    }
+
+    private func showNothing() {
+        observerGround = nil
+        horizon = nil
+        visiblePeaks = []
+        visibleHuts = []
+        summit = nil
+        sunDay = nil
     }
 
     /// Shade the landscape in the background. The last one stays until then for steps of a walk (they hardly differ).
@@ -127,12 +155,7 @@ final class HorizonStore {
             refreshSun(force: true)
         } else {
             noDataHere = true
-            observerGround = nil
-            horizon = nil
-            visiblePeaks = []
-            visibleHuts = []
-            summit = nil
-            sunDay = nil
+            showNothing()
         }
     }
 

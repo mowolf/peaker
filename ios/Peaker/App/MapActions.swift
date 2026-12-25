@@ -88,8 +88,50 @@ extension AppModel {
         }
     }
 
+    /// The map around where you really are, never the place the finder looks from. Without a position it says why;
+    /// while it is still being found, the map goes there once it is, unless you move the map or leave it.
     func showMyPosition() {
-        if let here = currentViewpoint { showOnMap(coordinate: here, peakID: nil) }
+        positionTask?.cancel()
+        if !location.isDenied, let here = ownPosition {
+            positionNotice = nil
+            goToPosition(here)
+        } else {
+            positionTask = Task { await findMyPosition() }
+        }
+    }
+
+    /// From far away also closer: centred on you already (the start view), the button would seem to do nothing.
+    private func goToPosition(_ here: GeoCoordinate) {
+        showOnMap(coordinate: here, peakID: nil, distance: map.camera.distance > 40 ? 20 : nil)
+    }
+
+    private func findMyPosition() async {
+        guard !location.isDenied else { return await showPositionNotice(.denied) }
+        location.requestAndStart()  // asks for access if you haven't been asked yet
+        positionNotice = .locating
+        let moves = map.userMoves
+        var waited = 0
+        while waited < 100 {  // 20 s, not counting the time the question about access is open
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            guard screen == .map, map.userMoves == moves else {
+                positionNotice = nil
+                return
+            }
+            if location.isDenied { return await showPositionNotice(.denied) }
+            if let here = ownPosition {
+                positionNotice = nil
+                return goToPosition(here)
+            }
+            if location.authorization != .notDetermined { waited += 1 }
+        }
+        await showPositionNotice(.notFound)
+    }
+
+    /// Show why there is no position, long enough to read it.
+    private func showPositionNotice(_ notice: PositionNotice) async {
+        positionNotice = notice
+        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+        positionNotice = nil
     }
 
     /// One step closer (or, below 1, farther away) in the map or the finder, whichever shows.

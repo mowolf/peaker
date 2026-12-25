@@ -420,7 +420,7 @@ struct PeakFactsCard: View {
         var items: [(title: String, value: String)] = []
         if let e = peak.elevation { items.append((String(localized: "Elevation"), settings.elevation(e))) }
         if let p = peak.prominence, p > 0 { items.append((String(localized: "Prominence"), settings.elevation(p))) }
-        if let here = model.currentViewpoint {
+        if let here = model.herePosition {
             let distance = Geo.distance(here, peak.coordinate)
             if distance > 50 {
                 let bearing = Int(Geo.bearing(from: here, to: peak.coordinate).rounded()) % 360

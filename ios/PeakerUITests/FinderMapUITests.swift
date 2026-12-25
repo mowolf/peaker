@@ -103,6 +103,33 @@ final class FinderMapUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to the map"].waitForExistence(timeout: 10), "Cancel didn't return to the finder")
     }
 
+    /// "My position" means the GPS position, not the finder's viewpoint, and says so when there is none.
+    @MainActor
+    func testMyPositionWithoutAPosition() {
+        let app = launch(["-UITestNoPosition", "-fixedViewpointID", "gornergrat"])
+        let button = app.buttons["My position"]
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "my position button missing")
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Finding your position…"].waitForExistence(timeout: 5), "no sign of looking for a position")
+        let none = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No position found'")).firstMatch
+        XCTAssertTrue(none.waitForExistence(timeout: 40), "didn't say that no position was found")
+    }
+
+    /// The map button leaves a picked place: the finder is back at your position (here: still unknown).
+    @MainActor
+    func testMapButtonLeavesThePickedPlace() {
+        let app = launch(["-UITestPickedPlace", "-UITestNoPosition", "-fixedViewpointID", ""])
+        let map = app.buttons["Back to the map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 30), "the finder didn't open")
+        let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Position: Chosen place'")).firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 10), "not at the picked place")
+        map.tap()
+        openFinder(app)
+        let locating = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Position: Locating'")).firstMatch
+        XCTAssertTrue(locating.waitForExistence(timeout: 10), "the finder isn't back at your position")
+        XCTAssertFalse(place.exists, "still at the picked place")
+    }
+
     @MainActor
     func testOfflineDataOpensFromSettings() {
         let app = launch()

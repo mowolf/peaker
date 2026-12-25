@@ -21088,58 +21088,6 @@
         }
       }
     },
-    "Panorama of a place on the map, without the camera. Tap to go back to your position." : {
-      "localizations" : {
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorama místa na mapě, bez fotoaparátu. Klepnutím se vrátíš na svou polohu."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorama eines Orts auf der Karte, ohne Kamera. Tippe, um zu deiner Position zurückzukehren."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorámica de un lugar del mapa, sin la cámara. Toca para volver a tu posición."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorama d’un lieu de la carte, sans l’appareil photo. Touchez pour revenir à votre position."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorama di un luogo sulla mappa, senza fotocamera. Tocca per tornare alla tua posizione."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カメラを使わない、地図上の場所からのパノラマです。タップすると現在地に戻ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "카메라 없이 보는 지도상 장소의 파노라마입니다. 탭하면 내 위치로 돌아갑니다."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panorama miejsca na mapie, bez aparatu. Stuknij, aby wrócić do swojej pozycji."
-          }
-        }
-      }
-    },
     "Part of the view is outside the offline data." : {
       "localizations" : {
         "cs" : {
@@ -32225,6 +32173,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoom %@×"
+          }
+        }
+      }
+    },
+    "Finding your position…" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hledá se tvoje poloha…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Position wird gesucht…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando tu posición…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de votre position…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricerca della tua posizione…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在地を探しています…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 위치를 찾는 중…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szukanie twojej pozycji…"
+          }
+        }
+      }
+    },
+    "Location access is off. Allow it in Settings › Peaker." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přístup k poloze je vypnutý. Povol ho v Nastavení › Peaker."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Standortzugriff ist aus. Erlaube ihn unter Einstellungen › Peaker."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso a la ubicación está desactivado. Permítelo en Ajustes › Peaker."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès à la position est désactivé. Autorisez-le dans Réglages › Peaker."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accesso alla posizione è disattivato. Consentilo in Impostazioni › Peaker."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置情報へのアクセスがオフです。設定 › Peaker で許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위치 접근이 꺼져 있습니다. 설정 › Peaker에서 허용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostęp do lokalizacji jest wyłączony. Włącz go w Ustawienia › Peaker."
+          }
+        }
+      }
+    },
+    "No position found. Try again with a clear view of the sky." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poloha nenalezena. Zkus to znovu s volným výhledem na oblohu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Position gefunden. Versuche es noch einmal mit freier Sicht zum Himmel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró tu posición. Inténtalo de nuevo con el cielo despejado a la vista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position introuvable. Réessayez dans un endroit à ciel ouvert."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posizione non trovata. Riprova con una visuale libera del cielo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在地が見つかりません。空が開けた場所でもう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위치를 찾지 못했습니다. 하늘이 트인 곳에서 다시 시도하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie znaleziono pozycji. Spróbuj ponownie w miejscu z widokiem na niebo."
           }
         }
       }

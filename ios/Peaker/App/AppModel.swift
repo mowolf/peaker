@@ -227,6 +227,12 @@ final class AppModel {
     /// The map is open to pick that place (a crosshair in the middle of the map).
     private(set) var isPickingViewpoint = false
 
+    /// What the map says after "My position" while there is no position to go to (`showMyPosition`).
+    enum PositionNotice { case locating, denied, notFound }
+    var positionNotice: PositionNotice?
+    /// Waits for the position to go to, or for the notice to have been read.
+    @ObservationIgnored var positionTask: Task<Void, Never>?
+
     @ObservationIgnored private var startViewShown = false
 
     /// Close the finder's peak and hut pages and its search.
@@ -258,6 +264,7 @@ final class AppModel {
         screen = .map
         if bookDetent == .full { bookDetent = .peek }
         mapHuts.highlighted = nil
+        map.stopCinematic()
         map.startCinematic(around: info, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
     }
 
@@ -298,7 +305,7 @@ final class AppModel {
 
     /// A peak as seen from where you are (direction and distance; on the horizon until the view computes it).
     func visiblePeak(_ peak: PeakInfo) -> VisiblePeak {
-        let from = currentViewpoint ?? peak.coordinate
+        let from = herePosition ?? peak.coordinate
         return VisiblePeak(peak: peak, azimuth: Geo.bearing(from: from, to: peak.coordinate), altitude: 0,
                            distance: Geo.distance(from, peak.coordinate))
     }
@@ -313,6 +320,7 @@ final class AppModel {
         screen = .map
         bookDetent = .peek
         if circle {
+            map.stopCinematic()
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         } else {
             map.pinnedPeakID = peak.id
@@ -345,12 +353,29 @@ final class AppModel {
                        beds: nil)
     }
 
-    /// The map around your position (or the start view, the first time).
+    /// From the finder to the map around your position (or the start view, the first time). After the panorama of a
+    /// place picked on the map or a summit: the map as it was, and the finder is back at your position.
     func openMap() {
         screen = .map
-        if let here = currentViewpoint, startViewShown {
+        if pickedViewpoint != nil {
+            leavePickedPlace()
+        } else if let here = ownPosition, startViewShown {
             map.focus(on: here, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         }
+    }
+
+    /// From the map to the peak finder: always at your position (or the viewpoint chosen in Settings), also when a
+    /// picked place was left by another way than the finder's map button ("Show on map").
+    func openFinder() {
+        if pickedViewpoint != nil { leavePickedPlace() }
+        screen = .finder
+    }
+
+    private func leavePickedPlace() {
+        pickedViewpoint = nil
+        clearSearchTarget()  // its direction was from that place
+        horizonStore.clear()  // not that summit's view (and "mark as climbed") until yours is computed
+        Task { await recompute(force: true) }
     }
 
     /// The start view: the camera circles your most recently climbed peak (wherever it is). Without climbs, the
@@ -371,11 +396,11 @@ final class AppModel {
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
             return
         }
-        var here = currentViewpoint
+        var here = ownPosition ?? currentViewpoint
         for _ in 0..<50 {
             if here != nil || location.isDenied { break }
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            here = currentViewpoint
+            here = ownPosition ?? currentViewpoint
         }
         guard !Task.isCancelled, canChooseStartView else { return }
         guard let here else {
@@ -469,7 +494,7 @@ final class AppModel {
 
     /// The peak finder from the summit of `peak` (the peak page's and the entry page's binoculars): its panorama,
     /// drawn (the camera doesn't show that place), as on a place picked on the map. Turn the phone or drag to look
-    /// around; the viewpoint chip goes back to your position.
+    /// around; the map button leaves it.
     func viewFromSummit(_ peak: PeakInfo) {
         selectedPeak = nil
         selectedHut = nil
@@ -596,7 +621,10 @@ final class AppModel {
             settings.fixedViewpointID = ""
             location.requestAndStart()
         }
-        if wasPicked { Task { await recompute(force: true) } }
+        if wasPicked {
+            horizonStore.clear()
+            Task { await recompute(force: true) }
+        }
     }
 
     func start() async {
@@ -609,6 +637,7 @@ final class AppModel {
             showFinderLight = true
         }
         if arguments.contains("-UITestPickPlace") { startPickingViewpoint() }
+        if arguments.contains("-UITestPickedPlace") { pickViewpoint(GeoCoordinate(latitude: 45.9835, longitude: 7.7847)) }
         location.onUpdate = { [weak self] _ in
             Task { await self?.recompute() }
         }
@@ -787,11 +816,23 @@ final class AppModel {
 
     // MARK: - Horizon
 
-    /// The fixed viewpoint, else the GPS position; nil until the first fix.
+    /// Where the finder looks from: the picked or fixed viewpoint, else the GPS position; nil until the first fix.
+    /// Not "where you are": that is `ownPosition`.
     var currentViewpoint: GeoCoordinate? {
         if let v = fixedViewpoint { return v.coordinate }
-        guard let c = location.location?.coordinate else { return nil }
-        return GeoCoordinate(latitude: c.latitude, longitude: c.longitude)
+        return location.location.map(Self.coordinate)
+    }
+
+    /// Where you really are (GPS), whatever place the finder looks from; nil until the first fix.
+    var ownPosition: GeoCoordinate? {
+        (location.location ?? location.roughLocation).map(Self.coordinate)
+    }
+
+    /// "Here" for distances and directions: in the finder the place it looks from, on the map your position.
+    var herePosition: GeoCoordinate? { screen == .finder ? currentViewpoint : ownPosition }
+
+    nonisolated private static func coordinate(_ location: CLLocation) -> GeoCoordinate {
+        GeoCoordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
     }
 
     /// The finder shows the sun (path and disc) for the 3D terrain's light, its chosen day and time; over the
@@ -838,8 +879,8 @@ final class AppModel {
     /// Recompute when the viewpoint moved noticeably or any input changed (see `HorizonStore.update`).
     /// Nothing to compute before the first GPS fix (unless a fixed viewpoint is chosen).
     func recompute(force: Bool = false) async {
-        guard let viewpoint = currentViewpoint else { return }
         updateTimeZone()
+        guard let viewpoint = currentViewpoint else { return horizonStore.clear() }
         let request = HorizonStore.Request(viewpoint: viewpoint, accuracy: positionAccuracy,
                                            maxDistance: settings.maxDistanceKm * 1000, eyeHeight: settings.eyeHeight,
                                            packVersion: packs.version, shading: settings.finderShading)

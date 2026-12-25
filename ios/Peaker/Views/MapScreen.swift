@@ -533,9 +533,9 @@ struct MapScreen: View {
         context.draw(symbol, in: CGRect(x: p.x - s / 2, y: p.y - s / 2, width: s, height: s))
     }
 
-    /// Your position (GPS or the fixed viewpoint): a blue dot.
+    /// Your position (GPS, not the place the finder looks from): a blue dot.
     private func drawPosition(_ context: inout GraphicsContext, size: CGSize) {
-        guard let here = model.currentViewpoint else { return }
+        guard let here = model.ownPosition else { return }
         let map = model.map
         let screen: (x: Float, y: Float)?
         if map.mode == .globe {

@@ -439,6 +439,10 @@ Still open:
 - [x] **RV-22** Peaks along a track: measured to the line, not only to its points; up to 150 m away when the track gets
       within 40 m of the summit's height (`Track.peaksPassed`). The map's summit dots lie on the drawn terrain instead
       of floating at the official height.
+- [x] **RV-25** *My position* on the map (a user report: did nothing, or went to the peak seen "from the summit"):
+      always the GPS position, also for the blue dot and the distances on the map; without one it says that it is
+      still looking (and goes there once found), that access is off, or that none was found. The finder's map button
+      leaves a picked place or summit, so the banner for that is gone.
 
 ---
 

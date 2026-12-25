@@ -432,12 +432,6 @@ private struct StatusBanner: View {
         Group {
             if model.horizonStore.noDataHere {
                 EmptyView()  // the card in the middle says so
-            } else if model.pickedViewpoint != nil {
-                Button { withAnimation(.smooth) { model.choose(nil) } } label: {
-                    banner(icon: "mappin.and.ellipse",
-                           text: "Panorama of a place on the map, without the camera. Tap to go back to your position.")
-                }
-                .buttonStyle(PressScaleStyle())
             } else if let h = model.horizonStore.horizon, h.missingFraction > 0.25 {
                 banner(icon: "square.dashed", text: "Part of the view is outside the offline data.")
             } else if model.isFollowingDevice && model.motion.isCompassUncertain {
@@ -450,7 +444,6 @@ private struct StatusBanner: View {
         }
         .transition(.move(edge: .top).combined(with: .opacity))
         .animation(.smooth, value: model.horizonStore.noDataHere)
-        .animation(.smooth, value: model.pickedViewpoint)
     }
 
     private func banner(icon: String, text: LocalizedStringKey) -> some View {

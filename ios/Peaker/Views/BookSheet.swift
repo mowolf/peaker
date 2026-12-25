@@ -232,7 +232,7 @@ private struct PeakResultRow: View {
     private var detail: String {
         var parts: [String] = []
         if let e = peak.elevation { parts.append(model.settings.elevation(e)) }
-        if let here = model.currentViewpoint { parts.append(model.settings.distance(Geo.distance(here, peak.coordinate))) }
+        if let here = model.ownPosition { parts.append(model.settings.distance(Geo.distance(here, peak.coordinate))) }
         return parts.joined(separator: " · ")
     }
 }
