@@ -110,8 +110,11 @@ extension AppModel {
         location.requestAndStart()  // asks for access if you haven't been asked yet
         positionNotice = .locating
         let moves = map.userMoves
-        var waited = 0
-        while waited < 100 {  // 20 s, not counting the time the question about access is open
+        // 20 s by the clock (a busy main thread stretches the steps), not counting the time the question about access
+        // is open.
+        let clock = ContinuousClock()
+        var deadline = clock.now + .seconds(20)
+        while clock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             guard screen == .map, map.userMoves == moves else {
                 positionNotice = nil
@@ -122,7 +125,7 @@ extension AppModel {
                 positionNotice = nil
                 return goToPosition(here)
             }
-            if location.authorization != .notDetermined { waited += 1 }
+            if location.authorization == .notDetermined { deadline = clock.now + .seconds(20) }
         }
         await showPositionNotice(.notFound)
     }

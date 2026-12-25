@@ -41,7 +41,13 @@ jobs:
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
-          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
+          # Apple's server sometimes fails to deliver it: three tries.
+          for try in 1 2 3; do
+            if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then break; fi
+            if sudo xcodebuild -downloadComponent MetalToolchain; then break; fi
+            if [ $try = 3 ]; then echo "::error::Couldn't download the Metal toolchain"; exit 1; fi
+            sleep 20
+          done
           xcodebuild -version
           swift --version
 
@@ -93,7 +99,13 @@ jobs:
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
-          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
+          # Apple's server sometimes fails to deliver it: three tries.
+          for try in 1 2 3; do
+            if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then break; fi
+            if sudo xcodebuild -downloadComponent MetalToolchain; then break; fi
+            if [ $try = 3 ]; then echo "::error::Couldn't download the Metal toolchain"; exit 1; fi
+            sleep 20
+          done
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify
           ios/scripts/fetch-world-peaks.sh
@@ -172,7 +184,13 @@ jobs:
           if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner:" /Applications/Xcode*; exit 1; fi
           sudo xcode-select -s "$xcode"
           # Newer runner images ship Xcode without the Metal toolchain (needed for MapSurface.metal).
-          xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
+          # Apple's server sometimes fails to deliver it: three tries.
+          for try in 1 2 3; do
+            if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then break; fi
+            if sudo xcodebuild -downloadComponent MetalToolchain; then break; fi
+            if [ $try = 3 ]; then echo "::error::Couldn't download the Metal toolchain"; exit 1; fi
+            sleep 20
+          done
           xcodebuild -version
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v xcbeautify >/dev/null || brew install xcbeautify

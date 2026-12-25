@@ -122,6 +122,10 @@ struct MapStyleMenu: View {
         @Bindable var model = model
         @Bindable var settings = model.settings
         Menu {
+            // First: at the end of the finder's long menu it was off the screen on a phone.
+            Section {
+                Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
+            }
             Picker("Peaks", selection: $settings.mapPeakFilter) {
                 ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
             }
@@ -147,9 +151,6 @@ struct MapStyleMenu: View {
                     ForEach(Self.exaggerations, id: \.self) { Text(verbatim: $0.formatted(.number.precision(.fractionLength(1))) + "×").tag($0) }
                 }
                 .pickerStyle(.menu)
-            }
-            Section {
-                Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
             }
         } label: {
             Image(systemName: "square.3.layers.3d")
