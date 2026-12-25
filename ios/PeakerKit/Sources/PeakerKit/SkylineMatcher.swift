@@ -58,12 +58,15 @@ public enum SkylineMatcher {
     static let minScore = 0.42
     static let minMargin = 0.07
 
+    /// How far off the sensors may be (degrees): the compass a lot, gravity hardly.
+    public static let maxYaw = 20.0, maxPitch = 3.0
+
     /// - Parameters:
     ///   - pose: the camera as the sensors have it, projecting onto the picture's pixels
     ///   - maxYaw, maxPitch: how far off the sensors may be (degrees)
     /// - Returns: nil unless one direction clearly fits best.
-    public static func match(_ image: GrayImage, pose: CameraPose, horizon: HorizonResult, maxYaw: Double = 20,
-                             maxPitch: Double = 3) -> Match? {
+    public static func match(_ image: GrayImage, pose: CameraPose, horizon: HorizonResult,
+                             maxYaw: Double = Self.maxYaw, maxPitch: Double = Self.maxPitch) -> Match? {
         let scale = Self.scale(image, pose)
         guard let best = search(image, pose: pose, horizon: horizon, maxYaw: maxYaw, maxPitch: maxPitch),
               best.score >= minScore, best.margin >= minMargin,

@@ -148,6 +148,7 @@ final class AppModel {
     /// The skyline in the camera image can correct the compass now.
     var canAlignToSkyline: Bool {
         settings.alignsToCamera && showsCamera && camera.isRunning && !isAlignedByHand && horizonStore.horizon != nil
+            && settings.eyeHeight <= 10  // from higher up, the camera sees another skyline than the computed one
     }
 
     /// The loupe with its crosshair in the middle of the finder's view (`FinderLoupe`).
@@ -547,6 +548,7 @@ final class AppModel {
         pickedViewpoint = coordinate
         isPickingViewpoint = false
         clearSearchTarget()
+        horizonStore.clear()  // not the previous place's view under this one's name
         screen = .finder
         Task { await recompute(force: true) }
     }
@@ -752,7 +754,7 @@ final class AppModel {
 
     /// Set the zoom (field of view across the screen's long side, degrees) for whichever view is showing.
     func setFieldOfView(_ value: Double) {
-        if showsCamera {
+        if showsCamera && camera.isConfigured {  // before that, the lenses aren't known: keep the wish
             let range = cameraFieldOfViewRange
             fieldOfView = min(max(value, range.lowerBound), range.upperBound)
             camera.setZoom(cameraZoomFactor)
@@ -806,8 +808,13 @@ final class AppModel {
         // Same projection for both views. The aspect-filled camera preview puts the sensor's long side (the lens
         // angle, narrowed by the zoom factor set in setFieldOfView) along the screen's long side.
         // On screens less long than the camera's 16:9 (iPad) the preview fills the short side and is cut at the ends.
-        let short = min(size.width, size.height)
-        let across = showsCamera ? max(size.width, size.height, short * 16 / 9) : max(size.width, size.height)
+        // An iPad window may be upright while the image lies on its side, so the image's direction counts.
+        var across = max(size.width, size.height)
+        if showsCamera {
+            let liesFlat = cameraRotationAngle.truncatingRemainder(dividingBy: 180) == 0
+            let (along, other) = liesFlat ? (size.width, size.height) : (size.height, size.width)
+            across = max(along, other * 16 / 9)
+        }
         let focal = CameraPose.focalLength(fieldOfView: fieldOfView, pixelsAcross: across)
         return CameraPose(deviceAttitude: q, screenUp: screenUp, focalLength: focal, centerX: size.width / 2, centerY: size.height / 2)
             .rotatedYaw(by: headingOffset)
@@ -825,7 +832,11 @@ final class AppModel {
 
     /// Where you really are (GPS), whatever place the finder looks from; nil until the first fix.
     var ownPosition: GeoCoordinate? {
-        (location.location ?? location.roughLocation).map(Self.coordinate)
+        guard let precise = location.location else { return location.roughLocation.map(Self.coordinate) }
+        // A later rough fix counts once it shows that you have moved on.
+        if let rough = location.roughLocation, rough.timestamp > precise.timestamp,
+           rough.distance(from: precise) > rough.horizontalAccuracy { return Self.coordinate(rough) }
+        return Self.coordinate(precise)
     }
 
     /// "Here" for distances and directions: in the finder the place it looks from, on the map your position.

@@ -5,8 +5,10 @@ import UIKit
 /// Draws the ridge lines and peak labels for the current camera pose, and handles touch navigation.
 struct PanoramaView: View {
     @Environment(AppModel.self) private var model
-    @State private var dragStart: (yaw: Double, pitch: Double, heading: Double, pitchOffset: Double)?
+    @State private var dragStart: (yaw: Double, pitch: Double, heading: Double, pitchOffset: Double, byHand: Bool)?
     @State private var zoomStart: Double?
+    /// Over the camera: where the drag began that turned out to be part of a pinch.
+    @State private var pinchedDrag: CGPoint?
     /// How far a trackpad has scrolled since its fingers went down.
     @State private var scrolled = CGSize.zero
     /// Per-result label data and the label rows of the last frame (not observed: no redraws).
@@ -82,7 +84,7 @@ struct PanoramaView: View {
                 }
                 Canvas(rendersAsynchronously: false) { context, size in
                     drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
-                                terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible && relief == nil)
+                                terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible && relief == nil, reliefShown: relief != nil)
                 }
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
@@ -134,10 +136,19 @@ struct PanoramaView: View {
     /// Everything drawn over the landscape: the sun, the outlines (unless the 3D terrain shows the landscape; filled
     /// in when nothing else shows it), the labels and the search target.
     private func drawOverlay(_ context: inout GraphicsContext, size: CGSize, pose: CameraPose, labels: [PlacedLabel],
-                             huts: [HutMarker], sun: SunState, terrainShown: Bool, fillsTerrain: Bool) {
+                             huts: [HutMarker], sun: SunState, terrainShown: Bool, fillsTerrain: Bool,
+                             reliefShown: Bool) {
         if let horizon = model.horizonStore.horizon {
             if let day = sun.day {
-                drawSun(&context, day: day, at: sun, horizon: horizon, pose: pose, size: size)
+                if reliefShown, let terrain = terrainPath(horizon: horizon, pose: pose, size: size) {
+                    // The shaded landscape lies below this drawing: it can't cover the sun as the plain fill does.
+                    context.drawLayer { layer in
+                        layer.clip(to: terrain, options: .inverse)
+                        drawSun(&layer, day: day, at: sun, horizon: horizon, pose: pose, size: size)
+                    }
+                } else {
+                    drawSun(&context, day: day, at: sun, horizon: horizon, pose: pose, size: size)
+                }
             }
             if !terrainShown {
                 if fillsTerrain {
@@ -238,7 +249,7 @@ struct PanoramaView: View {
             }
             Canvas { context, size in
                 drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
-                            terrainShown: terrainShown, fillsTerrain: fillsTerrain)
+                            terrainShown: terrainShown, fillsTerrain: fillsTerrain, reliefShown: shaded != nil)
             }
             PictureCaption(place: pictureCaptionPlace, moment: sun.moment, zone: sun.zone)
         }
@@ -299,7 +310,12 @@ struct PanoramaView: View {
     // for the type checker.
     private func dragGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 4)
-            .onChanged { value in handleDrag(translation: value.translation, size: size) }
+            .onChanged { value in
+                if model.showsCamera && zoomStart != nil { pinchedDrag = value.startLocation }
+                // The rest of that drag too: a finger left on the screen after the pinch.
+                if model.showsCamera && pinchedDrag == value.startLocation { return }
+                handleDrag(translation: value.translation, size: size)
+            }
             .onEnded { _ in dragStart = nil }
     }
 
@@ -313,7 +329,7 @@ struct PanoramaView: View {
         let halfPixelAngle: Double = atan(0.5 / pose.focalLength)
         let degreesPerPoint: Double = 2.0 * halfPixelAngle * 180.0 / Double.pi
         if dragStart == nil {
-            dragStart = (model.touchYaw, model.touchPitch, model.headingOffset, model.pitchOffset)
+            dragStart = (model.touchYaw, model.touchPitch, model.headingOffset, model.pitchOffset, model.isAlignedByHand)
         }
         guard let start = dragStart else { return }
         let dx: Double = Double(translation.width) * degreesPerPoint
@@ -339,7 +355,16 @@ struct PanoramaView: View {
     /// Pinch always zooms the one shared zoom level (camera zoom follows it while the camera is shown).
     private func handleZoom(magnification: Double) {
         guard magnification > 0 else { return }
-        if zoomStart == nil { zoomStart = model.fieldOfView }
+        if zoomStart == nil {
+            zoomStart = model.fieldOfView
+            // Over the camera, its first finger may have moved the lines already: put them back.
+            if model.showsCamera, let start = dragStart {
+                model.headingOffset = start.heading
+                model.pitchOffset = start.pitchOffset
+                model.isAlignedByHand = start.byHand
+                dragStart = nil
+            }
+        }
         let start: Double = zoomStart ?? 65
         model.hasZoomed = true
         model.setFieldOfView(start / magnification)
@@ -365,6 +390,14 @@ struct PanoramaView: View {
 
     /// Fill below the skyline so the rendered view reads as mountains against the sky.
     private func drawTerrain(_ context: inout GraphicsContext, horizon: HorizonResult, pose: CameraPose, size: CGSize) {
+        guard let path = terrainPath(horizon: horizon, pose: pose, size: size) else { return }
+        context.fill(path, with: .linearGradient(
+            Gradient(colors: [Color(red: 0.16, green: 0.20, blue: 0.28), Color(red: 0.05, green: 0.06, blue: 0.09)]),
+            startPoint: CGPoint(x: 0, y: size.height * 0.35), endPoint: CGPoint(x: 0, y: size.height)))
+    }
+
+    /// Everything below the skyline; nil when none of it is in front of the camera.
+    private func terrainPath(horizon: HorizonResult, pose: CameraPose, size: CGSize) -> Path? {
         var path = Path()
         var started = false
         let step: CGFloat = 3
@@ -393,12 +426,10 @@ struct PanoramaView: View {
             }
             x += step
         }
-        guard started else { return }
+        guard started else { return nil }
         path.addLine(to: CGPoint(x: lastX, y: bottom))
         path.closeSubpath()
-        context.fill(path, with: .linearGradient(
-            Gradient(colors: [Color(red: 0.16, green: 0.20, blue: 0.28), Color(red: 0.05, green: 0.06, blue: 0.09)]),
-            startPoint: CGPoint(x: 0, y: size.height * 0.35), endPoint: CGPoint(x: 0, y: size.height)))
+        return path
     }
 
     private func drawRidges(_ context: inout GraphicsContext, horizon: HorizonResult, pose: CameraPose, size: CGSize) {

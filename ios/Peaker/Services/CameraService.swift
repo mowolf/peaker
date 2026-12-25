@@ -46,6 +46,8 @@ final class CameraService {
     var session: AVCaptureSession { capture.session }
     /// Field of view at 1× across the sensor's long side (degrees), i.e. the screen height in portrait.
     var fieldOfView: Double { zoom.base }
+    /// `zoom` is the real camera's.
+    private(set) var isConfigured = false
     /// The back camera's lenses: zoom steps, range and angles.
     private(set) var zoom = CameraZoom(telephoto: nil, deviceMaximum: 1)
     private(set) var authorization = AVCaptureDevice.authorizationStatus(for: .video)
@@ -300,6 +302,7 @@ final class CameraService {
 
     private func didConfigure(_ zoom: CameraZoom?) {
         if let zoom { self.zoom = zoom }
+        isConfigured = true
         onConfigured?()
     }
 }

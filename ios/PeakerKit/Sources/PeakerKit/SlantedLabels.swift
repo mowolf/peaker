@@ -48,16 +48,20 @@ public enum SlantedLabels {
     ///   - baseline: the line the labels start on; those of summits reaching up to it start higher
     ///   - gap: least distance between a summit and its label
     ///   - minY: labels don't start above this (summits higher up get none)
+    ///   - maxX: right edge. Names running over it come after all complete ones, and only with at least half in view.
     ///   - previous: labels of the last frame; they get a priority bonus, so labels don't flicker while the view moves
     public static func place(_ candidates: [LabelLayout.Candidate], height: Double = 20, baseline: Double,
                              gap: Double = 16, spacing: Double = 0, minY: Double = 0, maxX: Double = .infinity,
                              maxLabels: Int = 40, previous: Set<String> = [], stickiness: Double = 0.25) -> [Placed] {
-        func rank(_ c: LabelLayout.Candidate) -> Double { c.priority + (previous.contains(c.id) ? stickiness : 0) }
+        func isCut(_ c: LabelLayout.Candidate) -> Bool { c.x + c.width * diagonal > maxX }
+        func rank(_ c: LabelLayout.Candidate) -> Double {
+            c.priority + (previous.contains(c.id) ? stickiness : 0) - (isCut(c) ? 1000 : 0)
+        }
         var placed: [Placed] = []
         for c in candidates.sorted(by: { rank($0) > rank($1) }) {
             if placed.count >= maxLabels { break }
             let y = min(baseline, c.y - gap - height / 2)
-            guard y >= minY, c.x <= maxX else { continue }
+            guard y >= minY, c.x + c.width * diagonal / 2 <= maxX else { continue }
             let label = Placed(id: c.id, summitX: c.x, summitY: c.y, x: c.x, y: y, length: c.width, height: height)
             if placed.allSatisfy({ !collide(label, $0, spacing: spacing) }) { placed.append(label) }
         }

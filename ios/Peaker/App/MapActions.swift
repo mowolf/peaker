@@ -102,8 +102,10 @@ extension AppModel {
 
     /// From far away also closer: centred on you already (the start view), the button would seem to do nothing.
     private func goToPosition(_ here: GeoCoordinate) {
-        showOnMap(coordinate: here, peakID: nil, distance: map.camera.distance > 40 ? 20 : nil)
+        showOnMap(coordinate: here, peakID: nil, distance: positionDistance)
     }
+
+    private var positionDistance: Float? { map.camera.distance > 40 ? 20 : nil }
 
     private func findMyPosition() async {
         guard !location.isDenied else { return await showPositionNotice(.denied) }
@@ -123,7 +125,10 @@ extension AppModel {
             if location.isDenied { return await showPositionNotice(.denied) }
             if let here = ownPosition {
                 positionNotice = nil
-                return goToPosition(here)
+                // Only the map moves: a sheet opened meanwhile stays.
+                map.stopCinematic()
+                return map.focus(on: here, distance: positionDistance, settings: settings, packs: packs.snapshot(),
+                                 packVersion: packs.version)
             }
             if location.authorization == .notDetermined { deadline = clock.now + .seconds(20) }
         }

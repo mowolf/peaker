@@ -72,6 +72,7 @@ struct MapScreen: View {
             // Read here, not only in the Canvas (whose drawing isn't observed): tracks loaded or toggled after the
             // first frame show at once, not after the map next moves.
             let trackState = (model.mapTracks.version, model.settings.mapTracks)
+            let position = model.ownPosition  // here too: the dot moves with you while the map rests
             let showsBookMarkers = model.settings.mapPeakFilter != .hidden
             ZStack {
                 MapSceneView(camera: map.sceneCamera, entities: entities,
@@ -88,7 +89,7 @@ struct MapScreen: View {
                     if showsBookMarkers {
                         drawBookMarkers(&context, size: size, skipping: Set(labels.filter { $0.mark != nil }.map(\.peak.id)))
                     }
-                    drawPosition(&context, size: size)
+                    drawPosition(&context, size: size, here: position)
                     drawLabels(&context, labels: labels)
                 }
                 .contentShape(Rectangle())
@@ -534,8 +535,8 @@ struct MapScreen: View {
     }
 
     /// Your position (GPS, not the place the finder looks from): a blue dot.
-    private func drawPosition(_ context: inout GraphicsContext, size: CGSize) {
-        guard let here = model.ownPosition else { return }
+    private func drawPosition(_ context: inout GraphicsContext, size: CGSize, here: GeoCoordinate?) {
+        guard let here else { return }
         let map = model.map
         let screen: (x: Float, y: Float)?
         if map.mode == .globe {

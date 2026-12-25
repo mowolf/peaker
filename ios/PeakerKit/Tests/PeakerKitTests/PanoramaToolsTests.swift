@@ -13,7 +13,7 @@ struct SlantedLabelsTests {
         let peaks = (0..<12).map { at("\($0)", 20 + Double($0) * 30, priority: 1 - Double($0) / 100) }
         let slanted = SlantedLabels.place(peaks, baseline: 300, minY: 100, maxX: 390)
         let flat = LabelLayout.place(peaks, rowHeight: 26, rows: 5, gap: 18, minY: 100, maxX: 390)
-        #expect(slanted.count == 12)
+        #expect(slanted.count >= 11)  // the last one would be cut in half by the edge
         #expect(flat.count < 8)
         // All start on one line, straight above their summits.
         #expect(slanted.allSatisfy { $0.y == 300 && $0.x == $0.summitX })
@@ -37,6 +37,14 @@ struct SlantedLabelsTests {
         #expect(SlantedLabels.place([at("high", 200, 250, priority: 2), at("left", 140)], baseline: 300).count == 1)
         // Too high for a label under the top edge.
         #expect(SlantedLabels.place([at("top", 200, 110)], baseline: 300, minY: 100).isEmpty)
+    }
+
+    /// Names cut by the right edge: only half visible at least, and never in the way of a complete one.
+    @Test func rightEdge() {
+        let cut = at("cut", 340, width: 100, priority: 0.9), full = at("full", 330, width: 60, priority: 0.1)
+        #expect(SlantedLabels.place([cut], baseline: 300, maxX: 385).count == 1)
+        #expect(SlantedLabels.place([cut, full], baseline: 300, maxX: 385).map(\.id) == ["full"])
+        #expect(SlantedLabels.place([at("edge", 370, width: 100)], baseline: 300, maxX: 385).isEmpty)
     }
 
     @Test func labelsKnowWhereTheyAre() {

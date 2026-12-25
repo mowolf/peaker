@@ -118,6 +118,10 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Line up with the camera image", isOn: $settings.alignsToCamera)
+                        .onChange(of: settings.alignsToCamera) { _, on in
+                            // Off also undoes what it did (it may be off because it got it wrong).
+                            if !on && !model.isAlignedByHand { model.resetAlignment() }
+                        }
                 } footer: {
                     Text("Over the camera, Peaker compares the skyline with the image and corrects the compass. Where that doesn't work (fog, trees), drag the lines into place.")
                 }

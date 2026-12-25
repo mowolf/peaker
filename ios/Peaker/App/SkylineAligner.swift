@@ -55,7 +55,10 @@ final class SkylineAligner {
             SkylineMatcher.match(image, pose: pose, horizon: horizon)
         }.value
         guard let found else { return nil }
-        return (heading + found.yaw, pitch + found.pitch)
+        // The search starts from the last correction: a wrong one must not add up with the next.
+        let total = (yaw: heading + found.yaw, pitch: pitch + found.pitch)
+        guard abs(total.yaw) <= SkylineMatcher.maxYaw, abs(total.pitch) <= SkylineMatcher.maxPitch else { return nil }
+        return total
     }
 
     /// Glide there instead of jumping.
