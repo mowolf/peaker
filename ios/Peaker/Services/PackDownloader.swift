@@ -32,17 +32,28 @@ enum PackDownloader {
     /// Session for the catalog and manifests (the files themselves go through `BackgroundDownloader`): Wi-Fi only
     /// refuses mobile data, hotspots and Low Data Mode. Requests then fail right away (see `PackError.needsWiFi`)
     /// instead of waiting.
-    static func session(allowsMobileData: Bool) -> URLSession {
-        allowsMobileData ? anyNetwork : wifiOnly
+    /// - Parameter waits: wait for a suitable connection after all, for a download that goes on after a restart.
+    static func session(allowsMobileData: Bool, waits: Bool = false) -> URLSession {
+        switch (allowsMobileData, waits) {
+        case (true, false): anyNetwork
+        case (false, false): wifiOnly
+        case (true, true): anyNetworkWaiting
+        case (false, true): wifiOnlyWaiting
+        }
     }
 
-    private static let anyNetwork = URLSession(configuration: .default)
-    private static let wifiOnly: URLSession = {
+    private static let anyNetwork = makeSession(allowsMobileData: true, waits: false)
+    private static let wifiOnly = makeSession(allowsMobileData: false, waits: false)
+    private static let anyNetworkWaiting = makeSession(allowsMobileData: true, waits: true)
+    private static let wifiOnlyWaiting = makeSession(allowsMobileData: false, waits: true)
+
+    private static func makeSession(allowsMobileData: Bool, waits: Bool) -> URLSession {
         let config = URLSessionConfiguration.default
-        config.allowsExpensiveNetworkAccess = false
-        config.allowsConstrainedNetworkAccess = false
+        config.allowsExpensiveNetworkAccess = allowsMobileData
+        config.allowsConstrainedNetworkAccess = allowsMobileData
+        config.waitsForConnectivity = waits
         return URLSession(configuration: config)
-    }()
+    }
 
     /// A request was refused because the connection is mobile data / Low Data Mode (Wi-Fi-only session).
     static func isRefusedForMobileData(_ error: any Error) -> Bool {

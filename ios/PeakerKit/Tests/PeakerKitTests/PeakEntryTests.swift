@@ -273,6 +273,27 @@ struct EntryTagsTests {
 }
 
 struct EntryTitleTests {
+    /// Only a heading at the very start is the title; the notes' own headings stay theirs.
+    @Test func headingsInTheNotesAreNotTheTitle() {
+        var e = PeakEntry(date: nil, status: .summited, peaks: [], body: "Intro\n\n# Day 1\n\nWe left at 5.")
+        #expect(e.title == nil && e.writtenNotes.contains("# Day 1"))
+        // Typed as the first line without a title: stays in the notes.
+        e.writtenNotes = "# A"
+        #expect(e.title == nil && e.writtenNotes == "## A")
+        // Clearing the title doesn't promote the next heading.
+        e.body = "# Tour\n\n# Day 1\n\nUp."
+        e.title = nil
+        #expect(e.title == nil && e.writtenNotes == "## Day 1\n\nUp.")
+    }
+
+    /// Without `status:` it follows from the date; a new date mustn't turn a wish into a climb.
+    @Test func statusIsWrittenOnceTheDateChanges() {
+        var e = PeakEntry(markdown: "---\npeaks:\n  - name: Matterhorn\n---\n")
+        #expect(e.status == .planned && !e.markdown().contains("status:"))
+        e.date = DayDate(year: 2027, month: 7, day: 1)
+        #expect(PeakEntry(markdown: e.markdown()).status == .planned)
+    }
+
     @Test func setTitleAddsHeading() {
         var e = PeakEntry(date: nil, status: .summited, peaks: [], body: "Long day.\n")
         e.title = "Around the lake"

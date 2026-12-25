@@ -144,7 +144,7 @@ struct PeakBookView: View {
 
     @ViewBuilder
     private func editor(for fileName: String) -> some View {
-        if let stored = model.peakBook.entries.first(where: { $0.fileName == fileName }) {
+        if let stored = model.peakBook.entry(named: fileName) {
             EntryEditorView(stored: stored)
         } else {
             ContentUnavailableView("Entry not found", systemImage: "doc.questionmark",
@@ -502,7 +502,7 @@ private struct StatsCard: View {
     private static let accent = Color.alpine
 
     var body: some View {
-        let year = Calendar.current.component(.year, from: Date())
+        let year = Calendar.days.component(.year, from: Date())
         VStack(spacing: 0) {
             hero(year: year)
             if let highest = stats.highest, let e = highest.elevation {

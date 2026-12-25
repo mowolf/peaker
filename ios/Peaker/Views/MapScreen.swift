@@ -169,6 +169,12 @@ struct MapScreen: View {
                     dragOrigin = value.translation
                     return
                 }
+                if map.mode == .globe ? dragStart != nil : globeDragStart != nil {
+                    // A pinch turned the map into the globe or back: go on from here.
+                    dragStart = nil
+                    globeDragStart = nil
+                    dragOrigin = value.translation
+                }
                 let dx = Float(value.translation.width - dragOrigin.width)
                 let dy = Float(value.translation.height - dragOrigin.height)
                 if map.mode == .globe {
@@ -194,6 +200,7 @@ struct MapScreen: View {
                 dragStart = nil
                 globeDragStart = nil
                 dragOrigin = .zero
+                if pinchBase == nil { model.map.settleOnGround() }
                 refresh()
             }
     }
@@ -214,6 +221,7 @@ struct MapScreen: View {
             }
             .onEnded { _ in
                 pinchBase = nil
+                if dragStart == nil { model.map.settleOnGround() }
                 refresh()
             }
     }

@@ -12,8 +12,9 @@ import UIKit
 struct EntryEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    /// The entry as opened: its file name was given for this content.
-    private let opened: StoredEntry
+    /// The entry as opened: its file name was given for this content. (State: whoever presents the editor makes it anew
+    /// from the saved entry after each save.)
+    @State private var opened: StoredEntry
     @State private var stored: StoredEntry
     @State private var entry: PeakEntry
     @State private var editsNotes = false
@@ -45,7 +46,7 @@ struct EntryEditorView: View {
     init(stored: StoredEntry, onClose: ((StoredEntry) -> Void)? = nil, onDelete: (() -> Void)? = nil) {
         self.onClose = onClose
         self.onDelete = onDelete
-        opened = stored
+        _opened = State(initialValue: stored)
         _stored = State(initialValue: stored)
         _entry = State(initialValue: stored.entry)
         _titleText = State(initialValue: stored.entry.title ?? "")
@@ -83,6 +84,8 @@ struct EntryEditorView: View {
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        // Photos still being copied are added to this entry as it is here.
+        .interactiveDismissDisabled(addsPhotos)
         .task(id: "\(entry.peaks.first?.id ?? "")-\(entry.peaks.count)-\(model.packs.version)") { loadFacts() }
         .sheet(isPresented: $showsPeakPicker) {
             PeakPickerView { peak in
@@ -591,7 +594,7 @@ struct EntryEditorView: View {
     private var toolbar: some ToolbarContent {
         if onClose != nil {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done", systemImage: "checkmark") { dismiss() }
+                Button("Done", systemImage: "checkmark") { dismiss() }.disabled(addsPhotos)
                     .accessibilityIdentifier("entry.done")
             }
         }

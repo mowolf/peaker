@@ -52,7 +52,11 @@ final class TourImports {
                 return
             }
             if importer.candidates.contains(where: \.isPickedByDefault) {
-                self.pending = importer
+                if self.pending == nil {
+                    self.pending = importer
+                } else {
+                    importer.cancel()  // a file was opened meanwhile: the next check finds these tours again
+                }
             } else {
                 // Only rides, runs, tours already in the book: nothing to ask about. Remembered as reviewed.
                 importer.finishReview()

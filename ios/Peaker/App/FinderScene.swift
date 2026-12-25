@@ -46,6 +46,8 @@ final class FinderScene {
     private(set) var layers: Layers?
     /// When the terrain is lit: noon today unless another day or time is chosen (`FinderLightView`).
     private(set) var lightDate = FinderScene.noon(of: .now, in: .current)
+    /// When the default light's day was set.
+    @ObservationIgnored private var launched = Date.now
     /// The viewpoint's time zone: the light's day and time of day are the place's (noon is noon there).
     private(set) var timeZone = TimeZone.current
 
@@ -154,7 +156,9 @@ final class FinderScene {
     /// The scene camera for the finder's pose: at the viewpoint, at the horizon's eye height (above the near
     /// layer's surface at least), looking where the pose looks, with the same vertical field of view.
     func camera(pose: CameraPose, size: CGSize, viewpoint: GeoCoordinate, eyeHeight: Double) -> SceneCamera? {
-        guard let layers, size.height > 0 else { return nil }
+        // Not in the last place's layers while the new one's are being built: the outlines show meanwhile.
+        guard let layers, size.height > 0,
+              Geo.distance(layers.key.center, viewpoint) < Self.rebuildDistance * 3 else { return nil }
         var eye = layers.frame.point(viewpoint, height: eyeHeight)
         if let ground = layers.ground?.sceneHeight(x: eye.x, z: eye.z, frame: layers.frame) {
             eye.y = max(eye.y, ground + 0.003)
@@ -266,6 +270,15 @@ final class FinderScene {
         lightDate = date
         updateSun()
         updateShadows(after: .milliseconds(250))
+    }
+
+    /// The app is back, maybe days later: today's noon, unless another day or time was chosen.
+    func refreshLightDay() {
+        let today = Self.noon(of: .now, in: timeZone)
+        if lightDate == Self.noon(of: launched, in: timeZone), today != lightDate {
+            launched = .now
+            setLight(today)
+        }
     }
 
     /// Light the layers and the sky from where the sun is at `lightDate`.

@@ -205,6 +205,17 @@ final class PeakBook {
 
     // MARK: - Queries
 
+    /// Files renamed since the app started, old name to new: pages that are open refer to an entry by its file.
+    @ObservationIgnored private var renames: [String: String] = [:]
+
+    /// The entry in a file, also after the file was renamed with the entry.
+    func entry(named fileName: String) -> StoredEntry? {
+        if let stored = entries.first(where: { $0.fileName == fileName }) { return stored }
+        var name = fileName
+        while let next = renames[name] { name = next }
+        return name == fileName ? nil : entries.first { $0.fileName == name }
+    }
+
     /// Entries that mention this peak, newest first.
     func entries(forPeak id: String) -> [StoredEntry] {
         entries.filter { $0.peakIDs.contains(id) }
@@ -256,6 +267,7 @@ final class PeakBook {
     func create(_ entry: PeakEntry, resolvedIDs: [String?]) throws -> StoredEntry {
         let name = PeakEntry.uniqueFileName(entry.suggestedFileName, existing: try takenNames())
         try write(entry, to: name)
+        renames[name] = nil
         let stored = StoredEntry(fileName: name, entry: entry, modified: fileDate(name), resolvedIDs: resolvedIDs)
         changed { $0.append(stored) }
         return stored
@@ -278,7 +290,9 @@ final class PeakBook {
         try write(entry, to: name)
         if name != stored.fileName {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(stored.fileName))
+            renames[stored.fileName] = name
         }
+        renames[name] = nil  // this name is in use: also keeps the chain from running in circles
         // Peaks edited: the IDs as written (peaks picked from the database carry their current ID); matched
         // properly again on the next reload.
         let peaksEdited = entry.peaks != stored.entry.peaks
@@ -292,6 +306,8 @@ final class PeakBook {
             list.removeAll { $0.fileName == stored.fileName }
             list.append(updated)
         }
+        // Track removed or replaced: its file goes too, unless another entry has it (as for photos).
+        if let old = stored.entry.tour.track, old != entry.tour.track { deleteTrackIfUnused(old) }
         return updated
     }
 

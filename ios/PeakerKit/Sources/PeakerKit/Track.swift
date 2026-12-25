@@ -107,13 +107,31 @@ public enum TrackParser {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         parser.shouldProcessNamespaces = false
-        guard parser.parse() else {
+        let isRead = parser.parse()
+        // Cut off (the recording app stopped): what is there counts. Broken in the middle, a part would pass as all.
+        if isCutOff(data) {
+            delegate.closeOpenParts()
+            if let track = track(from: delegate), track.points.count > 1 { return track }
+        }
+        guard isRead else {
             throw Failure.unreadable(parser.parserError?.localizedDescription ?? "invalid XML")
         }
+        guard let track = track(from: delegate) else { throw Failure.noTrack }
+        return track
+    }
+
+    private static func track(from delegate: Delegate) -> Track? {
         let segments = delegate.trackSegments.allSatisfy(\.isEmpty) ? delegate.routeSegments : delegate.trackSegments
         let track = Track(name: delegate.name, type: delegate.type, segments: segments)
-        guard !track.isEmpty else { throw Failure.noTrack }
-        return track
+        return track.isEmpty ? nil : track
+    }
+
+    /// The file ends before its outermost element does.
+    private static func isCutOff(_ data: Data) -> Bool {
+        let end = String(decoding: data.suffix(200), as: UTF8.self).lowercased()
+        return !["gpx", "kml", "trainingcenterdatabase"].contains {
+            end.range(of: "</([a-z0-9]+:)?\($0)", options: .regularExpression) != nil
+        }
     }
 
     /// ISO 8601 times as GPX/KML write them: with or without fractional seconds, `Z` or an offset.
@@ -228,6 +246,15 @@ public enum TrackParser {
         // TCX: Trackpoint (Time, Position/LatitudeDegrees + LongitudeDegrees, AltitudeMeters) within Track
         private var tcxPoint: (lat: Double?, lon: Double?, ele: Double?, time: Date?)?
         private var tcxSegment: [Track.Point] = []
+
+        /// The file ended in the middle: keep the points of what was still open (GPX and TCX).
+        func closeOpenParts() {
+            trackSegments += [segment, tcxSegment]
+            routeSegments.append(route)
+            segment = []
+            tcxSegment = []
+            route = []
+        }
 
         private static func local(_ name: String) -> String {
             name.split(separator: ":").last.map(String.init) ?? name
@@ -542,11 +569,12 @@ public struct TrackStats: Sendable, Equatable {
         return (0..<count).map { profile[Int((Double($0) * step).rounded())] }
     }
 
-    /// Day of the first timestamp, in `timeZone`.
+    /// Day of the first timestamp, in `timeZone` or, far from it, in the time of the place (as for summit photos).
     public static func day(of track: Track, timeZone: TimeZone = .current) -> DayDate? {
-        guard let first = track.points.compactMap(\.time).min() else { return nil }
+        guard let start = track.points.filter({ $0.time != nil }).min(by: { $0.time! < $1.time! }),
+              let first = start.time else { return nil }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = SummitPhotos.zone(at: start.coordinate, date: first, home: timeZone)
         return DayDate(first, calendar: calendar)
     }
 }

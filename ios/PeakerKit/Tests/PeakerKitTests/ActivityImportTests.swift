@@ -113,6 +113,36 @@ struct ActivityFileTests {
         #expect(ActivityFile.title(fromFileName: "Track 3.gpx") == nil)
     }
 
+    /// The recorder's battery ran out: what is in the file counts.
+    @Test func cutOffFiles() throws {
+        var body: [UInt8] = [0x40, 0, 0, 20, 0, 3, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85]
+        func le(_ v: Int) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+        for i in 0..<100 { body += [0] + le(1_000_000 + i * 5) + le(536_870_912 + i * 500) + le(89_478_485) }
+        func file(size: Int, dropping cut: Int = 0) -> Data {
+            Data(([14, 0x10, 0x34, 8] + le(size) + Array(".FIT".utf8) + [0, 0] + body).dropLast(cut))
+        }
+        #expect(try FITParser.parse(file(size: 0)).points.count >= 99)  // never finished: no size, no checksum
+        #expect(try FITParser.parse(file(size: body.count, dropping: 9)).points.count == 99)
+
+        let gpx = #"<gpx><trk><name>Tour</name><trkseg><trkpt lat="47" lon="12"/><trkpt lat="47.1" lon="12"/><trkpt lat="47.2" lo"#
+        #expect(try TrackParser.parse(Data(gpx.utf8)).points.count == 2)
+        // Broken in the middle: a part mustn't pass as the whole tour.
+        let broken = #"<gpx><trk><trkseg><trkpt lat="47" lon="12"/><trkpt lat="47.1" lon="12"/><</trkseg></trk></gpx>"#
+        #expect(throws: TrackParser.Failure.self) { try TrackParser.parse(Data(broken.utf8)) }
+    }
+
+    /// 15:30 on 4 July in Yosemite is that day also for someone at home in Zurich.
+    @Test func dayOfAFarTour() throws {
+        let zurich = try #require(TimeZone(identifier: "Europe/Zurich"))
+        let start = Date(timeIntervalSince1970: 1_783_204_200)  // 2026-07-04T22:30Z
+        func day(longitude: Double) -> DayDate? {
+            let place = GeoCoordinate(latitude: 37.7, longitude: longitude)
+            return TrackStats.day(of: Track(segments: [[Track.Point(coordinate: place, time: start)]]), timeZone: zurich)
+        }
+        #expect(day(longitude: -119.5) == DayDate(year: 2026, month: 7, day: 4))
+        #expect(day(longitude: 8) == DayDate(year: 2026, month: 7, day: 5))
+    }
+
     @Test func noTrackIsNotAFailure() {
         #expect(ActivityFile.isEmpty(FITParser.Failure.noTrack))
         #expect(ActivityFile.isEmpty(TrackParser.Failure.noTrack))

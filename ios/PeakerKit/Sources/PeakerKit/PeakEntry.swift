@@ -1,5 +1,16 @@
 import Foundation
 
+public extension Calendar {
+    /// For the days of entries and photos: Gregorian, whatever calendar the phone shows dates in (2569 is this year
+    /// in Thailand), in the phone's time zone.
+    static var days: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .current
+        calendar.timeZone = .current
+        return calendar
+    }
+}
+
 /// A calendar day without time or time zone ("2026-08-14"): an outing happens on a day, wherever it is read.
 public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
     public var year: Int
@@ -21,7 +32,7 @@ public struct DayDate: Sendable, Hashable, Comparable, CustomStringConvertible {
     }
 
     /// The day of `date` in `calendar`'s time zone.
-    public init(_ date: Date, calendar: Calendar = .current) {
+    public init(_ date: Date, calendar: Calendar = .days) {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         year = c.year ?? 2000; month = c.month ?? 1; day = c.day ?? 1
     }
@@ -121,7 +132,7 @@ public struct PeakEntry: Sendable, Equatable {
     /// Linked to at least one peak (files without front matter, or without peaks, are not).
     public var isLinked: Bool { !peaks.isEmpty }
 
-    /// The first `# ` heading of the body, if any ("Matterhorn via the Hörnli ridge"). Setting it rewrites that
+    /// The `# ` heading the body starts with, if any ("Matterhorn via the Hörnli ridge"). Setting it rewrites that
     /// heading, adds one on top, or (nil, empty) removes it.
     public var title: String? {
         get {
@@ -136,6 +147,8 @@ public struct PeakEntry: Sendable, Equatable {
                 if text.isEmpty {
                     lines.remove(at: i)
                     if i < lines.count, lines[i].trimmingCharacters(in: .whitespaces).isEmpty { lines.remove(at: i) }
+                    // The notes' own first heading mustn't become the title in its place.
+                    lines = Self.demotingTitle(lines.joined(separator: "\n")).components(separatedBy: "\n")
                 } else {
                     lines[i] = "# " + text
                 }
@@ -178,7 +191,7 @@ public struct PeakEntry: Sendable, Equatable {
         set {
             let photoLines = notes.components(separatedBy: "\n").filter(EntryPhotos.isPhotoLine)
             var body = title.map { "# \($0)\n\n" } ?? ""
-            body += newValue
+            body += title == nil ? Self.demotingTitle(newValue) : newValue
             if !photoLines.isEmpty {
                 body += (newValue.isEmpty ? "" : "\n\n") + photoLines.joined(separator: "\n") + "\n"
             }
@@ -189,7 +202,18 @@ public struct PeakEntry: Sendable, Equatable {
     private var lines: [String] { body.components(separatedBy: "\n") }
 
     private static func titleLine(in lines: [String]) -> Int? {
-        lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("# ") }
+        guard let i = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+              lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("# ") else { return nil }
+        return i
+    }
+
+    /// Notes of an entry without a title that start with a `# ` heading, as they are stored: with a `## ` one, as the
+    /// first would be read as the title.
+    public static func demotingTitle(_ notes: String) -> String {
+        var lines = notes.components(separatedBy: "\n")
+        guard let i = titleLine(in: lines) else { return notes }
+        lines[i] = "#" + lines[i].trimmingCharacters(in: .whitespaces)
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - File names

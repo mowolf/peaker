@@ -48,7 +48,11 @@ public enum FITParser {
             let start = offset + headerSize
             // A size of 0: written while recording and never filled in; the records run to the end (CRC).
             let end = dataSize == 0 ? max(start, bytes.count - 2) : min(bytes.count, start + dataSize)
-            try parseRecords(bytes, from: start, to: end, points: &points, sport: &sport, subSport: &subSport)
+            do {
+                try parseRecords(bytes, from: start, to: end, points: &points, sport: &sport, subSport: &subSport)
+            } catch Failure.truncated where !points.isEmpty {
+                break  // the watch's battery ran out, or the file is cut off: what is there counts
+            }
             offset = dataSize == 0 ? bytes.count : start + dataSize + 2  // CRC
         }
         guard !points.isEmpty else { throw Failure.noTrack }

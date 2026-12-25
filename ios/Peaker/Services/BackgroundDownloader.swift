@@ -52,8 +52,13 @@ final class BackgroundDownloader: NSObject, @unchecked Sendable {
     let identifier: String
     private var session: URLSession!
     private let lock = NSLock()
-    /// Callers waiting for a URL.
-    private var waiters: [String: [CheckedContinuation<Void, any Error>]] = [:]
+    private struct Waiter {
+        var id: UUID
+        var group: String
+        var continuation: CheckedContinuation<Void, any Error>
+    }
+    /// Callers waiting for a URL: neighbouring countries share the tiles on their border.
+    private var waiters: [String: [Waiter]] = [:]
     /// Result of verifying and moving each finished file, by task ID, until the task completes.
     private var placed: [Int: Result<Void, any Error>] = [:]
     /// From `application(_:handleEventsForBackgroundURLSession:completionHandler:)`.
@@ -82,12 +87,22 @@ final class BackgroundDownloader: NSObject, @unchecked Sendable {
     /// Download `url` to `destination`, verified against `sha256`. Returns once the file is in place.
     /// - Parameter priority: 0…1, higher is fetched first (`URLSessionTask.priority`).
     func download(_ url: URL, sha256: String, to destination: URL, group: String, priority: Float) async throws {
+        do {
+            try await wait(for: url, sha256: sha256, to: destination, group: group, priority: priority)
+        } catch let error as URLError where error.code == .cancelled && !Task.isCancelled {
+            // Cancelled for another country just as this one began to wait for it.
+            try await wait(for: url, sha256: sha256, to: destination, group: group, priority: priority)
+        }
+    }
+
+    private func wait(for url: URL, sha256: String, to destination: URL, group: String, priority: Float) async throws {
         let key = url.absoluteString
+        let id = UUID()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                lock.withLock { waiters[key, default: []].append(continuation) }
+                lock.withLock { waiters[key, default: []].append(Waiter(id: id, group: group, continuation: continuation)) }
                 if Task.isCancelled {
-                    resume(key, with: .failure(CancellationError()))
+                    giveUp(id, key)
                     return
                 }
                 let job = Job(destination: Job.relativePath(destination), sha256: sha256, group: group)
@@ -96,7 +111,7 @@ final class BackgroundDownloader: NSObject, @unchecked Sendable {
                         $0.originalRequest?.url == url && ($0.state == .running || $0.state == .suspended)
                     }
                     // Not if the caller was cancelled meanwhile.
-                    guard !running, lock.withLock({ waiters[key]?.isEmpty == false }) else { return }
+                    guard !running, lock.withLock({ waiters[key]?.contains { $0.id == id } == true }) else { return }
                     let task = session.downloadTask(with: url)
                     task.taskDescription = (try? JSONEncoder().encode(job)).flatMap { String(data: $0, encoding: .utf8) }
                     task.priority = priority
@@ -104,23 +119,42 @@ final class BackgroundDownloader: NSObject, @unchecked Sendable {
                 }
             }
         } onCancel: {
-            resume(key, with: .failure(CancellationError()))
-            session.getAllTasks { tasks in
+            giveUp(id, key)
+            session.getAllTasks { [self] tasks in
+                guard !isAwaited(key) else { return }
                 for task in tasks where task.originalRequest?.url == url { task.cancel() }
             }
         }
     }
 
-    /// Cancel every transfer of a pack, also ones started by an earlier run of the app.
+    /// Cancel every transfer of a pack, also ones started by an earlier run of the app, but none another pack waits for.
     func cancel(group: String) {
-        session.getAllTasks { tasks in
-            for task in tasks where Self.job(of: task)?.group == group { task.cancel() }
+        session.getAllTasks { [self] tasks in
+            for task in tasks where Self.job(of: task)?.group == group {
+                if let key = task.originalRequest?.url?.absoluteString, isAwaited(key, exceptBy: group) { continue }
+                task.cancel()
+            }
         }
+    }
+
+    private func isAwaited(_ key: String, exceptBy group: String? = nil) -> Bool {
+        lock.withLock { waiters[key]?.contains { $0.group != group } == true }
+    }
+
+    /// One caller was cancelled; others waiting for the same file go on.
+    private func giveUp(_ id: UUID, _ key: String) {
+        let waiter = lock.withLock { () -> Waiter? in
+            guard let i = waiters[key]?.firstIndex(where: { $0.id == id }) else { return nil }
+            let waiter = waiters[key]?.remove(at: i)
+            if waiters[key]?.isEmpty == true { waiters[key] = nil }
+            return waiter
+        }
+        waiter?.continuation.resume(throwing: CancellationError())
     }
 
     private func resume(_ key: String, with result: Result<Void, any Error>) {
         let waiting = lock.withLock { waiters.removeValue(forKey: key) ?? [] }
-        for continuation in waiting { continuation.resume(with: result) }
+        for waiter in waiting { waiter.continuation.resume(with: result) }
     }
 
     private static func job(of task: URLSessionTask) -> Job? {

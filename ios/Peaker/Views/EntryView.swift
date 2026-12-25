@@ -18,7 +18,7 @@ struct EntryView: View {
         _fileName = State(initialValue: fileName)
     }
 
-    private var stored: StoredEntry? { model.peakBook.entries.first { $0.fileName == fileName } }
+    private var stored: StoredEntry? { model.peakBook.entry(named: fileName) }
 
     var body: some View {
         Group {

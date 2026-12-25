@@ -70,7 +70,9 @@ private struct RichNoteView: UIViewRepresentable {
 
     func updateUIView(_ view: NoteTextView, context: Context) {
         context.coordinator.parent = self
-        if text != context.coordinator.markdown { context.coordinator.load(text) }
+        // A first line in the Title style comes back as a heading where the entry has no title: not a change from outside.
+        let shown = context.coordinator.markdown
+        if text != shown, text != PeakEntry.demotingTitle(shown) { context.coordinator.load(text) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }

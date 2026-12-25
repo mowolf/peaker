@@ -18,7 +18,7 @@ struct MapGeometryTests {
         let frame = MapFrame(center: center, exaggeration: 1, curvature: true)
         #expect(frame.point(center, height: 1000).y == 1)  // nothing at the centre
         // 100 km north: ~785 m of curvature, less refraction (~0.13): ~683 m, as the horizon engine reckons.
-        let far = frame.point(GeoCoordinate(latitude: 46 + 100_000 / 111_320.0, longitude: 7.7), height: 0)
+        let far = frame.point(Geo.destination(from: center, bearing: 0, distance: 100_000), height: 0)
         let expected = Float(Geo.curvatureDrop(distance: 100_000) / 1000)
         #expect(abs(far.y + expected) < 1e-3 && expected > 0.6 && expected < 0.8)
         // The mesh is lowered the same way, so terrain, peaks and markers line up.
@@ -31,6 +31,32 @@ struct MapGeometryTests {
         #expect(abs((grid.sceneHeight(x: halfway.x, z: halfway.z, frame: frame) ?? .nan) - halfway.y) < 1e-3)
         // Without curvature nothing changes.
         #expect(MapFrame(center: center, exaggeration: 1).drop(x: 100, z: 0) == 0)
+    }
+
+    /// The finder's terrain stands where its labels do: in the true direction and distance, however far.
+    @Test func curvedFrameKeepsDirections() {
+        for latitude in [46.0, -33, 68] {
+            let center = GeoCoordinate(latitude: latitude, longitude: 179.5)
+            let frame = MapFrame(center: center, exaggeration: 1, curvature: true)
+            for bearing in stride(from: 0.0, to: 360, by: 30) {
+                let place = Geo.destination(from: center, bearing: bearing, distance: 200_000)
+                let p = frame.point(place, height: 0)
+                let seen = atan2(Double(p.x), Double(-p.z)) * 180 / .pi
+                #expect(abs((seen - bearing + 540).truncatingRemainder(dividingBy: 360) - 180) < 0.01)
+                #expect(abs(Double((p.x * p.x + p.z * p.z).squareRoot()) - 200) < 0.01)
+                #expect(Geo.distance(frame.coordinate(x: p.x, z: p.z), place) < 5)
+            }
+            // The mesh's corners too, and the hole for a finer layer lies within that layer.
+            let grid = HeightGrid(width: 5, height: 5, cellSize: 30_000, center: center, heights: Array(repeating: 0, count: 25))
+            let mesh = TerrainMesh(grid: grid, frame: frame)
+            let corner = frame.point(grid.coordinate(row: 0, col: 4), height: 0)
+            #expect(abs(mesh.positions[4].x - corner.x) < 1e-3 && abs(mesh.positions[4].z - corner.z) < 1e-3)
+            let rect = grid.sceneRect(frame: frame, inset: 0.3)
+            for (x, z) in [(rect.minX, rect.minZ), (rect.maxX, rect.minZ), (rect.minX, rect.maxZ), (rect.maxX, rect.maxZ),
+                           ((rect.minX + rect.maxX) / 2, rect.minZ), ((rect.minX + rect.maxX) / 2, rect.maxZ)] {
+                #expect(grid.sceneHeight(x: x, z: z, frame: frame) != nil)
+            }
+        }
     }
 
     @Test func normalTextureFacesTheSlope() {

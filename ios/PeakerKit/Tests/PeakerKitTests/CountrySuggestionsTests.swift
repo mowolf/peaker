@@ -59,3 +59,12 @@ private let all = [ch, at, li, it, de, np]
     #expect(PeakInfo.summit(at: Geo.destination(from: top, bearing: 0, distance: 300), ground: 4150,
                             in: [jungfrau]) == nil)
 }
+
+/// The terrain's top lies beside the peak's position, which is lower: from the summit, its official height counts.
+@Test func groundOnASummit() {
+    let top = GeoCoordinate(latitude: 45.9764, longitude: 7.6586)
+    let matterhorn = PeakInfo(id: "m", name: "Matterhorn", coordinate: top, elevation: 4478, importance: 1)
+    #expect(PeakInfo.standingGround(at: top, ground: 4378, in: [matterhorn]) == 4478)
+    let below = Geo.destination(from: top, bearing: 0, distance: 80)
+    #expect(PeakInfo.standingGround(at: below, ground: 4378, in: [matterhorn]) == 4378)
+}

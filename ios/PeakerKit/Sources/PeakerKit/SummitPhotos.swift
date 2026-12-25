@@ -190,9 +190,11 @@ public enum SummitPhotos {
 
     /// The user's time zone, or (more than 3 hours from the sun's time there) the one that goes with the longitude:
     /// a summit at noon in the Andes isn't the next day's.
-    static func zone(at shot: Shot, home: TimeZone) -> TimeZone {
-        let solar = Int((shot.coordinate.longitude / 15).rounded()) * 3600
-        guard abs(home.secondsFromGMT(for: shot.date) - solar) > 3 * 3600 else { return home }
+    static func zone(at shot: Shot, home: TimeZone) -> TimeZone { zone(at: shot.coordinate, date: shot.date, home: home) }
+
+    static func zone(at place: GeoCoordinate, date: Date, home: TimeZone) -> TimeZone {
+        let solar = Int((place.longitude / 15).rounded()) * 3600
+        guard abs(home.secondsFromGMT(for: date) - solar) > 3 * 3600 else { return home }
         return TimeZone(secondsFromGMT: solar) ?? home
     }
 }

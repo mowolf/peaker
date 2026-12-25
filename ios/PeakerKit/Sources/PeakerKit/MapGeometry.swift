@@ -5,6 +5,8 @@ import Foundation
 ///
 /// With `curvature` the ground falls away from the centre as the Earth's surface does, seen from there (less the
 /// usual refraction, as in the horizon engine): the peak finder's terrain view, whose camera stands at the centre.
+/// Every place then lies in its true direction and distance from there, as the horizon engine's peaks do. (Straight
+/// lines of latitude, as on the map, put a peak 100 km east half a degree beside its label.)
 public struct MapFrame: Sendable, Equatable {
     public var center: GeoCoordinate
     public var exaggeration: Float
@@ -18,10 +20,28 @@ public struct MapFrame: Sendable, Equatable {
 
     /// Scene position of a coordinate at a height (metres).
     public func point(_ c: GeoCoordinate, height: Double) -> SIMD3<Float> {
+        if curvature {
+            let p = around(sin(radians(c.latitude)), cos(radians(c.latitude)),
+                           sin(radians(c.longitude - center.longitude)), cos(radians(c.longitude - center.longitude)),
+                           sinCenter: sin(radians(center.latitude)), cosCenter: cos(radians(center.latitude)))
+            return SIMD3(p.x, Float(height / 1000) * exaggeration - drop(x: p.x, z: p.y), p.y)
+        }
         let east = (c.longitude - center.longitude) * Self.metresPerDegreeLat * cos(center.latitude * .pi / 180)
         let north = (c.latitude - center.latitude) * Self.metresPerDegreeLat
         let x = Float(east / 1000), z = Float(-north / 1000)
         return SIMD3(x, Float(height / 1000) * exaggeration - drop(x: x, z: z), z)
+    }
+
+    /// Scene position (x, z) in the true direction and distance from the centre, from sine and cosine of the latitude
+    /// and of the longitude east of the centre.
+    func around(_ sinLat: Double, _ cosLat: Double, _ sinLon: Double, _ cosLon: Double,
+                sinCenter: Double, cosCenter: Double) -> SIMD2<Float> {
+        let east = cosLat * sinLon, north = cosCenter * sinLat - sinCenter * cosLat * cosLon
+        let across = (east * east + north * north).squareRoot()
+        guard across > 0 else { return .zero }
+        let angle = atan2(across, sinCenter * sinLat + cosCenter * cosLat * cosLon)
+        let scale = Geo.earthRadius / 1000 * angle / across
+        return SIMD2(Float(east * scale), Float(-north * scale))
     }
 
     /// How far (scene units) the Earth's curvature lowers the ground at a scene position (x, z); 0 without
@@ -35,6 +55,14 @@ public struct MapFrame: Sendable, Equatable {
     /// Coordinate under a scene position (x, z).
     public func coordinate(x: Float, z: Float) -> GeoCoordinate {
         let north = Double(-z) * 1000, east = Double(x) * 1000
+        if curvature {
+            var c = Geo.destination(from: center, bearing: degrees(atan2(east, north)),
+                                    distance: (north * north + east * east).squareRoot())
+            // On the centre's side of the date line, as grids count.
+            if c.longitude - center.longitude > 180 { c.longitude -= 360 }
+            if c.longitude - center.longitude < -180 { c.longitude += 360 }
+            return c
+        }
         return GeoCoordinate(latitude: center.latitude + north / Self.metresPerDegreeLat,
                              longitude: center.longitude + east / (Self.metresPerDegreeLat * cos(center.latitude * .pi / 180)))
     }
@@ -53,39 +81,46 @@ public struct TerrainMesh: Sendable {
     ///     vertex goes through `frame.point`, like peaks and markers, so all layers line up.
     ///   - lowered: scene units to move the whole mesh down (a coarse layer under a detailed one).
     public init(grid: HeightGrid, frame: MapFrame, lowered: Float = 0) {
-        // The geographic-to-scene transform is affine across this grid. Project each
-        // column and row once instead of doing two coordinate transforms per vertex.
         let w = grid.width, h = grid.height
-        let xs = (0..<w).map { frame.point(grid.coordinate(row: 0, col: Double($0)), height: 0).x }
-        let zs = (0..<h).map { frame.point(grid.coordinate(row: Double($0), col: 0), height: 0).z }
-        self.init(xs: xs, zs: zs, us: (0..<w).map { Float($0) / Float(w - 1) },
+        self.init(longitudes: (0..<w).map { grid.coordinate(row: 0, col: Double($0)).longitude },
+                  latitudes: (0..<h).map { grid.coordinate(row: Double($0), col: 0).latitude }, us: (0..<w).map { Float($0) / Float(w - 1) },
                   vs: (0..<h).map { Float($0) / Float(h - 1) }, heights: grid.heights, frame: frame, lowered: lowered)
     }
 
     /// The mesh of a grid that is finest in its middle.
     public init(grid: FocusedGrid, frame: MapFrame) {
         let n = grid.samples
-        let xs = (0..<n).map { frame.point(grid.coordinate(row: 0, col: $0), height: 0).x }
-        let zs = (0..<n).map { frame.point(grid.coordinate(row: $0, col: 0), height: 0).z }
         let us = grid.offsets.map { Float($0 / grid.size + 0.5) }
-        self.init(xs: xs, zs: zs, us: us, vs: us, heights: grid.heights, frame: frame, lowered: 0)
+        self.init(longitudes: (0..<n).map { grid.coordinate(row: 0, col: $0).longitude },
+                  latitudes: (0..<n).map { grid.coordinate(row: $0, col: 0).latitude }, us: us, vs: us, heights: grid.heights, frame: frame, lowered: 0)
     }
 
     /// - Parameters:
-    ///   - xs, zs: scene positions of the columns (west to east) and rows (north to south).
+    ///   - longitudes, latitudes: of the columns (west to east) and rows (north to south).
     ///   - us, vs: their texture coordinates.
-    private init(xs: [Float], zs: [Float], us: [Float], vs: [Float], heights: [Float], frame: MapFrame,
+    private init(longitudes: [Double], latitudes: [Double], us: [Float], vs: [Float], heights: [Float], frame: MapFrame,
                  lowered: Float) {
-        let w = xs.count, h = zs.count
+        let w = longitudes.count, h = latitudes.count
+        // Each column and row once, instead of whole coordinate transforms per vertex. On the map (no curvature) a
+        // column has one x and a row one z.
+        let xs = longitudes.map { frame.point(GeoCoordinate(latitude: frame.center.latitude, longitude: $0), height: 0).x }
+        let zs = latitudes.map { frame.point(GeoCoordinate(latitude: $0, longitude: frame.center.longitude), height: 0).z }
+        let lons = longitudes.map { radians($0 - frame.center.longitude) }
+        let sinLons = lons.map { sin($0) }, cosLons = lons.map { cos($0) }
+        let sinCenter = sin(radians(frame.center.latitude)), cosCenter = cos(radians(frame.center.latitude))
         positions = []
         uvs = []
         positions.reserveCapacity(w * h)
         uvs.reserveCapacity(w * h)
         for r in 0..<h {
+            let sinLat = sin(radians(latitudes[r])), cosLat = cos(radians(latitudes[r]))
             for c in 0..<w {
                 let height = heights[r * w + c]
-                let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered - frame.drop(x: xs[c], z: zs[r])
-                positions.append(SIMD3(xs[c], y, zs[r]))
+                let p = frame.curvature
+                    ? frame.around(sinLat, cosLat, sinLons[c], cosLons[c], sinCenter: sinCenter, cosCenter: cosCenter)
+                    : SIMD2(xs[c], zs[r])
+                let y = (height.isNaN ? 0 : height / 1000 * frame.exaggeration) - lowered - frame.drop(x: p.x, z: p.y)
+                positions.append(SIMD3(p.x, y, p.y))
                 uvs.append(SIMD2(us[c], vs[r]))
             }
         }
@@ -208,6 +243,38 @@ public struct MapCamera: Sendable, Equatable {
         return moved
     }
 
+    /// The same picture with the target on the ground in the middle of the screen (`ground`: scene height at x, z). Panning
+    /// keeps the target's height, so after a way over mountains and valleys it lies above or below the ground: zooming in
+    /// then led into a mountain, or stopped high above a valley.
+    public func settled(ground: (Float, Float) -> Float?) -> MapCamera {
+        var c = self
+        let eye = self.eye, step = distance / 100
+        func isBelow(_ t: Float) -> Bool? {
+            let p = eye + forward * t
+            return ground(p.x, p.z).map { p.y < $0 }
+        }
+        if isBelow(0) == true {
+            // In a mountain already: look at the ground from the same distance.
+            c.target.y = ground(target.x, target.z) ?? target.y
+        } else {
+            guard var high = (1...300).lazy.map({ Float($0) * step }).first(where: { isBelow($0) == true }) else { return self }
+            var low = high - step
+            for _ in 0..<12 {
+                let middle = (low + high) / 2
+                if isBelow(middle) == true { high = middle } else { low = middle }
+            }
+            c.target = eye + forward * high
+            c.distance = high
+        }
+        c = c.clamped()
+        // The nearest distance may lie behind the slope in front.
+        for _ in 0..<20 {
+            guard let h = ground(c.eye.x, c.eye.z), c.eye.y < h + 0.05 else { break }
+            c.distance *= 1.15
+        }
+        return c.clamped()
+    }
+
     /// Keeps the camera usable: limits distance and tilt, and repairs values that are not finite numbers (a
     /// single NaN would otherwise stay forever, since every gesture starts from the current camera).
     public func clamped() -> MapCamera {
@@ -232,6 +299,22 @@ private func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
 private func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float { (a * b).sum() }
 
 public extension HeightGrid {
+    /// The largest scene rectangle (x, z) the grid covers in a frame, `inset` smaller on each side. In a curved frame the
+    /// grid's edges are bent: what lies inside all of them.
+    func sceneRect(frame: MapFrame, inset: Float) -> (minX: Float, minZ: Float, maxX: Float, maxZ: Float) {
+        let right = Double(width - 1), bottom = Double(height - 1)
+        func edge(_ place: (Double) -> (row: Double, col: Double)) -> [SIMD3<Float>] {
+            (0...16).map { step in
+                let p = place(Double(step) / 16)
+                return frame.point(coordinate(row: p.row, col: p.col), height: 0)
+            }
+        }
+        let west = edge { ($0 * bottom, 0) }, east = edge { ($0 * bottom, right) }
+        let north = edge { (0, $0 * right) }, south = edge { (bottom, $0 * right) }
+        return (west.map(\.x).max()! + inset, north.map(\.z).max()! + inset,
+                east.map(\.x).min()! - inset, south.map(\.z).min()! - inset)
+    }
+
     /// Coordinate of a (fractional) sample position: the inverse of `position(of:)`, as `sample` lays it out.
     func coordinate(row: Double, col: Double) -> GeoCoordinate {
         let half = Double(width - 1) * cellSize / 2

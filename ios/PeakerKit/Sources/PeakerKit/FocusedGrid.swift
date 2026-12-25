@@ -57,7 +57,10 @@ public struct FocusedGrid: Sendable {
     /// Scene height (km, exaggerated) at a scene position (x, z) of a frame around the same centre, interpolated;
     /// nil outside the grid.
     public func sceneHeight(x: Float, z: Float, frame: MapFrame) -> Float? {
-        guard let (c, fc) = cell(Double(x) * 1000), let (r, fr) = cell(Double(z) * 1000) else { return nil }
+        let place = frame.coordinate(x: x, z: z)
+        let metresPerLon = MapFrame.metresPerDegreeLat * cos(center.latitude * .pi / 180)
+        guard let (c, fc) = cell((place.longitude - center.longitude) * metresPerLon),
+              let (r, fr) = cell((center.latitude - place.latitude) * MapFrame.metresPerDegreeLat) else { return nil }
         let i = r * samples + c
         let north = heights[i] * (1 - fc) + heights[i + 1] * fc
         let south = heights[i + samples] * (1 - fc) + heights[i + samples + 1] * fc

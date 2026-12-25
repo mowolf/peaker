@@ -325,7 +325,9 @@ extension PeakEntry {
     private func isUnchanged(_ key: String, in source: FrontMatter) -> Bool {
         switch key {
         case "date": date == source.date
+        // Without one in the file it follows from the date: written once that changes, or it would change with it.
         case "status": status == source.status
+            && (date == source.date || source.blocks.contains { $0.key == "status" })
         case "peaks": peaks == source.peaks
         case "companions": companions == source.companions
         case "tags": tags == source.tags

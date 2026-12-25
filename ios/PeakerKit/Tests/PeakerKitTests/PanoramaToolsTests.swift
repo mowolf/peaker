@@ -240,3 +240,25 @@ struct CameraZoomTests {
         #expect(zoom.deviceFactor(8) == 8 && zoom.deviceFactor(0.5) == 1)
     }
 }
+
+struct MapCameraSettleTests {
+    /// Panned from a valley to a mountain: the target goes onto the ground, the picture stays.
+    @Test func onTheGround() {
+        let camera = MapCamera(target: SIMD3(0, 0, 0), distance: 30, pitch: 50)
+        let settled = camera.settled { _, _ in 5 }
+        #expect(abs(settled.target.y - 5) < 0.02)
+        #expect((settled.eye - camera.eye).max() < 0.02 && (camera.eye - settled.eye).max() < 0.02)
+        #expect(settled.distance < 30)
+        // And down into a valley.
+        let high = MapCamera(target: SIMD3(0, 4, 0), distance: 10, pitch: 50).settled { _, _ in 0 }
+        #expect(abs(high.target.y) < 0.02 && high.distance > 10)
+    }
+
+    @Test func outOfTheMountain() {
+        let inside = MapCamera(target: SIMD3(0, 0, 0), distance: 2, pitch: 50).settled { _, _ in 6 }
+        #expect(inside.eye.y > 6)
+        // Nothing known about the ground: unchanged.
+        let camera = MapCamera(target: SIMD3(0, 1, 0), distance: 9)
+        #expect(camera.settled { _, _ in nil } == camera)
+    }
+}

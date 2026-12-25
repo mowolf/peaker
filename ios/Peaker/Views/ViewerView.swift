@@ -162,7 +162,10 @@ struct AppSheets: ViewModifier {
             }, set: { shown in
                 if !shown { model.imports.pending = nil }
             })) {
-                if let importer = model.imports.pending { HistoryImportView(importer: importer) }
+                if let importer = model.imports.pending {
+                    // A second file opened meanwhile: its own review, not the first one's.
+                    HistoryImportView(importer: importer).id(ObjectIdentifier(importer))
+                }
             }
             .sheet(isPresented: $model.showDownloads, onDismiss: { model.downloadCountryCode = nil }) {
                 DownloadsView(mapCountryCode: model.downloadCountryCode)

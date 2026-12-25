@@ -85,6 +85,9 @@ struct HistoryImportView: View {
                 } else {
                     Text("They're in your peak book, with their tracks.")
                 }
+                if importer.alreadyThere > 0 {
+                    Text("Left out, already in your peak book: \(importer.alreadyThere)")
+                }
             } actions: {
                 Button("Done") { dismiss() }
                     .buttonStyle(.glassProminent)

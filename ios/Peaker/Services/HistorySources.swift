@@ -107,7 +107,9 @@ enum HistoryFiles {
                 // The path inside the picked folder: the same wherever the folder is.
                 let root = folder.standardizedFileURL.path
                 let relative = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : "/" + name
-                let key = "\(origin)\(relative)"
+                // With the size, except in Strava's archive: other folders have the same names ("Tracks/1.gpx").
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                let key = info.isEmpty ? "\(origin)\(relative)#\(size)" : "\(origin)\(relative)"
                 if skip(key) { counts.skipped += 1; continue }
                 // The user may have unpacked the ".gz" files.
                 let meta = info[path] ?? info[path + ".gz"]
@@ -192,7 +194,8 @@ enum HistoryFiles {
                 }
             } else if ActivityFile.isTrackFile(name) {
                 // Strava's archive: "Strava/activities/123.gpx.gz", the same in every archive of the account.
-                let key = "\(origin)/\(entry.path)"
+                // Others may share their name ("Archive.zip") and paths, so with the size.
+                let key = info.isEmpty ? "\(origin)/\(entry.path)#\(entry.size)" : "\(origin)/\(entry.path)"
                 if skip(key) { counts.skipped += 1; continue }
                 do {
                     try await read(try zip.contents(of: entry), fileName: name, source: key,
@@ -253,15 +256,23 @@ enum HealthHistory {
         let newAnchor = try? NSKeyedArchiver.archivedData(withRootObject: changes.newAnchor, requiringSecureCoding: true)
         let workouts = changes.addedSamples.sorted { $0.startDate > $1.startDate }
         var counts = ScanCounts()
+        var hasRoutes = previous != nil, mayFollow = false
         for workout in workouts {
             if Task.isCancelled { break }
             let key = "health:\(workout.uuid.uuidString)"
-            if skip(key) { counts.skipped += 1; continue }
+            if skip(key) { counts.skipped += 1; hasRoutes = true; continue }
             do {
                 let track = Track(type: nil, segments: try await route(of: workout, store: store))
                 // No route: indoor, or the app that wrote the workout didn't save one. Not counted: most workouts
                 // of most people are like this.
-                guard !track.isEmpty else { continue }
+                guard !track.isEmpty else {
+                    // Just back from a tour: the watch hands over its route later than the workout.
+                    let isIndoor = workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool ?? false
+                    if !isIndoor, kind(workout.workoutActivityType) != .other,
+                       workout.endDate.timeIntervalSinceNow > -12 * 3600 { mayFollow = true }
+                    continue
+                }
+                hasRoutes = true
                 let activity = Activity(source: key, name: nil, kind: kind(workout.workoutActivityType), track: track,
                                         origin: workout.sourceRevision.source.name)
                 await found(activity, nil)
@@ -271,7 +282,9 @@ enum HealthHistory {
             }
         }
         // Workouts that failed come again only without the new anchor (they aren't remembered as read).
-        return (counts, counts.failed == 0 ? newAnchor : nil)
+        // Nor without any route in the first read (access to the routes is off: allowed later, all must be read again).
+        let isComplete = counts.failed == 0 && !mayFollow && (hasRoutes || workouts.isEmpty)
+        return (counts, isComplete ? newAnchor : nil)
     }
 
     /// The workout's route as segments (none without a route). Apple Health shares nothing while the iPhone is

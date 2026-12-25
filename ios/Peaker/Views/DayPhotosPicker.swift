@@ -108,7 +108,7 @@ struct DayPhotosPicker: View {
     private var title: String {
         var parts = DateComponents()
         parts.year = day.year; parts.month = day.month; parts.day = day.day; parts.hour = 12
-        return Calendar.current.date(from: parts)?.formatted(date: .long, time: .omitted) ?? day.description
+        return Calendar.days.date(from: parts)?.formatted(date: .long, time: .omitted) ?? day.description
     }
 
     /// Ask for access (the first time), then the day's photos, oldest first.
@@ -117,7 +117,7 @@ struct DayPhotosPicker: View {
             status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         }
         guard status == .authorized || status == .limited else { return }
-        let calendar = Calendar.current
+        let calendar = Calendar.days
         var parts = DateComponents()
         parts.year = day.year; parts.month = day.month; parts.day = day.day
         guard let start = calendar.date(from: parts),

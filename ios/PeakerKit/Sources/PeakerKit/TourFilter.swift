@@ -66,7 +66,7 @@ public struct TourFilter: Equatable, Sendable {
 
     public var isActive: Bool { self != TourFilter() }
 
-    public func matches(_ item: Item, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    public func matches(_ item: Item, now: Date = Date(), calendar: Calendar = .days) -> Bool {
         matchesPlace(item) && matchesActivity(item) && matchesPeriod(item.day, today: DayDate(now, calendar: calendar))
             && matchesEdited(item.edited, now: now, calendar: calendar)
     }

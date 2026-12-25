@@ -313,6 +313,13 @@ final class MapModel {
         return nil
     }
 
+    /// After panning or zooming: the camera's target back onto the ground, without moving the picture.
+    func settleOnGround() {
+        guard mode == .flat, !isCinematic else { return }
+        let settled = camera.settled { groundHeight(x: $0, z: $1) }
+        if settled != camera { camera = settled }
+    }
+
     // MARK: - Cinematic view
 
     /// The camera slowly circles a summit (start screen). Any touch stops it.

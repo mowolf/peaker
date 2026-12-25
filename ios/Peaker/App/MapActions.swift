@@ -150,6 +150,7 @@ extension AppModel {
         } else {
             map.stopCinematic()
             zoomMap(to: mapZoom / Float(magnification))
+            map.settleOnGround()
             refreshMap()
         }
     }

@@ -770,6 +770,7 @@ final class AppModel {
         if active {
             if isFollowingDevice { motion.start() }
             if showsCamera { camera.start() }
+            finderScene.refreshLightDay()
             horizonStore.refreshSun()
             // Entries may have been edited in the Files app meanwhile.
             if peakBook.isLoaded { Task { await peakBook.reload() } }

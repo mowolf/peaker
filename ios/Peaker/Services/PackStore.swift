@@ -147,8 +147,9 @@ final class PackStore {
     private func resumePendingInstalls() {
         BackgroundDownloader.reconnect()
         for (code, allowsMobileData) in pending {
-            if let entry = catalog?.countries.first(where: { $0.code == code }), !isDownloaded(code) {
-                startInstall(entry, allowsMobileData: allowsMobileData)
+            if let entry = catalog?.countries.first(where: { $0.code == code }),
+               !isDownloaded(code) || hasUpdate(code) {
+                startInstall(entry, allowsMobileData: allowsMobileData, resumes: true)
             } else {
                 pending[code] = nil
             }
@@ -313,11 +314,13 @@ final class PackStore {
 
     /// Start downloading a country (no-op while it is already downloading).
     /// - Parameter allowsMobileData: false = Wi-Fi only; the download stops with a message on mobile data.
-    func startInstall(_ entry: Catalog.CountryEntry, allowsMobileData: Bool) {
+    /// - Parameter resumes: goes on with a download the last run of the app left: without a suitable connection it waits
+    ///   (failing would throw away the tiles it has).
+    func startInstall(_ entry: Catalog.CountryEntry, allowsMobileData: Bool, resumes: Bool = false) {
         guard downloadTasks[entry.code] == nil else { return }
         pending[entry.code] = allowsMobileData
         savePending()
-        downloadTasks[entry.code] = Task { await install(entry, allowsMobileData: allowsMobileData) }
+        downloadTasks[entry.code] = Task { await install(entry, allowsMobileData: allowsMobileData, resumes: resumes) }
     }
 
     /// Stop a running download. Tiles fetched so far are kept for the next try (see `install`).
@@ -330,7 +333,7 @@ final class PackStore {
 
     // `install` is split into small functions on purpose: one long async function containing the
     // task group made the Swift 6.2 compiler hang (SIL ClosureLifetimeFixup pass).
-    private func install(_ entry: Catalog.CountryEntry, allowsMobileData: Bool) async {
+    private func install(_ entry: Catalog.CountryEntry, allowsMobileData: Bool, resumes: Bool) async {
         defer {
             automaticUpdates.remove(entry.code)
             downloadTasks[entry.code] = nil
@@ -346,7 +349,7 @@ final class PackStore {
         defer { background.end() }
         do {
             let pack = try await downloadPack(entry, v1: baseURL.appendingPathComponent("v1"),
-                                              allowsMobileData: allowsMobileData)
+                                              allowsMobileData: allowsMobileData, resumes: resumes)
             try Task.checkCancellation()
             finishInstall(pack)
         } catch {
@@ -384,11 +387,12 @@ final class PackStore {
         }
     }
 
-    private func downloadPack(_ entry: Catalog.CountryEntry, v1: URL, allowsMobileData: Bool) async throws -> InstalledPack {
+    private func downloadPack(_ entry: Catalog.CountryEntry, v1: URL, allowsMobileData: Bool,
+                              resumes: Bool) async throws -> InstalledPack {
         // The small manifest goes through a normal session: on mobile data with Wi-Fi only, it fails right away
         // (background sessions would wait for Wi-Fi instead).
-        let manifestData = try await PackDownloader.fetch(v1.appendingPathComponent(entry.manifest),
-                                                          session: PackDownloader.session(allowsMobileData: allowsMobileData))
+        let session = PackDownloader.session(allowsMobileData: allowsMobileData, waits: resumes)
+        let manifestData = try await PackDownloader.fetch(v1.appendingPathComponent(entry.manifest), session: session)
         let manifest = try PackManifest.decode(manifestData)
         let tiles = manifest.tiles["90"] ?? []
         let tiles30 = manifest.tiles["30"] ?? []

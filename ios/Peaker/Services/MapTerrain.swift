@@ -300,10 +300,7 @@ struct MapTerrain: Sendable {
 
     /// Scene rectangle (x, z) the layer covers, slightly inset: the hole the detailed layer cuts into the regional one.
     var sceneRect: (minX: Float, minZ: Float, maxX: Float, maxZ: Float) {
-        let a = frame.point(grid.coordinate(row: 0, col: 0), height: 0)
-        let b = frame.point(grid.coordinate(row: Double(grid.height - 1), col: Double(grid.width - 1)), height: 0)
-        let inset: Float = 0.3
-        return (min(a.x, b.x) + inset, min(a.z, b.z) + inset, max(a.x, b.x) - inset, max(a.z, b.z) - inset)
+        grid.sceneRect(frame: frame, inset: 0.3)
     }
 
     /// Distance (km) from the layer's centre to a scene position, as a fraction of its side.

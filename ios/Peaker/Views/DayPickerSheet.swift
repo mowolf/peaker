@@ -4,7 +4,7 @@ import SwiftUI
 extension DayDate {
     /// Noon on this day in the current time zone (a safe `Date` for pickers around DST changes).
     var noon: Date? {
-        Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+        Calendar.days.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
     }
 }
 

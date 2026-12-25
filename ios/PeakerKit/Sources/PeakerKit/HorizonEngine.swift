@@ -96,6 +96,13 @@ public struct PeakInfo: Sendable, Identifiable, Hashable {
             .min { $0.1 < $1.1 }?.0
     }
 
+    /// Height of the ground to stand on: right at a summit its official height. The terrain has the summit at its highest
+    /// grid point next to it (`SummitBurnIn`), so the peak's own position can lie up to 100 m lower, with a wall beside it.
+    public static func standingGround(at viewpoint: GeoCoordinate, ground: Double, in peaks: [PeakInfo]) -> Double {
+        let peak = summit(at: viewpoint, ground: ground, in: peaks, radius: 40, heightTolerance: SummitBurnIn.maxLift)
+        return max(ground, peak?.elevation ?? ground)
+    }
+
     /// True if the text only uses Latin letters (incl. accents), digits and common punctuation.
     public static func isLatinScript(_ text: String) -> Bool {
         text.unicodeScalars.allSatisfy { s in

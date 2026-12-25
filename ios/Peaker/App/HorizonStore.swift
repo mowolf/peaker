@@ -252,11 +252,12 @@ final class HorizonStore {
     nonisolated private static func compute(_ request: Request, settings: HorizonSettings, terrain: TerrainModel,
                                             peaks: [PeakInfo], databases: [URL]) -> Output? {
         let target = request.viewpoint
-        guard let ground = terrain.height(latitude: target.latitude, longitude: target.longitude) else { return nil }
-        let horizon = HorizonEngine.compute(observer: target, observerHeight: Double(ground) + request.eyeHeight,
+        guard let height = terrain.height(latitude: target.latitude, longitude: target.longitude) else { return nil }
+        let ground = PeakInfo.standingGround(at: target, ground: Double(height), in: peaks)
+        let horizon = HorizonEngine.compute(observer: target, observerHeight: ground + request.eyeHeight,
                                             terrain: terrain, settings: settings)
-        return Output(ground: Double(ground), horizon: horizon, terrain: terrain, visible: horizon.visiblePeaks(peaks),
+        return Output(ground: ground, horizon: horizon, terrain: terrain, visible: horizon.visiblePeaks(peaks),
                       huts: huts(around: target, horizon: horizon, terrain: terrain, databases: databases),
-                      summit: PeakInfo.summit(at: target, ground: Double(ground), in: peaks))
+                      summit: PeakInfo.summit(at: target, ground: ground, in: peaks))
     }
 }

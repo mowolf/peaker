@@ -118,6 +118,8 @@ final class HistoryImporter {
     var failed: Int { failures.values.reduce(0, +) }
     /// Picked tours that couldn't be written to the peak book.
     private(set) var notSaved = 0
+    /// Picked tours left out, as the peak book has them already (such as the second file of one climb).
+    private(set) var alreadyThere = 0
     /// Places left out as homes, and all photos looked at (`PhotoHistory.Result`).
     private(set) var homes = 0
     private(set) var photosRead = 0
@@ -342,6 +344,7 @@ final class HistoryImporter {
         imported = 0
         phase = .importing
         notSaved = 0
+        alreadyThere = 0
         task = Task { [self] in
             // In batches: the peak book is redrawn once per batch, and the progress shows in between.
             var rest = chosen[...]
@@ -353,7 +356,9 @@ final class HistoryImporter {
                 book.batch {
                     for c in chunk {
                         // Again here: two picked tours may be the same one (and the book may have changed).
-                        guard !isKnown(c) else {
+                        // Not one that was marked as known and picked all the same.
+                        guard c.isKnown || !isKnown(c) else {
+                            alreadyThere += 1
                             unsaved.remove(c.id)
                             continue
                         }
