@@ -34,9 +34,7 @@ struct PeakerCommands: Commands {
             }
             .keyboardShortcut("n")
             .disabled(!canOpenInBook)
-        }
-        // Replaces "Find" too, which has the same shortcut.
-        CommandGroup(replacing: .textEditing) {
+            // The system's "Find" has the same shortcut and would win: `AppDelegate` takes it out of the menu.
             Button("Search", action: search)
                 .keyboardShortcut("f")
                 .disabled(!canOpenInBook)

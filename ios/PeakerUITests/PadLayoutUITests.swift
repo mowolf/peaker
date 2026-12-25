@@ -106,22 +106,20 @@ final class PadLayoutUITests: XCTestCase {
         XCTAssertTrue(angle.waitForExistence(timeout: 10), "⌘+ didn't zoom in to the flat map")
         keepScreenshot("Zoomed in with the keyboard")
 
-        // Just inside the flat map: a notch of the wheel goes out to the globe, and one back.
-        let map = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        map.scroll(byDeltaX: 0, deltaY: -100)
-        XCTAssertTrue(angle.waitForNonExistence(timeout: 10), "scrolling up didn't zoom out to the globe")
-        keepScreenshot("Scrolled out")
-        map.scroll(byDeltaX: 0, deltaY: 100)
-        XCTAssertTrue(angle.waitForExistence(timeout: 10), "scrolling down didn't zoom in to the flat map")
+        app.typeKey("2", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["3D view"].waitForExistence(timeout: 10), "⌘2 didn't look straight down")
+        app.typeKey("3", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Flat map"].waitForExistence(timeout: 10), "⌘3 didn't tilt the map")
 
-        // With ⌥, sideways turns the map: the north button shows, and ⌘0 turns it back.
-        let north = app.buttons["North up"].firstMatch
-        XCTAssertFalse(north.exists)
-        XCUIElement.perform(withKeyModifiers: .option) { map.scroll(byDeltaX: 100, deltaY: 0) }
-        keepScreenshot("Scrolled with ⌥")
-        XCTAssertTrue(north.waitForExistence(timeout: 10), "scrolling with ⌥ didn't turn the map")
-        app.typeKey("0", modifierFlags: .command)
-        XCTAssertTrue(north.waitForNonExistence(timeout: 10), "⌘0 didn't turn the map north")
+        // A test's scrolling arrives like two fingers on a trackpad: another country gets into the middle of the map.
+        // The wheel and scrolling with ⌥ need trying by hand: XCTest sends its scrolling without the held keys.
+        let country = app.buttons.matching(NSPredicate(format: "label ENDSWITH \"isn't downloaded yet\"")).firstMatch
+        XCTAssertTrue(country.waitForExistence(timeout: 30), "no country in the middle of the map")
+        let before = country.label
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -300)
+        let moved = expectation(for: NSPredicate(format: "exists == true AND label != %@", before), evaluatedWith: country)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 20), .completed, "scrolling didn't move the map")
+        keepScreenshot("Scrolled")
 
         app.typeKey("f", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.buttons["Back to the map"].waitForExistence(timeout: 10), "⇧⌘F didn't open the finder")
@@ -136,6 +134,7 @@ final class PadLayoutUITests: XCTestCase {
 
         app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 10), "⌘F didn't open the search")
+        keepScreenshot("Search from the keyboard")
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(app.navigationBars["Entry"].waitForExistence(timeout: 10), "⌘N didn't start an entry")
         assertStillRunning(app, after: "using the keyboard")
