@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import PeakerKit
 
 /// Back camera preview session and its field of view.
 ///
@@ -24,6 +25,8 @@ final class CameraService {
         /// Still pictures of the finder's view (R-6); its delegate is kept here until the photo is done.
         var photoOutput: AVCapturePhotoOutput?
         var photoDelegate: PhotoDelegate?
+        /// Single frames for `grayFrame`.
+        let frames = FrameGrabber()
         var configured = false
     }
 
@@ -93,6 +96,7 @@ final class CameraService {
         let capture = capture
         capture.queue.async {
             if capture.session.isRunning { capture.session.stopRunning() }
+            capture.frames.finish(nil)
         }
     }
 
@@ -126,6 +130,62 @@ final class CameraService {
                 capture.photoDelegate = delegate
                 output.capturePhoto(with: AVCapturePhotoSettings(), delegate: delegate)
             }
+        }
+    }
+
+    /// The current camera image, small, grey and upright, for finding the skyline in it; nil while the camera isn't
+    /// running. Its long side spans the current field of view, as the preview's does.
+    func grayFrame(rotationAngle: CGFloat, maxSide: Int = 480) async -> GrayImage? {
+        let capture = capture
+        return await withCheckedContinuation { continuation in
+            capture.queue.async {
+                guard capture.session.isRunning, capture.frames.isIdle else { return continuation.resume(returning: nil) }
+                let id = capture.frames.request(rotation: Int(rotationAngle), maxSide: maxSide) {
+                    continuation.resume(returning: $0)
+                }
+                // No frame (another app took the camera): don't wait for ever.
+                capture.queue.asyncAfter(deadline: .now() + 1) {
+                    if capture.frames.count == id { capture.frames.finish(nil) }
+                }
+            }
+        }
+    }
+
+    /// Picks single frames out of the video stream; the others pass by unread. Used on the capture queue only.
+    final class FrameGrabber: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+        /// Requests so far: the number of the current one.
+        private(set) var count = 0
+        private var rotation = 0
+        private var maxSide = 480
+        private var done: ((GrayImage?) -> Void)?
+
+        var isIdle: Bool { done == nil }
+
+        func request(rotation: Int, maxSide: Int, done: @escaping (GrayImage?) -> Void) -> Int {
+            count += 1
+            self.rotation = rotation
+            self.maxSide = maxSide
+            self.done = done
+            return count
+        }
+
+        func finish(_ image: GrayImage?) {
+            done?(image)
+            done = nil
+        }
+
+        func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                           from connection: AVCaptureConnection) {
+            guard done != nil, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            // Plane 0 of the 4:2:0 formats is the brightness.
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return finish(nil) }
+            finish(GrayImage(luma: base.assumingMemoryBound(to: UInt8.self),
+                             width: CVPixelBufferGetWidthOfPlane(buffer, 0),
+                             height: CVPixelBufferGetHeightOfPlane(buffer, 0),
+                             bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
+                             rotation: rotation, maxSide: maxSide))
         }
     }
 
@@ -176,6 +236,17 @@ final class CameraService {
         if session.canAddOutput(photo) {
             session.addOutput(photo)
             capture.photoOutput = photo
+        }
+        let video = AVCaptureVideoDataOutput()
+        video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+        video.alwaysDiscardsLateVideoFrames = true
+        if session.canAddOutput(video) {
+            session.addOutput(video)
+            video.setSampleBufferDelegate(capture.frames, queue: capture.queue)
+            // As the sensor has it: `GrayImage` turns the few frames that are used.
+            if let connection = video.connection(with: .video), connection.isVideoRotationAngleSupported(0) {
+                connection.videoRotationAngle = 0
+            }
         }
         return (Double(device.activeFormat.videoFieldOfView), min(6, Double(device.maxAvailableVideoZoomFactor)))
     }

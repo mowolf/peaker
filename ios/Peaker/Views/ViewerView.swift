@@ -40,6 +40,7 @@ struct ViewerView: View {
             background
             PanoramaView()
                 .ignoresSafeArea()
+                .task(id: model.canAlignToSkyline) { await model.skylineAligner.run(model) }
             if model.hidesInterface {
                 ShowInterfaceButton()
             } else {
@@ -65,6 +66,8 @@ struct ViewerView: View {
                     Spacer()
                 } else if model.searchTarget != nil {
                     SearchTargetChip()
+                } else if model.showsLoupe {
+                    LoupeCard()
                 } else if model.showsCamera {
                     CalibrationHint()
                 }
@@ -185,6 +188,7 @@ private struct ViewerLifecycle: ViewModifier {
                 guard !Task.isCancelled else { return }
                 await model.recompute()
             }
+            .onChange(of: model.settings.finderShading) { Task { await model.recompute() } }
             .onChange(of: model.settings.fixedViewpointID) { Task { await model.recompute() } }
             .onChange(of: model.packs.version) { model.packsChanged() }
             // A new result moves the search target (new viewpoint) or drops it (no longer visible).
@@ -292,8 +296,8 @@ private struct TopBar: View {
 }
 
 /// Right edge: back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so
-/// the two modes swap with taps on one spot; next to it the shutter (a picture of the view, R-6) and, with the 3D
-/// terrain, its light (day and time). Kept clear of the top bar and the bottom controls (which have no room left on
+/// the two modes swap with taps on one spot; next to it the shutter (a picture of the view, R-6), the loupe and, with
+/// the 3D terrain, its light (day and time). Kept clear of the top bar and the bottom controls (which have no room left on
 /// a phone in portrait).
 private struct EdgeButtons: View {
     @Environment(AppModel.self) private var model
@@ -313,7 +317,7 @@ private struct EdgeButtons: View {
             }
             .position(x: x, y: mapY)
             // Below the map button where there is room, else above it.
-            let slots = [mapY + 62, mapY - 62, mapY + 124, mapY - 124].filter { $0 >= highest && $0 <= lowest }
+            let slots = [mapY + 62, mapY - 62, mapY + 124, mapY - 124, mapY + 186, mapY - 186].filter { $0 >= highest && $0 <= lowest }
             if showsLight, let y = slots.first {
                 GlassCircleButton(title: "Light", action: { model.showFinderLight.toggle() }) {
                     Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
@@ -329,6 +333,19 @@ private struct EdgeButtons: View {
                 .position(x: x, y: y)
                 .transition(.scale.combined(with: .opacity))
             }
+            // No room for it in landscape on a phone: the layers menu has it too.
+            if showsLoupe, let y = slots.dropFirst((showsLight ? 1 : 0) + (showsShutter ? 1 : 0)).first {
+                let isOn = model.showsLoupe
+                let glass: Glass = isOn ? Glass.regular.tint(.white.opacity(0.35)) : Glass.regular
+                GlassCircleButton(title: isOn ? "Hide loupe" : "Show loupe", glass: glass,
+                                  action: { model.showsLoupe.toggle() }) {
+                    Image(systemName: "scope").font(.title3)
+                        .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.primary)
+                }
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .position(x: x, y: y)
+                .transition(.scale.combined(with: .opacity))
+            }
         }
         .animation(.smooth, value: showsLight)
         .animation(.smooth, value: showsShutter)
@@ -338,6 +355,8 @@ private struct EdgeButtons: View {
     private var showsShutter: Bool {
         model.horizonStore.horizon != nil && !model.horizonStore.noDataHere
     }
+
+    private var showsLoupe: Bool { !model.horizonStore.noDataHere }
 
     /// The light only matters for the 3D terrain (over the camera the outlines are drawn).
     private var showsLight: Bool {
@@ -558,15 +577,25 @@ private struct SummitPrompt: View {
     }
 }
 
-/// While the camera is shown, dragging aligns the lines with the image (compass error).
+/// While the camera is shown, the lines are aligned with the image (compass error): by themselves where the skyline
+/// is clear, else by dragging.
 private struct CalibrationHint: View {
     @Environment(AppModel.self) private var model
 
+    private var isMatched: Bool { model.skylineAligner.isMatched && !model.isAlignedByHand }
+
+    private var message: LocalizedStringKey {
+        if model.isAlignedByHand { return "Aligned by hand." }
+        if isMatched { return "Lined up with the skyline." }
+        return "Lines off? Drag to line them up with the mountains."
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "hand.draw")
+            Image(systemName: isMatched ? "checkmark.circle.fill" : "hand.draw")
                 .font(.title3)
-            Text(model.isAlignedByHand ? "Aligned by hand." : "Lines off? Drag to line them up with the mountains.")
+                .foregroundStyle(isMatched ? Color.green : Color.primary)
+            Text(message)
                 .font(.footnote.weight(.medium))
             if model.isAlignedByHand {
                 Button("Reset") { model.resetAlignment() }

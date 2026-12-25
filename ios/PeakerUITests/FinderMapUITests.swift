@@ -32,6 +32,34 @@ final class FinderMapUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Back to the map"].waitForExistence(timeout: 5))
     }
 
+    /// On made-up mountains (`DemoTerrain`): the outlines with their shading, slanted names, and the loupe catching a
+    /// peak.
+    @MainActor
+    func testShadedOutlinesAndLoupe() throws {
+        let app = launch(["-UITestDemoTerrain", "-fixedViewpointID", "gornergrat", "-finderStyle", "outline"])
+        openFinder(app)
+        let show = app.buttons["Show loupe"]
+        XCTAssertTrue(show.waitForExistence(timeout: 30), "no view of the demo terrain")
+        sleep(5)  // the shading follows a moment later
+        // The lit side of the mountain straight ahead: bright only when shaded (the plain fill is nearly black).
+        let picture = keepScreenshot("Finder: shaded outlines")
+        let light = try XCTUnwrap(brightness(of: picture, in: CGRect(x: 0.47, y: 0.495, width: 0.03, height: 0.02)))
+        XCTAssertGreaterThan(light, 90, "the outlines aren't shaded")
+
+        show.tap()
+        XCTAssertTrue(app.buttons["Hide loupe"].waitForExistence(timeout: 5), "the loupe didn't open")
+        // Tilt the view up to its summit.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+        let fullHeight = app.frame.height
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: fullHeight * 0.052)))
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Demohorn'")).firstMatch
+        let found = card.waitForExistence(timeout: 5)
+        keepScreenshot("Finder: loupe")
+        XCTAssertTrue(found, "the loupe didn't catch the peak")
+        card.tap()
+        assertStillRunning(app, after: "opening the peak in the loupe")
+    }
+
     @MainActor
     func testMapHidesAndShowsInterface() {
         let app = launch()
@@ -117,6 +145,36 @@ final class FinderMapUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    @MainActor
+    @discardableResult
+    private func keepScreenshot(_ name: String) -> UIImage {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return screenshot.image
+    }
+
+    /// Mean brightness (0…255) of a part of a picture, given in fractions of its size.
+    private func brightness(of picture: UIImage, in part: CGRect) -> Double? {
+        guard let image = picture.cgImage else { return nil }
+        let area = CGRect(x: part.minX * CGFloat(image.width), y: part.minY * CGFloat(image.height),
+                          width: part.width * CGFloat(image.width), height: part.height * CGFloat(image.height)).integral
+        guard let cut = image.cropping(to: area) else { return nil }
+        // Drawn onto a single grey pixel: the mean.
+        var pixel: UInt8 = 0
+        let drawn = withUnsafeMutableBytes(of: &pixel) { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        return drawn ? Double(pixel) : nil
+    }
 
     /// Rows below the fold aren't created until scrolled to.
     @MainActor

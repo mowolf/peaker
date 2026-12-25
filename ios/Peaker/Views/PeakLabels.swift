@@ -55,6 +55,27 @@ final class LabelRows {
     }
 }
 
+/// The slanted labels of the last frame, so the same peaks stay labelled while the view moves.
+@MainActor
+final class SlantedLabelMemory {
+    private var shown: Set<String> = []
+    private static let height = 20.0
+    /// Space between a label's rounded end and its text.
+    static let textInset: CGFloat = 7
+
+    /// Length between the centres of the rounded ends, from the width a flat label of the text takes
+    /// (`PeakLabelText.width`: the text plus 10 pt).
+    static func length(labelWidth: Double) -> Double { max(0, labelWidth - 10 + 2 * Double(textInset) - height) }
+
+    func place(_ candidates: [LabelLayout.Candidate], baseline: Double, minY: Double, maxX: Double,
+               maxLabels: Int) -> [SlantedLabels.Placed] {
+        let placed = SlantedLabels.place(candidates, height: Self.height, baseline: baseline, minY: minY, maxX: maxX,
+                                         maxLabels: maxLabels, previous: shown)
+        shown = Set(placed.map(\.id))
+        return placed
+    }
+}
+
 extension MapPeakFilter {
     /// Whether a peak gets a label: a pinned one (the search target, the highlighted peak) always.
     func shows(mark: PeakMark?, pinned: Bool) -> Bool {

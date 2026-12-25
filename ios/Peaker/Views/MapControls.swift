@@ -84,6 +84,7 @@ struct MapStyleMenu: View {
     private static let exaggerations: [Double] = [1, 1.3, 1.6, 2]
 
     var body: some View {
+        @Bindable var model = model
         @Bindable var settings = model.settings
         Menu {
             Picker("Peaks", selection: $settings.mapPeakFilter) {
@@ -91,6 +92,11 @@ struct MapStyleMenu: View {
             }
             if isFinder {
                 Toggle("Huts", isOn: $settings.finderHuts)
+                Toggle("Slanted names", isOn: $settings.slantedLabels)
+                Toggle("Loupe", isOn: $model.showsLoupe)
+                Section("Outlines") {
+                    Toggle("Shading", isOn: $settings.finderShading)
+                }
                 // Drawn on the 3D terrain only, not on the outlines.
                 Section("3D terrain") {
                     Toggle("Height lines", isOn: $settings.mapContours)

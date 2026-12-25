@@ -139,10 +139,28 @@ final class AppModel {
     /// The user pinched: don't reset the zoom to the camera's native angle any more.
     var hasZoomed = false
 
-    /// Hand alignment on top of the sensors (compass error); drag while the camera is shown.
+    /// Correction on top of the sensors (compass error): found from the skyline in the camera image
+    /// (`SkylineAligner`), or dragged by hand while the camera is shown, which then has the last word.
     var headingOffset: Double = 0
     var pitchOffset: Double = 0
-    var isAlignedByHand: Bool { headingOffset != 0 || pitchOffset != 0 }
+    var isAlignedByHand = false
+    let skylineAligner = SkylineAligner()
+    /// The skyline in the camera image can correct the compass now.
+    var canAlignToSkyline: Bool {
+        settings.alignsToCamera && showsCamera && camera.isRunning && !isAlignedByHand && horizonStore.horizon != nil
+    }
+
+    /// The loupe with its crosshair in the middle of the finder's view (`FinderLoupe`).
+    var showsLoupe = false
+    @ObservationIgnored private var aimedID: String?
+    /// The peak the loupe points at (none while it is off): close to the middle of the view, closer zoomed in.
+    func aimPeak() -> VisiblePeak? {
+        guard showsLoupe else { return nil }
+        let peak = Aim.nearest(horizonStore.visiblePeaks, to: cameraPose(size: Self.headingProbeSize).forward,
+                               within: fieldOfView * 0.025, current: aimedID)
+        aimedID = peak?.id
+        return peak
+    }
 
     /// A peak tapped in the peak finder: its details as a sheet there. (On the map, peaks open in the book sheet.)
     var selectedPeak: VisiblePeak?
@@ -726,6 +744,8 @@ final class AppModel {
     func resetAlignment() {
         headingOffset = 0
         pitchOffset = 0
+        isAlignedByHand = false
+        skylineAligner.reset()
     }
 
     // MARK: - Camera pose
@@ -749,7 +769,10 @@ final class AppModel {
         guard let q = motion.attitude else { return nil }
         // Same projection for both views. The aspect-filled camera preview puts the sensor's long side (the lens
         // angle, narrowed by the zoom factor set in setFieldOfView) along the screen's long side.
-        let focal = CameraPose.focalLength(fieldOfView: fieldOfView, pixelsAcross: max(size.width, size.height))
+        // On screens less long than the camera's 16:9 (iPad) the preview fills the short side and is cut at the ends.
+        let short = min(size.width, size.height)
+        let across = showsCamera ? max(size.width, size.height, short * 16 / 9) : max(size.width, size.height)
+        let focal = CameraPose.focalLength(fieldOfView: fieldOfView, pixelsAcross: across)
         return CameraPose(deviceAttitude: q, screenUp: screenUp, focalLength: focal, centerX: size.width / 2, centerY: size.height / 2)
             .rotatedYaw(by: headingOffset)
             .pitched(by: pitchOffset)
@@ -812,7 +835,7 @@ final class AppModel {
         updateTimeZone()
         let request = HorizonStore.Request(viewpoint: viewpoint, accuracy: positionAccuracy,
                                            maxDistance: settings.maxDistanceKm * 1000, eyeHeight: settings.eyeHeight,
-                                           packVersion: packs.version)
+                                           packVersion: packs.version, shading: settings.finderShading)
         await horizonStore.update(request, packs: packs.snapshot(), force: force)
     }
 }

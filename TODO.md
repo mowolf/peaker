@@ -160,6 +160,19 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
       the viewpoint's clock (its time zone: the phone's for GPS, the place's for a fixed or picked one). Not yet:
       outlines over the 3D terrain (RealityKit's post-process traps on iOS 27; the horizon's ridge lines looked
       messy).
+- [x] **M-8f** Ideas from PeakFinder (25 Dec 2026):
+      - names turned 45° on one line above the peaks (`SlantedLabels`; Settings › View › Slanted names, or the layers
+        menu, to go back to flat ones); only the height next to the name
+      - shaded landscape under the outlines (`ReliefPanorama`, drawn by `ReliefPanorama.metal`; layers menu › Shading)
+      - loupe (`FinderLoupe`, the scope button): crosshair, direction, distance and height difference of the peak or the
+        terrain it points at; 2.5× over the outlines, not enlarged over the camera and the 3D terrain
+      - over the camera, the compass is corrected from the skyline in the image (`SkylineMatcher`, `SkylineAligner`);
+        dragging by hand has the last word
+- [ ] **M-8g** Skyline matching: tested on made-up photos only. Check outdoors (clouds, snow, trees, evening light)
+      and tune `minScore` / `minMargin`. ARKit was left out: its compass is the same one, it has no zoom, and it
+      would replace the camera session.
+- [ ] **M-8h** More from PeakFinder: a light "paper" look (black lines on white), the moon, enlarging the camera
+      image in the loupe.
 - [x] **M-4** Compass ribbon with N/E/S/W and degree ticks. Tap a peak for details (name, height, distance, bearing).
 - [x] **M-5** *(pick a place on the map, or "View from the summit" in peak details)* Pick any viewpoint on a map
       ("virtual standpoint") instead of GPS.

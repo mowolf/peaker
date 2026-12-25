@@ -71,6 +71,12 @@ final class AppSettings {
     var labelDensity: LabelDensity { didSet { defaults.set(labelDensity.rawValue, forKey: "labelDensity") } }
     /// The peak finder's drawn view: outlines or 3D terrain.
     var finderStyle: FinderStyle { didSet { defaults.set(finderStyle.rawValue, forKey: "finderStyle") } }
+    /// The peak finder's names turned 45°, so more fit side by side.
+    var slantedLabels: Bool { didSet { defaults.set(slantedLabels, forKey: "slantedLabels") } }
+    /// The landscape shaded under the peak finder's outlines.
+    var finderShading: Bool { didSet { defaults.set(finderShading, forKey: "finderShading") } }
+    /// Correct the compass from the skyline in the camera image (`SkylineAligner`).
+    var alignsToCamera: Bool { didSet { defaults.set(alignsToCamera, forKey: "alignsToCamera") } }
     /// ID of a fixed viewpoint (see `Viewpoint.all`); empty = use GPS.
     var fixedViewpointID: String { didSet { defaults.set(fixedViewpointID, forKey: "fixedViewpointID") } }
     /// Country downloads may use mobile data (and Low Data Mode); off = Wi-Fi only.
@@ -123,6 +129,9 @@ final class AppSettings {
             finderStyle = .outline
             defaults.removeObject(forKey: FinderScene.pendingKey)
         }
+        slantedLabels = defaults.object(forKey: "slantedLabels") as? Bool ?? true
+        finderShading = defaults.object(forKey: "finderShading") as? Bool ?? true
+        alignsToCamera = defaults.object(forKey: "alignsToCamera") as? Bool ?? true
         fixedViewpointID = defaults.string(forKey: "fixedViewpointID") ?? ""
         allowsMobileDataDownloads = defaults.bool(forKey: "allowsMobileDataDownloads")  // default false
         dismissedSummitPrompt = defaults.string(forKey: "dismissedSummitPrompt") ?? ""

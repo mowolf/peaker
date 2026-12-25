@@ -106,6 +106,7 @@ struct SettingsView: View {
                     Picker("Labels", selection: $settings.labelDensity) {
                         ForEach(LabelDensity.allCases) { Text($0.title).tag($0) }
                     }
+                    Toggle("Slanted names", isOn: $settings.slantedLabels)
                     Picker("Style", selection: $settings.finderStyle) {
                         ForEach(FinderStyle.allCases) { Text($0.title).tag($0) }
                     }
@@ -113,6 +114,12 @@ struct SettingsView: View {
                     Text("View")
                 } footer: {
                     Text("Ridges further away than the view distance aren't drawn. Longer distances take a little longer to compute.")
+                }
+
+                Section {
+                    Toggle("Line up with the camera image", isOn: $settings.alignsToCamera)
+                } footer: {
+                    Text("Over the camera, Peaker compares the skyline with the image and corrects the compass. Where that doesn't work (fog, trees), drag the lines into place.")
                 }
 
                 Section {

@@ -12,6 +12,7 @@ struct PanoramaView: View {
     /// Per-result label data and the label rows of the last frame (not observed: no redraws).
     @State private var labelMemory = LabelMemory()
     @State private var labelRows = LabelRows()
+    @State private var slantedMemory = SlantedLabelMemory()
     @State private var hutMemory = FinderHutMemory()
     @State private var snapshotter = FinderSnapshotter()
     @Environment(\.displayScale) private var displayScale
@@ -36,6 +37,7 @@ struct PanoramaView: View {
             var units: UnitSystem
             var language: String?
             var marks: Int
+            var slanted: Bool
         }
         private var entriesKey: EntriesKey?
         private var cachedEntries: [LabelEntry] = []
@@ -58,13 +60,15 @@ struct PanoramaView: View {
         GeometryReader { geo in
             let size = geo.size
             let pose = model.cameraPose(size: size)
-            let labels = layoutLabels(pose: pose, size: size)
+            let aimed = model.aimPeak()
+            let labels = layoutLabels(pose: pose, size: size, aimed: aimed)
             let huts = layoutHuts(pose: pose, size: size, labels: labels)
             let terrainCamera = sceneCamera(pose: pose, size: size)
             // Read here, not only in the Canvas (whose drawing isn't observed): a new sun day, time zone or tick of
             // the sun's clock redraws.
             let store = model.horizonStore
             let sun = SunState(day: store.sunDay, moment: store.sunDate ?? store.sunClock, zone: store.timeZone)
+            let relief = shownRelief(terrainShown: terrainCamera != nil)
             ZStack {
                 // "3D terrain": the landscape itself instead of the outlines, once built.
                 if let terrainCamera {
@@ -73,9 +77,12 @@ struct PanoramaView: View {
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
+                if let relief {
+                    ReliefView(relief: relief, pose: pose).transition(.opacity)
+                }
                 Canvas(rendersAsynchronously: false) { context, size in
                     drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
-                                terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible)
+                                terrainShown: terrainCamera != nil, fillsTerrain: !cameraVisible && relief == nil)
                 }
                 .contentShape(Rectangle())
                 .gesture(dragGesture(size: size))
@@ -83,14 +90,20 @@ struct PanoramaView: View {
                 .gesture(scrollGesture(isWheel: true, size: size))
                 .gesture(scrollGesture(isWheel: false, size: size))
                 .onTapGesture(coordinateSpace: .local) { point in
-                    if let hit = labels.first(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(point) }) {
+                    if let hit = labels.first(where: { $0.contains(point) }) {
                         model.selectedPeak = hit.peak
                     } else if let hit = huts.first(where: { $0.contains(point) }) {
                         model.selectedHut = hit.hut
                     }
                 }
+                if model.showsLoupe {
+                    loupe(pose: pose, size: size, aimed: aimed, relief: relief, terrainShown: terrainCamera != nil)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
             }
             .animation(.easeOut(duration: 0.3), value: terrainCamera == nil)
+            .animation(.easeOut(duration: 0.3), value: relief == nil)
+            .animation(.smooth(duration: 0.25), value: model.showsLoupe)
             .onChange(of: model.pictureRequest) { Task { await savePicture(size: size) } }
         }
         // Build the 3D terrain for each new result (new place, view distance or downloads) and when the style or
@@ -140,6 +153,51 @@ struct PanoramaView: View {
         }
     }
 
+    /// The shaded landscape, when the outlines are drawn without the camera and it is ready.
+    private func shownRelief(terrainShown: Bool) -> FinderRelief? {
+        guard model.settings.finderShading, !terrainShown, !cameraVisible else { return nil }
+        return model.horizonStore.relief
+    }
+
+    // MARK: - Loupe
+
+    /// What the top bar takes (shorter in landscape): no labels there, summits under it couldn't get one anyway.
+    private static func topInset(_ size: CGSize) -> Double { size.width > size.height ? 100 : 150 }
+
+    /// The camera's image and the 3D terrain can't be enlarged here; the drawn landscape can.
+    private func loupeFrame(size: CGSize, terrainShown: Bool) -> FinderLoupe {
+        FinderLoupe(size: size, topInset: Self.topInset(size), magnifies: !cameraVisible && !terrainShown)
+    }
+
+    private func loupe(pose: CameraPose, size: CGSize, aimed: VisiblePeak?, relief: FinderRelief?,
+                       terrainShown: Bool) -> some View {
+        let loupe = loupeFrame(size: size, terrainShown: terrainShown)
+        let near = loupe.pose(pose)
+        let store = model.horizonStore
+        let reading = FinderLoupe.reading(pose: pose, aimed: aimed, horizon: store.horizon, ground: store.observerGround)
+        return ZStack {
+            if loupe.magnifies {
+                SkyBackground()
+                if let relief { ReliefView(relief: relief, pose: near) }
+            }
+            Canvas { context, size in
+                if loupe.magnifies, let horizon = store.horizon {
+                    if relief == nil { drawTerrain(&context, horizon: horizon, pose: near, size: size) }
+                    drawRidges(&context, horizon: horizon, pose: near, size: size)
+                }
+                loupe.draw(&context, pose: near, peaks: store.visiblePeaks, aimed: aimed, reading: reading,
+                           settings: model.settings)
+            }
+        }
+        .frame(width: loupe.radius * 2, height: loupe.radius * 2)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+        .shadow(color: .black.opacity(0.35), radius: 6)
+        .position(loupe.center)
+        .allowsHitTesting(false)  // drags and pinches go to the view below
+        .accessibilityHidden(true)  // the card below names the peak
+    }
+
     // MARK: - Picture (R-6)
 
     /// The view as it is (the camera's photo, the 3D terrain or the drawn landscape, with the same sun, outlines and
@@ -150,7 +208,7 @@ struct PanoramaView: View {
         model.pictureState = .saving
         let pose = model.cameraPose(size: size)
         let terrainCamera = sceneCamera(pose: pose, size: size)
-        let labels = layoutLabels(pose: pose, size: size)
+        let labels = layoutLabels(pose: pose, size: size, aimed: nil)  // without the loupe
         let huts = layoutHuts(pose: pose, size: size, labels: labels)
         let store = model.horizonStore
         let sun = SunState(day: store.sunDay, moment: store.sunDate ?? store.sunClock, zone: store.timeZone)
@@ -162,7 +220,11 @@ struct PanoramaView: View {
         }
         // Without the photo or the 3D terrain's picture (it failed): the drawn landscape instead.
         let terrainShown = terrainCamera != nil && photo != nil
-        let fillsTerrain = photo == nil
+        var shaded: UIImage?
+        if photo == nil, model.settings.finderShading, let relief = store.relief {
+            shaded = await relief.picture(pose: pose, size: size, scale: min(2, displayScale))
+        }
+        let fillsTerrain = photo == nil && shaded == nil
         let picture = ZStack {
             if let photo {
                 Image(uiImage: photo)
@@ -172,6 +234,7 @@ struct PanoramaView: View {
                     .clipped()
             } else {
                 SkyBackground()
+                if let shaded { Image(uiImage: shaded).resizable() }
             }
             Canvas { context, size in
                 drawOverlay(&context, size: size, pose: pose, labels: labels, huts: huts, sun: sun,
@@ -257,6 +320,7 @@ struct PanoramaView: View {
         let dy: Double = Double(translation.height) * degreesPerPoint
         if model.showsCamera {
             // Move the overlay with the finger: dragging right moves the lines right.
+            model.isAlignedByHand = true
             model.headingOffset = start.heading - dx
             model.pitchOffset = start.pitchOffset + dy
         } else {
@@ -395,24 +459,36 @@ struct PanoramaView: View {
             let summit = label.summit
             var leader = Path()
             leader.move(to: summit)
-            leader.addLine(to: CGPoint(x: summit.x, y: label.frame.capsuleBottom(at: summit.x)))
+            leader.addLine(to: CGPoint(x: summit.x, y: label.leaderTop))
             context.stroke(leader, with: .color(label.isTarget ? Self.targetColor : .white.opacity(0.8)),
-                           lineWidth: label.isTarget ? 2 : 1)
+                           lineWidth: label.isTarget || label.isAimed ? 2 : 1)
             context.fill(Path(ellipseIn: CGRect(x: summit.x - 2.5, y: summit.y - 2.5, width: 5, height: 5)),
                          with: .color(.white))
 
-            let background = Path(roundedRect: label.frame, cornerRadius: label.frame.height / 2)
+            // A slanted label is drawn like a flat one, on paper turned around its start.
+            var paper = context
+            var frame = label.frame
+            if let slanted = label.slanted {
+                paper.translateBy(x: slanted.x, y: slanted.y)
+                paper.rotate(by: .degrees(-45))
+                let r = slanted.height / 2
+                frame = CGRect(x: -r, y: -r, width: slanted.length + 2 * r, height: slanted.height)
+            }
+            let background = Path(roundedRect: frame, cornerRadius: frame.height / 2)
             if label.isTarget {
-                context.fill(background, with: .color(Self.targetColor))
+                paper.fill(background, with: .color(Self.targetColor))
+            } else if label.isAimed {
+                paper.fill(background, with: .color(.white))
             } else {
-                context.fill(background, with: .color(.black.opacity(0.38)))
-                context.stroke(background, with: .color(.white.opacity(0.18)), lineWidth: 0.5)
+                paper.fill(background, with: .color(.black.opacity(0.38)))
+                paper.stroke(background, with: .color(.white.opacity(0.18)), lineWidth: 0.5)
             }
 
-            let text = PeakLabelText.text(name: label.name, detail: label.detail, mark: label.mark,
-                                          color: label.isTarget ? Self.targetText : .white,
+            let color: Color = label.isTarget ? Self.targetText : label.isAimed ? .black : .white
+            let text = PeakLabelText.text(name: label.name, detail: label.detail, mark: label.mark, color: color,
                                           detailOpacity: label.isTarget ? 0.75 : 0.7)
-            context.draw(text, at: CGPoint(x: label.frame.minX + 9, y: label.frame.midY), anchor: .leading)
+            let start: CGFloat = label.slanted == nil ? 9 : SlantedLabelMemory.textInset
+            paper.draw(text, at: CGPoint(x: frame.minX + start, y: frame.midY), anchor: .leading)
         }
     }
 
@@ -550,36 +626,59 @@ struct PanoramaView: View {
         var summit: CGPoint
         var frame: CGRect
         var isTarget = false
+        /// The loupe points at it.
+        var isAimed = false
         var mark: PeakMark?
+        /// Where it is when turned 45° (`frame` is unused then).
+        var slanted: SlantedLabels.Placed?
+
+        /// Where the leader line meets it.
+        var leaderTop: CGFloat {
+            if let slanted { return slanted.leaderTop }
+            return frame.capsuleBottom(at: summit.x)
+        }
+
+        func contains(_ point: CGPoint) -> Bool {
+            if let slanted { return slanted.contains(x: point.x, y: point.y, margin: 4) }
+            return frame.insetBy(dx: -8, dy: -8).contains(point)
+        }
+
+        /// Upright boxes over the label, for the huts to keep clear of.
+        var boxes: [CGRect] {
+            slanted?.boxes.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) } ?? [frame]
+        }
     }
 
-    private func layoutLabels(pose: CameraPose, size: CGSize) -> [PlacedLabel] {
+    private func layoutLabels(pose: CameraPose, size: CGSize, aimed: VisiblePeak?) -> [PlacedLabel] {
         let density = model.settings.labelDensity
+        let isSlanted = model.settings.slantedLabels
         // Zoom relative to the default framing (camera's native angle). Zoomed in, peaks spread out,
         // so show more and smaller peaks; zoomed out, only the most important ones.
         let longSide: Double = Double(Swift.max(size.width, size.height))
         let fieldOfView: Double = 2 * atan(longSide / 2 / pose.focalLength) * 180 / Double.pi
         let zoom: Double = Swift.max(0.4, Swift.min(4.0, model.camera.fieldOfView / fieldOfView))
         // Few: always just the highest few in view, however far zoomed in.
-        let maxLabels: Int = density == .few ? density.maxLabels
-            : Int((Double(density.maxLabels) * Swift.min(2.5, zoom)).rounded())
-        let minImportance: Double = density.minImportance / zoom
-        // Keep labels below the top bar (shorter in landscape); summits under it couldn't get a label anyway.
-        let topInset: Double = size.width > size.height ? 100 : 150
+        // Slanted ones take less room: more of them.
+        let most: Double = Double(density.maxLabels) * (isSlanted ? 1.5 : 1)
+        let maxLabels: Int = density == .few ? density.maxLabels : Int((most * Swift.min(2.5, zoom)).rounded())
+        let minImportance: Double = density.minImportance / zoom * (isSlanted ? 0.7 : 1)
+        let topInset = Self.topInset(size)
         let entries = labelEntries()
         var candidates: [LabelLayout.Candidate] = []
         var entryIndex: [String: Int] = [:]
         let viewAz = pose.azimuth
         let maxOff = pose.maxVisibleAngle(width: size.width, height: size.height)
         let screenWidth = Double(size.width), screenHeight = Double(size.height)
-        // The search target always gets a label, placed first, whatever its importance.
+        // The search target and the loupe's peak always get a label, placed first, whatever their importance.
         let targetID = model.searchTarget?.id
-        if let targetID, let i = labelMemory.entryIndex[targetID] {
+        let pinned = [targetID, aimed?.id].compactMap { $0 }
+        for (rank, id) in pinned.enumerated() where entryIndex[id] == nil {
+            guard let i = labelMemory.entryIndex[id] else { continue }
             let e = entries[i]
             if let s = pose.project(azimuth: e.visible.azimuth, altitude: e.visible.altitude),
                s.x > -20, s.x < screenWidth + 20, s.y > topInset, s.y < screenHeight {
-                entryIndex[targetID] = i
-                candidates.append(.init(id: targetID, x: s.x, y: s.y, width: e.width, priority: 1_000))
+                entryIndex[id] = i
+                candidates.append(.init(id: id, x: s.x, y: s.y, width: e.width, priority: 1_000 - Double(rank)))
             }
         }
         // The peak filter (the map's setting): "Peak book only" labels climbed and wishlist peaks however small;
@@ -591,15 +690,27 @@ struct PanoramaView: View {
             if filter == .all && v.peak.importance < minImportance {
                 break  // sorted by importance: the rest are smaller
             }
-            guard v.id != targetID, abs(Geo.angleDifference(v.azimuth, viewAz)) <= maxOff,
+            guard !pinned.contains(v.id), abs(Geo.angleDifference(v.azimuth, viewAz)) <= maxOff,
                   let s = pose.project(azimuth: v.azimuth, altitude: v.altitude),
                   s.x > -20, s.x < screenWidth + 20, s.y > topInset, s.y < screenHeight else { continue }
             entryIndex[v.id] = i
             candidates.append(.init(id: v.id, x: s.x, y: s.y, width: e.width, priority: e.priority))
         }
         if density == .few {
-            candidates = LabelLayout.highest(candidates, count: maxLabels, pinned: targetID.map { [$0] } ?? []) { id in
+            candidates = LabelLayout.highest(candidates, count: maxLabels, pinned: Set(pinned)) { id in
                 entryIndex[id].flatMap { entries[$0].visible.peak.elevation }
+            }
+        }
+        if isSlanted {
+            let baseline = slantedBaseline(size: size, topInset: topInset)
+            let slanted = slantedMemory.place(candidates, baseline: baseline, minY: topInset,
+                                              maxX: Double(size.width) - 8, maxLabels: maxLabels + pinned.count)
+            return slanted.compactMap { p in
+                guard let i = entryIndex[p.id] else { return nil }
+                let e = entries[i]
+                return PlacedLabel(peak: e.visible, name: e.name, detail: e.detail,
+                                   summit: CGPoint(x: p.summitX, y: p.summitY), frame: .zero, isTarget: p.id == targetID,
+                                   isAimed: p.id == aimed?.id, mark: e.mark, slanted: p)
             }
         }
         let placed = labelRows.place(candidates, rows: 5, gap: 18, minY: topInset, maxX: Double(size.width) - 4,
@@ -609,14 +720,24 @@ struct PanoramaView: View {
             let e = entries[i]
             return PlacedLabel(peak: e.visible, name: e.name, detail: e.detail, summit: CGPoint(x: p.summitX, y: p.summitY),
                                frame: CGRect(x: p.x, y: p.y + 2, width: p.width, height: p.height - 4),
-                               isTarget: p.id == targetID, mark: e.mark)
+                               isTarget: p.id == targetID, isAimed: p.id == aimed?.id, mark: e.mark)
         }
+    }
+
+    /// The line the slanted names start on: fixed on screen, so they stay put while the view tilts, with room for
+    /// most names below the top bar; above the loupe.
+    private func slantedBaseline(size: CGSize, topInset: Double) -> Double {
+        let height = Double(size.height)
+        let line = Swift.min(Swift.max(topInset + 130, height * 0.36), height * 0.5)
+        guard model.showsLoupe else { return line }
+        let top = Double(loupeFrame(size: size, terrainShown: false).top)
+        return Swift.max(topInset, Swift.min(line, top - 24))
     }
 
     /// Huts in line of sight (L-15), if switched on: more of them zoomed in, where they spread out.
     private func layoutHuts(pose: CameraPose, size: CGSize, labels: [PlacedLabel]) -> [HutMarker] {
         guard model.settings.finderHuts else { return [] }
-        let topInset: Double = size.width > size.height ? 100 : 150
+        let topInset = Self.topInset(size)
         let maxOff = pose.maxVisibleAngle(width: size.width, height: size.height)
         var candidates: [HutMarker.Candidate] = []
         for e in hutMemory.entries(store: model.horizonStore, language: model.settings.peakLanguage) {
@@ -626,7 +747,7 @@ struct PanoramaView: View {
                   s.x > 0, s.x < Double(size.width), s.y > topInset, s.y < Double(size.height) else { continue }
             candidates.append(.init(hut: v.hut, name: e.name, width: e.width, point: CGPoint(x: s.x, y: s.y)))
         }
-        return HutMarker.place(candidates, avoiding: labels.map(\.frame), width: Double(size.width), maxCount: 20)
+        return HutMarker.place(candidates, avoiding: labels.flatMap(\.boxes), width: Double(size.width), maxCount: 20)
     }
 
     /// Names, detail texts, measured widths and priorities of the visible peaks: built once per result.
@@ -635,17 +756,19 @@ struct PanoramaView: View {
         let store = model.horizonStore
         let book = model.peakBook
         let key = LabelMemory.EntriesKey(result: store.resultID, units: settings.units, language: settings.peakLanguage,
-                                         marks: book.marksVersion)
+                                         marks: book.marksVersion, slanted: settings.slantedLabels)
         return labelMemory.entries(for: key) {
             let marks = book.marks
             return store.visiblePeaks.map { v in
                 let name = v.peak.displayName(language: key.language)
                 var detailParts: [String] = []
                 if let elevation = v.peak.elevation { detailParts.append(settings.elevation(elevation)) }
-                detailParts.append(settings.distance(v.distance))
+                // Slanted names are as short as can be; the distance is in the loupe and on the peak's page.
+                if !key.slanted || detailParts.isEmpty { detailParts.append(settings.distance(v.distance)) }
                 let detail = detailParts.joined(separator: " · ")
                 let mark = marks[v.id]
-                let width = PeakLabelText.width(name: name, detail: detail, mark: mark)
+                let flat = PeakLabelText.width(name: name, detail: detail, mark: mark)
+                let width = key.slanted ? SlantedLabelMemory.length(labelWidth: flat) : flat
                 let closeness = 1 - min(1, v.distance / 100_000)
                 return LabelEntry(visible: v, name: name, detail: detail, width: width,
                                   priority: v.peak.importance + 0.15 * closeness, mark: mark)

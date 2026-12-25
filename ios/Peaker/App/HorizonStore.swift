@@ -19,6 +19,8 @@ final class HorizonStore {
         var maxDistance: Double
         var eyeHeight: Double
         var packVersion: Int
+        /// Also make the shaded landscape (`relief`) for the outlines.
+        var shading = false
     }
 
     private(set) var observer: GeoCoordinate?
@@ -26,6 +28,8 @@ final class HorizonStore {
     private(set) var observerGround: Double?
     private(set) var horizon: HorizonResult?
     private(set) var visiblePeaks: [VisiblePeak] = []
+    /// The landscape shaded, to go under the outlines; follows a moment after the horizon.
+    private(set) var relief: FinderRelief?
     /// Huts in line of sight up to `hutDistance` away.
     private(set) var visibleHuts: [VisibleHut] = []
     /// The summit the viewpoint is on, if any (see `PeakInfo.summit(at:ground:in:)`).
@@ -48,6 +52,8 @@ final class HorizonStore {
     /// Increases whenever a new result is shown; views key caches of per-result work on it.
     private(set) var resultID = 0
 
+    /// Where `relief` was made for.
+    @ObservationIgnored private var reliefPlace: GeoCoordinate?
     @ObservationIgnored private var sunDayStart: Date?
     @ObservationIgnored private let policy = RecomputePolicy()
     @ObservationIgnored private var computedFor: Request?
@@ -84,15 +90,33 @@ final class HorizonStore {
             Signposts.signposter.endInterval("Horizon", signpost)
             // Always newer than what's on screen, so show it even if another request is waiting.
             apply(output, for: job.request)
+            if job.request.shading, let output { shade(output, at: job.request.viewpoint) }
             next = pending
         }
         isRunning = false
         isComputing = false
     }
 
+    /// Shade the landscape in the background. The last one stays until then for steps of a walk (they hardly differ).
+    private func shade(_ output: Output, at place: GeoCoordinate) {
+        let id = resultID
+        let horizon = output.horizon, terrain = output.terrain
+        Task {
+            let panorama = await Task.detached(priority: .userInitiated) {
+                ReliefPanorama.compute(horizon: horizon, terrain: terrain)
+            }.value
+            guard id == resultID else { return }  // a newer result meanwhile, with its own
+            relief = FinderRelief(panorama)
+            reliefPlace = place
+        }
+    }
+
     private func apply(_ output: Output?, for request: Request) {
         resultID += 1
         observer = request.viewpoint
+        if output == nil || !request.shading || reliefPlace.map({ Geo.distance($0, request.viewpoint) > 500 }) ?? true {
+            relief = nil
+        }
         if let output {
             noDataHere = false
             observerGround = output.ground
@@ -114,7 +138,7 @@ final class HorizonStore {
 
     private func needsRecompute(from last: Request, to new: Request) -> Bool {
         guard last.maxDistance == new.maxDistance, last.eyeHeight == new.eyeHeight,
-              last.packVersion == new.packVersion else { return true }
+              last.packVersion == new.packVersion, last.shading || !new.shading else { return true }
         return policy.shouldRecompute(from: last.viewpoint, oldAccuracy: last.accuracy,
                                       to: new.viewpoint, newAccuracy: new.accuracy)
     }
@@ -157,6 +181,7 @@ final class HorizonStore {
     private struct Output: Sendable {
         var ground: Double
         var horizon: HorizonResult
+        var terrain: TerrainModel
         var visible: [VisiblePeak]
         var huts: [VisibleHut]
         var summit: PeakInfo?
@@ -192,11 +217,22 @@ final class HorizonStore {
         let tiles = await loader.tiles(ids, near: near, files: packs.tileFiles, files30: packs.tileFiles30,
                                        peaks: peaks, version: request.packVersion)
         let terrain = TerrainModel(covering: ids, tiles: tiles) { id in packs.landTiles?.contains(id) }
+        #if DEBUG
+        if DemoTerrain.isActive {
+            return compute(request, settings: settings, terrain: DemoTerrain.terrain, peaks: DemoTerrain.peaks, databases: [])
+        }
+        #endif
+        return compute(request, settings: settings, terrain: terrain, peaks: peaks, databases: packs.peakDatabases)
+    }
+
+    nonisolated private static func compute(_ request: Request, settings: HorizonSettings, terrain: TerrainModel,
+                                            peaks: [PeakInfo], databases: [URL]) -> Output? {
+        let target = request.viewpoint
         guard let ground = terrain.height(latitude: target.latitude, longitude: target.longitude) else { return nil }
         let horizon = HorizonEngine.compute(observer: target, observerHeight: Double(ground) + request.eyeHeight,
                                             terrain: terrain, settings: settings)
-        return Output(ground: Double(ground), horizon: horizon, visible: horizon.visiblePeaks(peaks),
-                      huts: huts(around: target, horizon: horizon, terrain: terrain, databases: packs.peakDatabases),
+        return Output(ground: Double(ground), horizon: horizon, terrain: terrain, visible: horizon.visiblePeaks(peaks),
+                      huts: huts(around: target, horizon: horizon, terrain: terrain, databases: databases),
                       summit: PeakInfo.summit(at: target, ground: Double(ground), in: peaks))
     }
 }
