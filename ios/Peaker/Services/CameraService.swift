@@ -46,8 +46,8 @@ final class CameraService {
     var session: AVCaptureSession { capture.session }
     /// Field of view across the sensor's long side (degrees), i.e. the screen height in portrait.
     private(set) var fieldOfView: Double = 65
-    /// Largest useful zoom factor of the back camera.
-    private(set) var maxZoom: Double = 1
+    /// Zoom steps and the largest useful zoom factor of the back camera.
+    private(set) var zoom = CameraZoom(telephoto: nil, deviceMaximum: 1)
     private(set) var authorization = AVCaptureDevice.authorizationStatus(for: .video)
     /// True while the session delivers frames.
     private(set) var isRunning = false
@@ -102,7 +102,7 @@ final class CameraService {
 
     /// Optical/digital zoom of the preview (1 = widest). The overlay uses the same factor.
     func setZoom(_ factor: Double) {
-        let clamped = CGFloat(max(1, min(factor, maxZoom)))
+        let clamped = CGFloat(max(1, min(factor, zoom.maximum)))
         let capture = capture
         capture.queue.async {
             guard let device = capture.device, (try? device.lockForConfiguration()) != nil else { return }
@@ -216,19 +216,21 @@ final class CameraService {
             if needsConfig, !capture.configured {
                 capture.configured = true
                 let lens = Self.configure(capture)
-                Task { @MainActor in self?.didConfigure(fieldOfView: lens?.fieldOfView, maxZoom: lens?.maxZoom) }
+                Task { @MainActor in self?.didConfigure(fieldOfView: lens?.fieldOfView, zoom: lens?.zoom) }
             }
             if start, !capture.session.isRunning { capture.session.startRunning() }
         }
     }
 
-    /// Add the back wide-angle camera to the session. Runs on the capture queue.
-    nonisolated private static func configure(_ capture: Capture) -> (fieldOfView: Double, maxZoom: Double)? {
+    /// Add the back camera to the session: wide and telephoto as one where there are both (iOS changes lenses as the
+    /// zoom passes the telephoto's), else the wide one. Zoom factor 1 is the wide lens either way. Runs on the capture queue.
+    nonisolated private static func configure(_ capture: Capture) -> (fieldOfView: Double, zoom: CameraZoom)? {
         let session = capture.session
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         session.sessionPreset = .high
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+        guard let device = AVCaptureDevice.default(.builtInDualCamera, for: .video, position: .back)
+                ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
               let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return nil }
         session.addInput(input)
         capture.device = device
@@ -248,12 +250,14 @@ final class CameraService {
                 connection.videoRotationAngle = 0
             }
         }
-        return (Double(device.activeFormat.videoFieldOfView), min(6, Double(device.maxAvailableVideoZoomFactor)))
+        let telephoto = device.virtualDeviceSwitchOverVideoZoomFactors.last.map { Double(truncating: $0) }
+        return (Double(device.activeFormat.videoFieldOfView),
+                CameraZoom(telephoto: telephoto, deviceMaximum: Double(device.maxAvailableVideoZoomFactor)))
     }
 
-    private func didConfigure(fieldOfView fov: Double?, maxZoom zoom: Double?) {
+    private func didConfigure(fieldOfView fov: Double?, zoom: CameraZoom?) {
         if let fov, fov > 10 { fieldOfView = fov }
-        maxZoom = zoom ?? 1
+        if let zoom { self.zoom = zoom }
         onConfigured?()
     }
 }

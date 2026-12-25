@@ -709,8 +709,16 @@ final class AppModel {
     /// Range of fields of view the camera can show: its native angle down to its maximum zoom.
     var cameraFieldOfViewRange: ClosedRange<Double> {
         let base = camera.fieldOfView
-        let narrowest = 2 * atan(tan(base * Double.pi / 360) / max(1, camera.maxZoom)) * 180 / Double.pi
-        return narrowest...base
+        return CameraZoom.fieldOfView(factor: camera.zoom.maximum, base: base)...base
+    }
+
+    /// The camera's zoom, 1 = its main lens.
+    var cameraZoomFactor: Double { CameraZoom.factor(fieldOfView: fieldOfView, base: camera.fieldOfView) }
+
+    /// A zoom button (1×, 2×, 4×, 8×).
+    func setCameraZoom(_ factor: Double) {
+        hasZoomed = true
+        setFieldOfView(CameraZoom.fieldOfView(factor: factor, base: camera.fieldOfView))
     }
 
     /// Set the zoom (field of view across the screen's long side, degrees) for whichever view is showing.
@@ -718,10 +726,9 @@ final class AppModel {
         if showsCamera {
             let range = cameraFieldOfViewRange
             fieldOfView = min(max(value, range.lowerBound), range.upperBound)
-            let factor = tan(range.upperBound * Double.pi / 360) / tan(fieldOfView * Double.pi / 360)
-            camera.setZoom(factor)
+            camera.setZoom(cameraZoomFactor)
         } else {
-            fieldOfView = min(max(value, 10), 120)
+            fieldOfView = min(max(value, 5), 120)
         }
         // About one pixel: the long side has ~2,000–2,900 of them.
         motion.tolerance = fieldOfView / 2000 * .pi / 180

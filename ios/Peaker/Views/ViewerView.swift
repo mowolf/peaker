@@ -71,6 +71,7 @@ struct ViewerView: View {
                 } else if model.showsCamera {
                     CalibrationHint()
                 }
+                if model.showsCamera && model.camera.isRunning { ZoomButtons() }
                 if isRoomy && model.showFinderLight { lightCard }
                 ControlBar()
             }
@@ -758,6 +759,43 @@ private struct EyeHeightSlider: View {
 }
 
 // MARK: - Bottom controls
+
+/// The camera's lenses, as in Apple's Camera: 1×, 2×, the telephoto and twice that. The one in use shows the exact
+/// zoom, which pinching sets too.
+private struct ZoomButtons: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let zoom = model.camera.zoom
+        let factor = model.cameraZoomFactor
+        let current = zoom.step(at: factor)
+        HStack(spacing: 2) {
+            ForEach(zoom.steps, id: \.self) { step in
+                button(step, factor: factor, isCurrent: step == current)
+            }
+        }
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
+        .sensoryFeedback(.selection, trigger: current)
+        .transition(.opacity)
+    }
+
+    private func button(_ step: Double, factor: Double, isCurrent: Bool) -> some View {
+        let shown: Double = isCurrent ? factor : step
+        let label: String = shown.formatted(.number.precision(.fractionLength(0...1))) + (isCurrent ? "×" : "")
+        return Button { model.setCameraZoom(step) } label: {
+            Text(verbatim: label)
+                .font(.footnote.weight(.semibold).monospacedDigit())
+                .foregroundStyle(isCurrent ? Color.yellow : Color.primary)
+                .frame(width: 44, height: 36)
+                .background(Capsule().fill(.black.opacity(isCurrent ? 0.35 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("Zoom \(step.formatted())×")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
 
 /// The peak finder's bottom bar: the phone-following (immersive) and camera toggles on the left; search and
 /// settings in one pill on the right. The camera is off for a place other than your position.

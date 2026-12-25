@@ -168,6 +168,9 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
         terrain it points at; 2.5× over the outlines, not enlarged over the camera and the 3D terrain
       - over the camera, the compass is corrected from the skyline in the image (`SkylineMatcher`, `SkylineAligner`);
         dragging by hand has the last word
+- [x] **M-8i** Telephoto lens over the camera (`CameraZoom`): buttons 1×, 2×, the telephoto and twice that (iPhone 17
+      Pro: 4× and 8×), pinch up to 1.5 times the last; the horizon in 0.1° steps for it. Check on a phone that the
+      lines fit after the lens changes.
 - [ ] **M-8g** Skyline matching: tested on made-up photos only. Check outdoors (clouds, snow, trees, evening light)
       and tune `minScore` / `minMargin`. ARKit was left out: its compass is the same one, it has no zoom, and it
       would replace the camera session.

@@ -183,7 +183,8 @@ public struct HorizonResult: Sendable {
         let j = lastSample(atMost: d + max(300, 0.03 * d))
         guard j >= 0 else { return nil }
         var best = -Double.infinity
-        for r in [ray - 1, ray, ray + 1] {
+        let around = max(1, Int((0.2 / settings.azimuthStep).rounded()))
+        for r in (ray - around)...(ray + around) {
             let wrapped = (r + azimuthCount) % azimuthCount
             best = max(best, Double(cumulativeMaxTan[wrapped * distances.count + j]))
         }

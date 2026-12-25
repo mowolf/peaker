@@ -207,6 +207,7 @@ final class HorizonStore {
         let target = request.viewpoint
         var settings = HorizonSettings()
         settings.maxDistance = request.maxDistance
+        settings.azimuthStep = 0.1  // fine enough for the telephoto lens (8×: 0.1° is ~10 points on screen)
         let ids = TileID.covering(center: target, radius: request.maxDistance)
         // High-detail (30 m) terrain where it matters: within ~35 km of the viewer.
         let near = Set(TileID.covering(center: target, radius: 35_000))

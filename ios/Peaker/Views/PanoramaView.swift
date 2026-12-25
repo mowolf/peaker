@@ -405,7 +405,10 @@ struct PanoramaView: View {
         let viewAz = pose.azimuth
         let maxOff = pose.maxVisibleAngle(width: size.width, height: size.height) + 2
         let camera = cameraVisible
-        let gapLimit = horizon.settings.azimuthStep * 2.5
+        // Rays closer than about two points on screen: every other one will do (half the work each frame).
+        let rayWidth: Double = pose.focalLength * horizon.settings.azimuthStep * Double.pi / 180
+        let every = rayWidth < 2 ? 2 : 1
+        let gapLimit = horizon.settings.azimuthStep * (Double(every) + 1.5)
 
         // Ridges come far-first, so near ones draw on top.
         for ridge in horizon.ridges {
@@ -415,7 +418,9 @@ struct PanoramaView: View {
             var path = Path()
             var penDown = false
             var previousAz: Double?
-            for p in ridge.points {
+            let points = ridge.points
+            for i in stride(from: 0, to: points.count + every - 1, by: every) {
+                let p = points[Swift.min(i, points.count - 1)]  // up to the very end of the line
                 guard abs(Geo.angleDifference(p.azimuth, viewAz)) <= maxOff,
                       let s = pose.project(azimuth: p.azimuth, altitude: p.altitude) else {
                     penDown = false

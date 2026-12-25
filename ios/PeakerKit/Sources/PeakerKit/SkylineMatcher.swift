@@ -64,11 +64,20 @@ public enum SkylineMatcher {
     /// - Returns: nil unless one direction clearly fits best.
     public static func match(_ image: GrayImage, pose: CameraPose, horizon: HorizonResult, maxYaw: Double = 20,
                              maxPitch: Double = 3) -> Match? {
+        let scale = Self.scale(image, pose)
         guard let best = search(image, pose: pose, horizon: horizon, maxYaw: maxYaw, maxPitch: maxPitch),
               best.score >= minScore, best.margin >= minMargin,
               // At the end of the range the true direction may lie beyond it.
-              abs(best.yaw) < maxYaw - 0.5, abs(best.pitch) < maxPitch - 0.15 else { return nil }
+              abs(best.yaw) < (maxYaw - 0.5) * scale, abs(best.pitch) < (maxPitch - 0.15) * scale else { return nil }
         return best
+    }
+
+    /// Zoomed in, a pixel is a smaller angle: search in finer steps, and less far (a narrow view of the skyline fits
+    /// in too many places; the compass is best corrected at 1×). 1 for a view 65° long, at least a tenth.
+    public static func scale(fieldOfView: Double) -> Double { max(0.1, min(1, fieldOfView / 65)) }
+
+    private static func scale(_ image: GrayImage, _ pose: CameraPose) -> Double {
+        scale(fieldOfView: degrees(2 * atan(Double(max(image.width, image.height)) / 2 / pose.focalLength)))
     }
 
     static func search(_ image: GrayImage, pose: CameraPose, horizon: HorizonResult, maxYaw: Double,
@@ -76,8 +85,10 @@ public enum SkylineMatcher {
         let w = image.width, h = image.height
         guard w >= 32, h >= 32 else { return nil }
         let map = scoreMap(image), sharp = scoreMap(image, isSharp: true)
+        let scale = Self.scale(image, pose)
+        let maxYaw = maxYaw * scale, maxPitch = maxPitch * scale
         let half = pose.maxVisibleAngle(width: Double(w), height: Double(h))
-        let step = 0.4
+        let step = 0.4 * scale
         let count = Int((min(170, half + maxYaw) / step).rounded(.up))
         // The skyline as directions, once.
         let center = pose.azimuth
@@ -103,7 +114,9 @@ public enum SkylineMatcher {
         }
 
         // The best tilt for every direction, coarsely; then finer around the best.
-        let yawStep = 0.3, pitchStep = 0.2
+        let yawStep = 0.3 * scale, pitchStep = 0.2 * scale
+        /// Leans towards the sensors.
+        func bias(_ yaw: Double, _ pitch: Double) -> Double { (0.002 * abs(yaw) + 0.01 * abs(pitch)) / scale }
         let yaws = Int((maxYaw / yawStep).rounded()), pitches = Int((maxPitch / pitchStep).rounded())
         var perYaw: [(yaw: Double, pitch: Double, score: Double)] = []
         for i in -yaws...yaws {
@@ -112,7 +125,7 @@ public enum SkylineMatcher {
             for j in -pitches...pitches {
                 let pitch = Double(j) * pitchStep
                 // Of two equal fits, the one closer to the sensors.
-                guard let s = score(map, yaw: yaw, pitch: pitch).map({ $0 - 0.002 * abs(yaw) - 0.01 * abs(pitch) }) else {
+                guard let s = score(map, yaw: yaw, pitch: pitch).map({ $0 - bias(yaw, pitch) }) else {
                     continue
                 }
                 if top == nil || s > top!.1 { top = (pitch, s) }
@@ -120,11 +133,11 @@ public enum SkylineMatcher {
             if let top { perYaw.append((yaw, top.0, top.1)) }
         }
         guard let coarse = perYaw.max(by: { $0.score < $1.score }) else { return nil }
-        let rival = perYaw.filter { abs($0.yaw - coarse.yaw) > 1.5 }.map(\.score).max() ?? 0
+        let rival = perYaw.filter { abs($0.yaw - coarse.yaw) > 1.5 * scale }.map(\.score).max() ?? 0
         var best = (yaw: coarse.yaw, pitch: coarse.pitch, score: -Double.infinity)
         for i in -8...8 {
             for j in -8...8 {
-                let yaw = coarse.yaw + Double(i) * 0.05, pitch = coarse.pitch + Double(j) * 0.05
+                let yaw = coarse.yaw + Double(i) * 0.05 * scale, pitch = coarse.pitch + Double(j) * 0.05 * scale
                 if let s = score(sharp, yaw: yaw, pitch: pitch), s > best.score { best = (yaw, pitch, s) }
             }
         }

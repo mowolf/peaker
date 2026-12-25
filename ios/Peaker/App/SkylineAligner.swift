@@ -27,7 +27,10 @@ final class SkylineAligner {
                 continue
             }
             guard !Task.isCancelled else { return }
-            guard let previous = last, abs(previous.yaw - found.yaw) < 0.7, abs(previous.pitch - found.pitch) < 0.5 else {
+            // Zoomed in, a smaller difference shows.
+            let scale = SkylineMatcher.scale(fieldOfView: model.fieldOfView)
+            guard let previous = last, abs(previous.yaw - found.yaw) < 0.7 * scale,
+                  abs(previous.pitch - found.pitch) < 0.5 * scale else {
                 last = found
                 continue
             }
@@ -46,7 +49,7 @@ final class SkylineAligner {
         // Turning meanwhile, the image and the sensors belong to different directions.
         let pose = model.cameraPose(size: CGSize(width: image.width, height: image.height))
         let turned = acos(min(1, before.forward.dot(pose.forward))) * 180 / .pi
-        guard turned < 0.25, zoom == model.fieldOfView else { return nil }
+        guard turned < 0.25 * SkylineMatcher.scale(fieldOfView: zoom), zoom == model.fieldOfView else { return nil }
         let heading = model.headingOffset, pitch = model.pitchOffset
         let found = await Task.detached(priority: .utility) {
             SkylineMatcher.match(image, pose: pose, horizon: horizon)
@@ -58,8 +61,9 @@ final class SkylineAligner {
     /// Glide there instead of jumping.
     private func move(_ model: AppModel, yaw: Double, pitch: Double) async {
         isMatched = true
+        let scale = SkylineMatcher.scale(fieldOfView: model.fieldOfView)
         let from = (yaw: model.headingOffset, pitch: model.pitchOffset)
-        guard abs(from.yaw - yaw) > 0.1 || abs(from.pitch - pitch) > 0.1 else { return }
+        guard abs(from.yaw - yaw) > 0.1 * scale || abs(from.pitch - pitch) > 0.1 * scale else { return }
         let steps = 15
         for i in 1...steps {
             guard !Task.isCancelled else { return }

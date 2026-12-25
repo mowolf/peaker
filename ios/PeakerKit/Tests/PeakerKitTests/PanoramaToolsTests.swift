@@ -164,6 +164,17 @@ struct SkylineMatcherTests {
         #expect(abs(match.yaw - yaw) < 0.3 && abs(match.pitch - pitch) < 0.25)
     }
 
+    /// Through the telephoto lens (8×), after the compass was corrected at 1×: only a little is off.
+    @Test func finerZoomedIn() throws {
+        func zoomed(_ yaw: Double) -> CameraPose {
+            CameraPose(yaw: yaw, pitch: 6.5, focalLength: CameraPose.focalLength(fieldOfView: 9.1, pixelsAcross: 480),
+                       centerX: 135, centerY: 240)
+        }
+        let sensed = zoomed(-0.5).pitched(by: 0.12)
+        let match = try #require(SkylineMatcher.match(photo(zoomed(0)), pose: sensed, horizon: Self.horizon))
+        #expect(abs(match.yaw - 0.5) < 0.08 && abs(match.pitch + 0.12) < 0.05)
+    }
+
     @Test func staysOutOfItWhenThePictureDoesNotTell() {
         // Fog: no skyline in the picture.
         #expect(SkylineMatcher.match(photo(pose(yaw: 0), contrast: 0), pose: pose(yaw: 0), horizon: Self.horizon) == nil)
@@ -183,5 +194,24 @@ struct SkylineMatcherTests {
         #expect(turned(90).width == 1 && turned(90).height == 2 && turned(90).pixels == [10, 20])
         #expect(turned(180).pixels == [20, 10])
         #expect(turned(270).pixels == [20, 10])
+    }
+}
+
+struct CameraZoomTests {
+    @Test func lensSteps() {
+        #expect(CameraZoom(telephoto: 4, deviceMaximum: 100).steps == [1, 2, 4, 8])   // iPhone 17 Pro
+        #expect(CameraZoom(telephoto: 4, deviceMaximum: 100).maximum == 12)
+        #expect(CameraZoom(telephoto: 2, deviceMaximum: 16).steps == [1, 2, 4])
+        #expect(CameraZoom(telephoto: nil, deviceMaximum: 100).steps == [1, 2])
+        #expect(CameraZoom(telephoto: nil, deviceMaximum: 100).maximum == 6)
+        #expect(CameraZoom(telephoto: nil, deviceMaximum: 1).steps == [1])
+        let zoom = CameraZoom(telephoto: 4, deviceMaximum: 100)
+        #expect(zoom.step(at: 1) == 1 && zoom.step(at: 3.9) == 2 && zoom.step(at: 7.999) == 8 && zoom.step(at: 11) == 8)
+    }
+
+    @Test func fieldOfViewAndBack() {
+        let narrow = CameraZoom.fieldOfView(factor: 8, base: 65)
+        #expect(abs(narrow - 9.1) < 0.1)
+        #expect(close(CameraZoom.factor(fieldOfView: narrow, base: 65), 8, 1e-9))
     }
 }
