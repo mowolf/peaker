@@ -102,8 +102,15 @@ final class AppModel {
     func updateInterfaceOrientation() {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let orientation = scene?.effectiveGeometry.interfaceOrientation ?? .portrait
-        if orientation != .unknown { interfaceOrientation = orientation }
+        if orientation != .unknown, orientation != interfaceOrientation { interfaceOrientation = orientation }
+        // From one landscape straight to the other the views keep their size: the scene tells.
+        if sceneGeometry == nil, let scene {
+            sceneGeometry = scene.observe(\.effectiveGeometry) { [weak self] _, _ in
+                Task { @MainActor in self?.updateInterfaceOrientation() }
+            }
+        }
     }
+    @ObservationIgnored private var sceneGeometry: NSKeyValueObservation?
 
     /// The screen's top edge in device coordinates, for turning the device attitude into the view.
     private var screenUp: Vec3 {
@@ -669,6 +676,13 @@ final class AppModel {
             screen = .finder
             showFinderLight = true
         }
+        #if DEBUG
+        if arguments.contains("-UITestCamera") {
+            screen = .finder
+            showsCamera = true
+            camera.pretendToRun()
+        }
+        #endif
         if arguments.contains("-UITestPickPlace") { startPickingViewpoint() }
         if arguments.contains("-UITestPickedPlace") { pickViewpoint(GeoCoordinate(latitude: 45.9835, longitude: 7.7847)) }
         location.onUpdate = { [weak self] _ in
@@ -762,6 +776,7 @@ final class AppModel {
             setFollowing(true)
             guard isFollowingDevice else { return }
             showsCamera = true
+            settings.eyeHeight = AppSettings.standingEyeHeight  // the camera sees from where you stand
             setFieldOfView(fieldOfView)  // clamp to the lens and apply the matching camera zoom
             camera.start()
         } else {

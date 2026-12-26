@@ -38,3 +38,19 @@ private func flatTile(_ h: Int16 = 1000, n: Int = 1201) -> ElevationTile {
     #expect(SummitBurnIn.apply(to: tile, summits: [.init(coordinate: GeoCoordinate(latitude: 47, longitude: 7.5),
                                                         elevation: 1200)]).heights == tile.heights)
 }
+
+/// GeoNames has the Gaisberg near Kirchberg at 47°26′ N, 12°17′ E, on the slope 780 m from its top: raised there, it
+/// stood in the view as a pyramid. OSM has it where it is.
+@Test func leavesOutPositionsRoundedToMinutes() {
+    func peak(_ id: String, _ latitude: Double, _ longitude: Double, _ elevation: Double?) -> PeakInfo {
+        PeakInfo(id: id, name: id, coordinate: GeoCoordinate(latitude: latitude, longitude: longitude),
+                 elevation: elevation, importance: 0.3)
+    }
+    let summits = SummitBurnIn.summits(of: [
+        peak("rounded", 47.43333, 12.28333, 1770), peak("rounded south-west", -13.16667, -72.55, 2700),
+        peak("measured", 47.426895, 12.287211, 1770), peak("latitude by chance", 47.43333, 12.287211, 1500),
+        peak("no height", 47.426895, 12.287211, nil),
+    ])
+    #expect(summits.map(\.elevation) == [1770, 1500])
+    #expect(summits.first?.coordinate.latitude == 47.426895)
+}

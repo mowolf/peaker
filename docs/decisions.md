@@ -106,7 +106,8 @@ off the summit. `peaks/enrich.py` now repairs them, with the DEM as the referee:
 
 The remaining official heights are a median of +12 m above the DEM (p90 |diff| 69 m). That is the DEM's
 summit cut-off, not an error. Some sharp peaks are much lower in the DEM (Dent d'Hérens 4,173 m vs 3,978 m),
-hence K-7 (summit burn-in). Wikidata also includes hills (`Q54050`, 3,830 in CH) even without `--hills`;
+hence K-7 (summit burn-in). GeoNames positions rounded to the arc minute are left
+out of it: up to a kilometre beside the top, they made pyramids on the slopes (Gaisberg near Kirchberg, `SummitBurnIn.summits`). Wikidata also includes hills (`Q54050`, 3,830 in CH) even without `--hills`;
 they get a lower importance (× 0.7).
 
 ## L-1 Land cover for the map: ESA WorldCover, two levels like the elevation tiles

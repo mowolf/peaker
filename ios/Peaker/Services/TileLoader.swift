@@ -69,9 +69,7 @@ actor TileLoader {
                 waiting.append((key, task))
             } else if let url = wantsDetail ? files30[id] : files[id] {
                 if summits == nil {
-                    summits = peaks.compactMap { p in
-                        p.elevation.map { SummitBurnIn.Summit(coordinate: p.coordinate, elevation: $0) }
-                    }
+                    summits = SummitBurnIn.summits(of: peaks)
                 }
                 let gate = wantsDetail ? gate30 : gate90
                 let task = Task.detached(priority: Task.currentPriority) { [summits] () -> ElevationTile? in

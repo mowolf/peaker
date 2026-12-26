@@ -21,6 +21,22 @@ public enum SummitBurnIn {
     public static let minLift: Double = 5
     public static let maxLift: Double = 400
 
+    /// The summits to raise. Left out: peaks without a height, and those whose position is only known to the arc minute
+    /// (most GeoNames entries, e.g. 47.43333, 12.28333). They lie up to a kilometre beside their top, on a slope hundreds
+    /// of metres lower, and raising the ground there made a pyramid that doesn't exist (Gaisberg near Kirchberg).
+    public static func summits(of peaks: [PeakInfo]) -> [Summit] {
+        peaks.compactMap { p in
+            guard let elevation = p.elevation, !isRoundedToMinutes(p.coordinate) else { return nil }
+            return Summit(coordinate: p.coordinate, elevation: elevation)
+        }
+    }
+
+    /// Latitude and longitude both on a whole arc minute, as far as the five or six stored decimals tell. A measured
+    /// position is there by chance once in 250,000.
+    static func isRoundedToMinutes(_ c: GeoCoordinate) -> Bool {
+        [c.latitude, c.longitude].allSatisfy { abs($0 * 60 - ($0 * 60).rounded()) < 0.001 }
+    }
+
     /// Returns the tile with summits burned in (or the same tile if nothing changed).
     public static func apply(to tile: ElevationTile, summits: [Summit]) -> ElevationTile {
         var out = tile

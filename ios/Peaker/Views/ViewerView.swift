@@ -27,12 +27,15 @@ struct RootView: View {
 }
 
 /// The peak finder: full-screen panorama (camera or rendered), with floating Liquid Glass controls.
-/// Information on top (position and compass, status), what changes the view at the bottom left and on the left
-/// edge (phone, camera, eye height), search and settings at the bottom right, and the way back to the map on the
-/// right, where the map's peak finder button was.
+/// Information on top (compass and position, status), what changes the view at the bottom left and on the left
+/// edge (phone, camera, eye height), search and layers at the bottom right, and the way back to the map on the
+/// right, where the map's peak finder button was. Kept at the edges, and the compass, slider and hints slim: the mountains
+/// are what matters. (Settings are on the map.)
 struct ViewerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.isRoomy) private var isRoomy
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         let noData = model.horizonStore.noDataHere
@@ -53,8 +56,16 @@ struct ViewerView: View {
         .animation(.smooth, value: model.showFinderLight)
     }
 
+    /// Landscape on a phone, or an iPad: the zoom buttons fit between the others in the bottom bar.
+    private var isWide: Bool { verticalSizeClass == .compact || horizontalSizeClass == .regular }
+
+    /// On a phone in landscape the safe area leaves out both ends of the screen, though the camera cutout is at one:
+    /// at the other the controls go right to the edge, away from the mountains.
+    private var freeEdge: Edge.Set { model.interfaceOrientation == .landscapeLeft ? [] : .trailing }
+
     @ViewBuilder private var controls: some View {
         let noData = model.horizonStore.noDataHere
+        let zooms = model.showsCamera && model.camera.isRunning
         Group {
             VStack(spacing: 12) {
                 TopBar()
@@ -68,22 +79,30 @@ struct ViewerView: View {
                     SearchTargetChip()
                 } else if model.showsLoupe {
                     LoupeCard()
-                } else if model.showsCamera {
+                } else if zooms && model.horizonStore.horizon != nil {  // once there are lines
                     CalibrationHint()
                 }
-                if model.showsCamera && model.camera.isRunning { ZoomButtons() }
+                if zooms && !isWide { ZoomButtons() }
                 if isRoomy && model.showFinderLight { lightCard }
                 ControlBar()
+                    .overlay { if zooms && isWide { ZoomButtons() } }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .padding(.horizontal, FinderControls.margin)
+            .padding(.top, 4)
+            .padding(.bottom, FinderControls.bottom)
             if !noData {
                 EyeHeightSlider()
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 12)
+                    .padding(.leading, 6)
                     .transition(.opacity)
             }
             EdgeButtons()
+                .ignoresSafeArea(.container, edges: freeEdge)
+            SearchPill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, FinderControls.margin)
+                .padding(.bottom, FinderControls.bottom)
+                .ignoresSafeArea(.container, edges: freeEdge)
         }
         .transition(.opacity)
     }
@@ -111,6 +130,14 @@ struct ViewerView: View {
         }
         .ignoresSafeArea()
     }
+}
+
+/// Measures of the finder's controls; the buttons are as large as the map's.
+private enum FinderControls {
+    static let size: CGFloat = 52
+    static let gap: CGFloat = 10
+    static let margin: CGFloat = 16
+    static let bottom: CGFloat = 8
 }
 
 /// The peak finder's sheets: peak details and search, plus settings and offline maps. (Separate from
@@ -282,7 +309,7 @@ struct SkyBackground: View {
 
 // MARK: - Top bar
 
-/// Position and compass; a small spinner in its corner while the view is being computed.
+/// Compass and position; a small spinner beside them while the view is being computed.
 private struct TopBar: View {
     @Environment(AppModel.self) private var model
 
@@ -292,8 +319,8 @@ private struct TopBar: View {
                 if model.horizonStore.isComputing {
                     ProgressView()
                         .controlSize(.mini)
-                        .padding(.top, 8)
-                        .padding(.trailing, 14)
+                        .frame(height: 26)
+                        .offset(x: 22)
                         .transition(.opacity)
                 }
             }
@@ -312,18 +339,19 @@ private struct EdgeButtons: View {
         GeometryReader { geo in
             let insets = geo.safeAreaInsets
             let screen = geo.size.height + insets.top + insets.bottom
-            let lowest = geo.size.height - 8 - 52 - 12 - 26  // above the bottom bar
+            let half = FinderControls.size / 2, step = FinderControls.size + FinderControls.gap
+            let lowest = geo.size.height - FinderControls.bottom - step - half  // above the bottom bar
             // Without data the card in the middle needs the room: just above the bottom bar then.
             let wanted = model.horizonStore.noDataHere ? lowest : (model.finderButtonFraction ?? 1) * screen - insets.top
-            let highest: CGFloat = 150  // below the top bar and its banners' first line
+            let highest: CGFloat = 100  // below the top bar and its banners' first line
             let mapY = min(max(wanted, highest), lowest)
-            let x = geo.size.width - 16 - 26
+            let x = geo.size.width - FinderControls.margin - half
             GlassCircleButton(title: "Back to the map", glass: .regular.tint(.alpine), action: { model.openMap() }) {
                 Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
             }
             .position(x: x, y: mapY)
             // Below the map button where there is room, else above it.
-            let slots = [mapY + 62, mapY - 62, mapY + 124, mapY - 124, mapY + 186, mapY - 186].filter { $0 >= highest && $0 <= lowest }
+            let slots = [1, -1, 2, -2, 3, -3].map { mapY + $0 * step }.filter { $0 >= highest && $0 <= lowest }
             if showsLight, let y = slots.first {
                 GlassCircleButton(title: "Light", action: { model.showFinderLight.toggle() }) {
                     Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
@@ -386,7 +414,7 @@ private struct PictureFeedback: View {
                     .padding(.vertical, 10)
                     .glassEffect(.regular, in: .capsule)
                     .padding(.horizontal, 24)
-                    .padding(.top, 110)
+                    .padding(.top, 64)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .allowsHitTesting(false)
             }
@@ -577,35 +605,51 @@ private struct SummitPrompt: View {
 }
 
 /// While the camera is shown, the lines are aligned with the image (compass error): by themselves where the skyline
-/// is clear, else by dragging.
+/// is clear, else by dragging. Says so for a second whenever that changes (undone in `ControlBar`).
 private struct CalibrationHint: View {
     @Environment(AppModel.self) private var model
+    @State private var isShown = false
 
-    private var isMatched: Bool { model.skylineAligner.isMatched && !model.isAlignedByHand }
+    private enum Alignment { case none, matched, byHand }
+
+    private var alignment: Alignment {
+        model.isAlignedByHand ? .byHand : model.skylineAligner.isMatched ? .matched : .none
+    }
 
     private var message: LocalizedStringKey {
-        if model.isAlignedByHand { return "Aligned by hand." }
-        if isMatched { return "Lined up with the skyline." }
-        return "Lines off? Drag to line them up with the mountains."
+        switch alignment {
+        case .none: "Lines off? Drag to align."
+        case .matched: "Lined up with the skyline."
+        case .byHand: "Aligned by hand."
+        }
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: isMatched ? "checkmark.circle.fill" : "hand.draw")
-                .font(.title3)
-                .foregroundStyle(isMatched ? Color.green : Color.primary)
-            Text(message)
-                .font(.footnote.weight(.medium))
-            if model.isAlignedByHand {
-                Button("Reset") { model.resetAlignment() }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
+        // Takes no room, so nothing moves when it goes.
+        Color.clear
+            .frame(height: 0)
+            .overlay(alignment: .bottom) {
+                if isShown {
+                    HStack(spacing: 6) {
+                        Image(systemName: alignment == .matched ? "checkmark.circle.fill" : "hand.draw")
+                            .foregroundStyle(alignment == .matched ? Color.green : Color.primary)
+                        Text(message)
+                    }
+                    .font(.caption.weight(.medium))
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassEffect(.regular, in: .capsule)
+                    .transition(.opacity)
+                }
             }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-        .transition(.blurReplace)
+            .allowsHitTesting(false)  // the drag it asks for may start on it
+            .task(id: alignment) {
+                withAnimation(.smooth(duration: 0.2)) { isShown = true }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                withAnimation(.smooth(duration: 0.3)) { isShown = false }
+            }
     }
 }
 
@@ -669,7 +713,7 @@ private struct SearchTargetChip: View {
 
 // MARK: - Eye height
 
-/// Eye height above the ground, on the right edge: a vertical slider from the ground up to 10 km (from there the
+/// Eye height above the ground, on the left edge: a bare glass slider from the ground up to 10 km (from there the
 /// horizon is already beyond the longest view distance, so higher shows nothing more). Logarithmic, so the first
 /// metres are as easy to set as kilometres. Dragging moves the knob relative to where it was (no jump on touch).
 private struct EyeHeightSlider: View {
@@ -678,7 +722,8 @@ private struct EyeHeightSlider: View {
 
     static let maxHeight = 10_000.0
     private static let scale = log(maxHeight + 1)
-    private static let knob: CGFloat = 22
+    private static let knob: CGFloat = 20
+    private static let track: CGFloat = 5
 
     /// Height (m) ⇄ slider position 0…1.
     static func position(_ metres: Double) -> Double { log(max(0, metres) + 1) / scale }
@@ -690,22 +735,22 @@ private struct EyeHeightSlider: View {
 
     var body: some View {
         let position = Self.position(model.settings.eyeHeight)
-        VStack(spacing: 8) {
-            Image(systemName: "arrow.up.and.down")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+        VStack(spacing: 6) {
             GeometryReader { geo in
                 let travel = Swift.max(1, geo.size.height - Self.knob)
                 let lift = Self.knob / 2 + travel * position
                 ZStack(alignment: .bottom) {
-                    Capsule().fill(.white.opacity(0.22)).frame(width: 4)
-                    Capsule().fill(.white).frame(width: 4, height: lift)
-                    Circle()
-                        .fill(.white)
+                    Capsule().fill(.white.opacity(0.12))
+                        .frame(width: Self.track)
+                        .glassEffect(.clear, in: .capsule)
+                    Capsule().fill(.white.opacity(0.6)).frame(width: Self.track, height: lift)
+                    Circle().fill(.white.opacity(0.3))
                         .frame(width: Self.knob, height: Self.knob)
-                        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                        .glassEffect(.clear, in: .circle)
+                        .overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 1))
                         .offset(y: -(lift - Self.knob / 2))
                 }
+                .shadow(color: .black.opacity(0.3), radius: 2)  // seen on snow too
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
@@ -720,13 +765,12 @@ private struct EyeHeightSlider: View {
             }
             Text(label)
                 .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.7), radius: 2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 4)
-        .frame(width: 50, height: 240)
-        .glassEffect(.regular, in: .capsule)
+        .frame(width: 44, height: 190)
         .sensoryFeedback(.selection, trigger: model.settings.eyeHeight == 0 || model.settings.eyeHeight == Self.maxHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Eye height")
@@ -772,7 +816,7 @@ private struct ZoomButtons: View {
                 button(step, factor: factor, isCurrent: step == current)
             }
         }
-        .padding(3)
+        .padding(2)
         .glassEffect(.regular, in: .capsule)
         .sensoryFeedback(.selection, trigger: current)
         .transition(.opacity)
@@ -783,11 +827,13 @@ private struct ZoomButtons: View {
         let label: String = shown.formatted(.number.precision(.fractionLength(0...1))) + (isCurrent ? "×" : "")
         return Button { model.setCameraZoom(step) } label: {
             Text(verbatim: label)
-                .font(.footnote.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(isCurrent ? Color.yellow : Color.primary)
-                .frame(width: 44, height: 36)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 38, height: 28)
                 .background(Capsule().fill(.black.opacity(isCurrent ? 0.35 : 0)))
-                .contentShape(Rectangle())
+                .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Zoom \(step.formatted())×")
@@ -795,49 +841,43 @@ private struct ZoomButtons: View {
     }
 }
 
-/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles on the left; search and
-/// settings in one pill on the right. The camera is off for a place other than your position.
+/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles on the left (`SearchPill` is on the
+/// right). The camera is off for a place other than your position.
 private struct ControlBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GlassEffectContainer(spacing: 16) {
-            // Three buttons and the three-part pill: 10 pt apart they fit a 393 pt wide phone.
-            HStack(spacing: 10) {
-                ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
-                             icon: "gyroscope", isOn: model.isFollowingDevice) {
-                    model.setFollowing(!model.isFollowingDevice)
-                }
-                .disabled(!model.motion.isAvailable)
-
-                if !model.isUsingDemoViewpoint {
-                    ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
-                                 icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
-                        model.setCamera(!model.showsCamera)
-                    }
-                    .transition(.scale.combined(with: .opacity))
-                }
-
-                // The drawn view's style; over the camera the outlines are always drawn.
-                if !model.showsCamera {
-                    let terrain = model.settings.finderStyle == .terrain
-                    ToggleButton(title: terrain ? "Show outlines" : "Show 3D terrain",
-                                 icon: terrain ? "mountain.2.fill" : "mountain.2", isOn: terrain) {
-                        model.settings.finderStyle = terrain ? .outline : .terrain
-                    }
-                    .transition(.scale.combined(with: .opacity))
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    pillButton("Find a peak", icon: "magnifyingglass") { model.showSearch = true }
-                    Divider().frame(height: 28)
-                    MapStyleMenu(isFinder: true, height: 52)
-                    Divider().frame(height: 28)
-                    pillButton("Settings", icon: "gearshape") { model.showSettings = true }
-                }
-                .glassEffect(.regular, in: .capsule)
+        // No GlassEffectContainer: it pulls the round buttons towards each other.
+        HStack(spacing: FinderControls.gap) {
+            ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
+                         icon: "gyroscope", isOn: model.isFollowingDevice) {
+                model.setFollowing(!model.isFollowingDevice)
             }
+            .disabled(!model.motion.isAvailable)
+
+            if !model.isUsingDemoViewpoint {
+                ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
+                             icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
+                    model.setCamera(!model.showsCamera)
+                }
+                .transition(.scale.combined(with: .opacity))
+            }
+
+            // The drawn view's style; over the camera the outlines are always drawn.
+            if !model.showsCamera {
+                let terrain = model.settings.finderStyle == .terrain
+                ToggleButton(title: terrain ? "Show outlines" : "Show 3D terrain",
+                             icon: terrain ? "mountain.2.fill" : "mountain.2", isOn: terrain) {
+                    model.settings.finderStyle = terrain ? .outline : .terrain
+                }
+                .transition(.scale.combined(with: .opacity))
+            } else if model.isAlignedByHand {
+                ToggleButton(title: "Reset", icon: "arrow.counterclockwise", isOn: false) { model.resetAlignment() }
+                    .transition(.scale.combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
         }
+        .animation(.smooth, value: model.isAlignedByHand)
         .animation(.smooth, value: model.isUsingDemoViewpoint)
         .animation(.smooth, value: model.isFollowingDevice)
         .animation(.smooth, value: model.showsCamera)
@@ -845,16 +885,24 @@ private struct ControlBar: View {
     }
 }
 
-extension ControlBar {
-    private func pillButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.title3)
-                .frame(width: 52, height: 52)
-                .contentShape(Rectangle())
+/// Bottom right: search and the layers menu.
+private struct SearchPill: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { model.showSearch = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3)
+                    .frame(width: FinderControls.size, height: FinderControls.size)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Find a peak")
+            Divider().frame(height: 28)
+            MapStyleMenu(isFinder: true, height: FinderControls.size)
         }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(title)
+        .glassEffect(.regular, in: .capsule)
     }
 }
 

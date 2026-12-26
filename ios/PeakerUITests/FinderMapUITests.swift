@@ -60,6 +60,40 @@ final class FinderMapUITests: XCTestCase {
         assertStillRunning(app, after: "opening the peak in the loupe")
     }
 
+    /// Over the camera: the hint about lining up goes by itself, a drag offers to undo it, and nothing covers the zoom.
+    @MainActor
+    func testCameraHintGoesAndDragCanBeReset() {
+        let app = launch(["-UITestCamera", "-UITestDemoTerrain", "-fixedViewpointID", "gornergrat"])
+        let zoom = app.buttons["Zoom 1×"]
+        XCTAssertTrue(zoom.waitForExistence(timeout: 30), "zoom buttons missing")
+        XCTAssertFalse(app.buttons["Settings"].exists, "settings belong on the map")
+        XCTAssertTrue(app.buttons["Save picture"].waitForExistence(timeout: 30), "no view of the demo terrain")
+        sleep(3)
+        XCTAssertFalse(app.staticTexts["Lines off? Drag to align."].exists, "the hint stayed")
+        XCTAssertTrue(zoom.isHittable, "zoom buttons covered")
+        let reset = app.buttons["Reset"]
+        XCTAssertFalse(reset.exists)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
+        XCTAssertTrue(reset.waitForExistence(timeout: 5), "no way to undo the drag")
+        reset.tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 5), "still aligned by hand")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2)
+        keepScreenshot("Finder: camera, landscape")
+        XCTAssertTrue(zoom.isHittable, "zoom buttons covered in landscape")
+        // In the bottom bar, in line with the search.
+        let search = app.buttons["Find a peak"]
+        XCTAssertEqual(zoom.frame.midY, search.frame.midY, accuracy: 4)
+        // Right at the edge, except where the camera cutout is: also when turned from one landscape to the other.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let atEdge = search.frame.maxX
+        XCUIDevice.shared.orientation = .landscapeRight
+        sleep(2)
+        XCTAssertLessThan(search.frame.maxX, atEdge - 30, "under the camera cutout")
+    }
+
     @MainActor
     func testMapHidesAndShowsInterface() {
         let app = launch()
@@ -138,8 +172,7 @@ final class FinderMapUITests: XCTestCase {
     @MainActor
     func testOfflineDataOpensFromSettings() {
         let app = launch()
-        openFinder(app)
-        app.buttons["Settings"].firstMatch.tap()
+        openSettings(app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         // The row's label also holds a summary ("Manage offline data, …").
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Manage offline data'")).firstMatch.tap()
@@ -151,8 +184,7 @@ final class FinderMapUITests: XCTestCase {
     @MainActor
     func testUnusedPhotosOpenFromSettings() {
         let app = launch()
-        openFinder(app)
-        app.buttons["Settings"].firstMatch.tap()
+        openSettings(app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unused photos'")).firstMatch
         scroll(app, to: row)
@@ -167,8 +199,7 @@ final class FinderMapUITests: XCTestCase {
     @MainActor
     func testSyncWithoutICloud() {
         let app = launch(["-syncsPeakBook", "YES"])
-        openFinder(app)
-        app.buttons["Settings"].firstMatch.tap()
+        openSettings(app)
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         let status = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'iCloud isn’t available'")).firstMatch
         scroll(app, to: status)
@@ -225,6 +256,14 @@ final class FinderMapUITests: XCTestCase {
         app.launch()
         allowSystemAlerts()
         return app
+    }
+
+    /// From the book sheet on the map, where the app starts.
+    @MainActor
+    private func openSettings(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "settings button missing", file: file, line: line)
+        settings.tap()
     }
 
     /// From the map (where the app starts) to the peak finder.
