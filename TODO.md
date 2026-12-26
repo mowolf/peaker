@@ -448,6 +448,7 @@ Still open:
       and terrain steps. Faster: the map starts at the remembered last climb without waiting for the peak book; the
       detailed layer is built before the surroundings and the finder's view; the peak book is read once, on all
       cores. (Still to measure on a device.)
+- [ ] **RV-27** Draw the map's textures on the GPU, after measuring on a device: `docs/gpu-map-plan.md`.
 
 ---
 
