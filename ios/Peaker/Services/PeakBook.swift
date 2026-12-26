@@ -10,6 +10,8 @@ struct StoredEntry: Identifiable, Sendable, Equatable {
     var modified: Date
     /// The installed peak each of `entry.peaks` refers to (same order; nil: not found, the snapshot is shown).
     var resolvedIDs: [String?]
+    /// The file's text, for `PeakBookCache`; nil once changed in the app: read from the file at the next start.
+    var text: String?
 
     var id: String { fileName }
 
@@ -28,7 +30,7 @@ enum PeakMark: Sendable { case climbed, wishlist }
 /// only knows this folder. The files are the only source of truth. This keeps them in memory, matched to the installed peaks, and
 /// re-reads the folder at launch, when the app comes back to the foreground (files may have been edited in
 /// the Files app) and when the installed peak data changes. Only new and changed files (by modification date) are
-/// read and matched again, unless the peak data changed; there is no on-disk index.
+/// read and matched again, unless the peak data changed. Between launches `PeakBookCache` keeps what was read.
 @MainActor
 @Observable
 final class PeakBook {
@@ -55,6 +57,8 @@ final class PeakBook {
     /// Entries saved with edited peaks: matched properly at the next reload (their file didn't change since).
     @ObservationIgnored private var unmatched: Set<String> = []
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var runningReloads = 0
+    @ObservationIgnored private var triedCache = false
     /// The list while `batch` runs: changes collect here and are published once at the end.
     @ObservationIgnored private var working: [StoredEntry]?
 
@@ -76,7 +80,10 @@ final class PeakBook {
     /// Re-read the entry files and match them to peaks (off the main thread): files whose modification date is
     /// unchanged keep their entry and its matched peaks, as long as the peak databases are the same.
     func reload() async {
-        _ = await reloadOnce()
+        // The first one must get through: again if a change (not a newer reload) got in between.
+        for _ in 0..<5 {
+            if await reloadOnce() || isLoaded || runningReloads > 0 { return }
+        }
     }
 
     /// Reload until no change of the peak book got in between (which drops a reload): for files that a sync brought.
@@ -89,8 +96,20 @@ final class PeakBook {
     /// False: dropped, because of a newer reload or a change meanwhile.
     private func reloadOnce() async -> Bool {
         generation += 1
+        runningReloads += 1
+        defer { runningReloads -= 1 }
         let current = generation
         let folder = folder, databases = databases
+        // The first time: what the last run of the app read shows at once, and is then checked like after any reload.
+        if !triedCache, !isLoaded {
+            triedCache = true
+            let cached = await Task.detached(priority: .userInitiated) { Self.loadCache(databases: databases.urls) }.value
+            guard current == generation else { return false }
+            if let cached {
+                matchedWith = databases
+                apply(cached)
+            }
+        }
         let known: [String: StoredEntry] = matchedWith == databases
             ? Dictionary(entries.filter { !unmatched.contains($0.fileName) }.map { ($0.fileName, $0) },
                          uniquingKeysWith: { first, _ in first })
@@ -104,19 +123,24 @@ final class PeakBook {
         apply(loaded.entries)
         if unreadable != loaded.unreadable { unreadable = loaded.unreadable }
         isLoaded = true
+        if loaded.differs {
+            Task.detached(priority: .utility) { Self.saveCache(loaded.entries, key: loaded.key) }
+        }
         return true
     }
 
     /// The folder's entries: `known` ones whose file is unchanged as they are, the others read and matched. Files
     /// that can't be read are returned by name.
+    /// `differs`: not just the `known` ones; `key`: the peak data they are matched with (`cacheKey`).
     nonisolated private static func load(_ folder: URL, known: [String: StoredEntry], databases: [URL])
-        -> (entries: [StoredEntry], unreadable: [String]) {
+        -> (entries: [StoredEntry], unreadable: [String], differs: Bool, key: String) {
         let fm = FileManager.default
+        let key = cacheKey(databases)  // before matching: data that changes meanwhile makes the cache useless, not wrong
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey],
                                                 options: [.skipsHiddenFiles])) ?? []
         var kept: [StoredEntry] = []
-        var read: [(String, PeakEntry, Date)] = []
+        var read: [(name: String, text: String, modified: Date)] = []
         for url in urls where url.pathExtension.lowercased() == "md" {
             let name = url.lastPathComponent
             let modified = modificationDate(url) ?? .distantPast
@@ -126,12 +150,12 @@ final class PeakBook {
             }
             guard let data = try? Data(contentsOf: url) else { continue }
             let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-            read.append((name, PeakEntry(markdown: text), modified))
+            read.append((name, text, modified))
         }
         let entries = kept + resolve(read, databases: databases)
         let names = (try? entryFileNames(in: folder)) ?? Set(urls.map(\.lastPathComponent)).filter { $0.lowercased().hasSuffix(".md") }
         let unreadable = names.subtracting(entries.map(\.fileName)).sorted()
-        return (entries, unreadable)
+        return (entries, unreadable, !read.isEmpty || kept.count != known.count, key)
     }
 
     /// Names of all entry files in the folder, readable or not.
@@ -152,26 +176,39 @@ final class PeakBook {
 
     /// Match every entry's peaks to the installed databases: all IDs in one query per database, then the
     /// position fallback for the rest. On all cores: every entry asks each database for the peaks around its own.
-    nonisolated private static func resolve(_ files: [(String, PeakEntry, Date)], databases: [URL]) -> [StoredEntry] {
+    nonisolated private static func resolve(_ files: [(name: String, text: String, modified: Date)],
+                                            databases: [URL]) -> [StoredEntry] {
         guard !files.isEmpty else { return [] }
-        let ids = Set(files.flatMap { $0.1.peaks.compactMap(\.id) })
+        let read = concurrentMap(files) {
+            StoredEntry(fileName: $0.name, entry: PeakEntry(markdown: $0.text), modified: $0.modified, resolvedIDs: [],
+                        text: $0.text)
+        }
+        let ids = Set(read.flatMap { $0.entry.peaks.compactMap(\.id) })
         // The worldwide peaks resolve entries outside the downloaded countries; a pack's copy wins.
         let byID = PeakDatabase.peaks(ids: ids, in: databases, includeWorld: true)
         let world = PeakDatabase.world
-        var out = [StoredEntry?](repeating: nil, count: files.count)
+        return concurrentMap(read) { stored in
+            var stored = stored
+            stored.resolvedIDs = resolve(stored.entry, byID: byID, databases: databases, world: world)
+            return stored
+        }
+    }
+
+    /// `transform` of every item, in order, on all cores.
+    nonisolated private static func concurrentMap<T: Sendable, U: Sendable>(_ items: [T],
+                                                                            _ transform: @Sendable (T) -> U) -> [U] {
+        var out = [U?](repeating: nil, count: items.count)
         out.withUnsafeMutableBufferPointer { buffer in
             nonisolated(unsafe) let buffer = buffer  // each iteration writes only its own element
-            DispatchQueue.concurrentPerform(iterations: files.count) { index in
-                buffer[index] = resolve(files[index], byID: byID, databases: databases, world: world)
-            }
+            DispatchQueue.concurrentPerform(iterations: items.count) { buffer[$0] = transform(items[$0]) }
         }
         return out.compactMap { $0 }
     }
 
-    nonisolated private static func resolve(_ file: (String, PeakEntry, Date), byID: [String: PeakInfo],
-                                            databases: [URL], world: WorldPeaks?) -> StoredEntry {
-        let (name, entry, modified) = file
-        let resolved = entry.peaks.map { peak -> String? in
+    /// The installed peak each of the entry's peaks refers to.
+    nonisolated private static func resolve(_ entry: PeakEntry, byID: [String: PeakInfo], databases: [URL],
+                                            world: WorldPeaks?) -> [String?] {
+        entry.peaks.map { peak -> String? in
             guard let found = peak.resolve(byID: { byID[$0] }, near: { center, radius in
                 let inPacks = PeakDatabase.peaks(near: center, radius: radius, in: databases)
                 return inPacks.isEmpty ? world?.peaks(near: center, radius: radius) ?? [] : inPacks
@@ -185,11 +222,46 @@ final class PeakBook {
                 : nearby.first { PeakInfo.deduplicated([$0, found]).count == 1 } ?? found
             return PeakInfo.deduplicated([copy] + nearby).first?.id ?? copy.id
         }
-        return StoredEntry(fileName: name, entry: entry, modified: modified, resolvedIDs: resolved)
+    }
+
+    // MARK: - Cache
+
+    private nonisolated static let cacheFile = URL.cachesDirectory.appendingPathComponent("PeakBook.cache")
+
+    /// What the matches depend on: the app (how it matches, and its worldwide peaks) and each database file.
+    nonisolated private static func cacheKey(_ databases: [URL]) -> String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let files = databases.map { url in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+            let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+            return "\(url.lastPathComponent) \(size) \(modified)"
+        }
+        return ([build] + files).joined(separator: "|")
+    }
+
+    nonisolated private static func loadCache(databases: [URL]) -> [StoredEntry]? {
+        guard let data = try? Data(contentsOf: cacheFile),
+              let cache = PeakBookCache(data: data, key: cacheKey(databases)) else { return nil }
+        return concurrentMap(cache.files) {
+            StoredEntry(fileName: $0.name, entry: PeakEntry(markdown: $0.text), modified: $0.modified,
+                        resolvedIDs: $0.resolvedIDs, text: $0.text)
+        }
+    }
+
+    nonisolated private static func saveCache(_ entries: [StoredEntry], key: String) {
+        let files = entries.compactMap { stored in
+            stored.text.map {
+                PeakBookCache.File(name: stored.fileName, modified: stored.modified, text: $0, resolvedIDs: stored.resolvedIDs)
+            }
+        }
+        guard let data = try? PeakBookCache(key: key, files: files).encoded() else { return }
+        try? data.write(to: cacheFile, options: .atomic)
     }
 
     private func apply(_ loaded: [StoredEntry]) {
-        entries = loaded.sorted(by: Self.order)
+        let sorted = loaded.sorted(by: Self.order)
+        if sorted != entries { entries = sorted }
         var marks: [String: PeakMark] = [:]
         for stored in entries {
             for id in stored.peakIDs {
@@ -422,7 +494,7 @@ final class PeakBook {
 
     /// Every entry file in the folder is loaded: none unreadable, none new since the last reload.
     private var hasLoadedEveryEntry: Bool {
-        guard unreadable.isEmpty, let files = try? Self.entryFileNames(in: folder) else { return false }
+        guard isLoaded, unreadable.isEmpty, let files = try? Self.entryFileNames(in: folder) else { return false }
         return files.isSubset(of: latestEntries.map(\.fileName))
     }
 

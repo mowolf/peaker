@@ -264,7 +264,8 @@ Python, GDAL/rasterio, runs locally and in CI or as a batch job.
       (`PeakDatabase.peak(id:)` and `peak(near:)`); no match keeps the snapshot.
 - [x] **B-4** `PeakBook` store (main actor): reads the folder at launch, when the app returns to the foreground and
       when the installed peak data changes; matches entries to peaks off the main thread; writes files atomically.
-      No on-disk index: a scan of a few hundred small files takes milliseconds (add one if that changes).
+      `PeakBookCache` keeps the files' text and matched peaks between launches (only a cache: files with another
+      modification date are read again, and other peak data makes it void).
 - [x] **B-5** Peak detail: "Mark as climbed" (today's date, can be changed), "Add to wishlist", and the list of this
       peak's entries. Climbing a wishlist peak updates its planned entry instead of adding a second file.
 - [x] **B-6** Viewer: climbed peaks get a ✓, wishlist peaks a ☆ on their label (cached in `LabelMemory`, no cost per frame).

@@ -259,6 +259,8 @@ private struct OfflinePhotosLifecycle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: model.peakBook.entries) { model.updateOfflinePhotos() }
+            // The entries may be the cached ones, shown before the files are checked.
+            .onChange(of: model.peakBook.isLoaded) { model.updateOfflinePhotos() }
             .onChange(of: model.settings.loadsLibraryPhotos) { model.updateOfflinePhotos() }
             .onChange(of: model.settings.allowsMobileDataDownloads) { model.updateOfflinePhotos() }
             .onChange(of: model.network.isUnmetered) { model.updateOfflinePhotos() }

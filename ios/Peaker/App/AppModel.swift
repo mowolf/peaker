@@ -707,7 +707,9 @@ final class AppModel {
         }
         Task {
             // Opened at launch: the peak book's entries first, so the review knows what's in it already.
-            if !peakBook.isLoaded { await peakBook.reload() }
+            if !peakBook.isLoaded {
+                await peakBook.setDatabases(packs.snapshot().peakDatabases, version: packs.version)
+            }
             importer.scanFiles([url], app: self)
             // Shown while it reads (not its empty start page).
             imports.pending?.cancel()

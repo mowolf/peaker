@@ -107,7 +107,7 @@ struct PeakBookView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            if !book.isLoaded, !collapsed {
+            if !book.isLoaded, book.entries.isEmpty, !collapsed {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
