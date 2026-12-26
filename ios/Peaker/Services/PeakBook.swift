@@ -68,7 +68,7 @@ final class PeakBook {
     /// - Parameter version: `PackStore.version`.
     func setDatabases(_ urls: [URL], version: Int) async {
         let new = Databases(urls: urls, version: version)
-        guard new != databases else { return }
+        guard new != databases || !isLoaded else { return }
         databases = new
         await reload()
     }
@@ -95,7 +95,7 @@ final class PeakBook {
             ? Dictionary(entries.filter { !unmatched.contains($0.fileName) }.map { ($0.fileName, $0) },
                          uniquingKeysWith: { first, _ in first })
             : [:]
-        let loaded = await Task.detached(priority: .utility) {
+        let loaded = await Task.detached(priority: isLoaded ? .utility : .userInitiated) {
             Self.load(folder, known: known, databases: databases.urls)
         }.value
         guard current == generation else { return false }  // a newer reload or a write happened meanwhile
@@ -151,29 +151,41 @@ final class PeakBook {
     }
 
     /// Match every entry's peaks to the installed databases: all IDs in one query per database, then the
-    /// position fallback for the rest.
+    /// position fallback for the rest. On all cores: every entry asks each database for the peaks around its own.
     nonisolated private static func resolve(_ files: [(String, PeakEntry, Date)], databases: [URL]) -> [StoredEntry] {
         guard !files.isEmpty else { return [] }
         let ids = Set(files.flatMap { $0.1.peaks.compactMap(\.id) })
         // The worldwide peaks resolve entries outside the downloaded countries; a pack's copy wins.
         let byID = PeakDatabase.peaks(ids: ids, in: databases, includeWorld: true)
-        return files.map { name, entry, modified in
-            let resolved = entry.peaks.map { peak -> String? in
-                guard let found = peak.resolve(byID: { byID[$0] }, near: { center, radius in
-                    let inPacks = PeakDatabase.peaks(near: center, radius: radius, in: databases)
-                    return inPacks.isEmpty ? PeakDatabase.world?.peaks(near: center, radius: radius) ?? [] : inPacks
-                })
-                else { return nil }
-                // The copy the map and the viewer show: another pack may have the same summit under another ID
-                // (see `PeakInfo.deduplicated`), and the marks must be on that one.
-                let nearby = PeakDatabase.peaks(near: found.coordinate, radius: PeakInfo.duplicateRadius, in: databases)
-                // Found in the world file while a pack has the same summit under another ID: the pack's copy.
-                let copy = nearby.contains { $0.id == found.id } ? found
-                    : nearby.first { PeakInfo.deduplicated([$0, found]).count == 1 } ?? found
-                return PeakInfo.deduplicated([copy] + nearby).first?.id ?? copy.id
+        let world = PeakDatabase.world
+        var out = [StoredEntry?](repeating: nil, count: files.count)
+        out.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let buffer = buffer  // each iteration writes only its own element
+            DispatchQueue.concurrentPerform(iterations: files.count) { index in
+                buffer[index] = resolve(files[index], byID: byID, databases: databases, world: world)
             }
-            return StoredEntry(fileName: name, entry: entry, modified: modified, resolvedIDs: resolved)
         }
+        return out.compactMap { $0 }
+    }
+
+    nonisolated private static func resolve(_ file: (String, PeakEntry, Date), byID: [String: PeakInfo],
+                                            databases: [URL], world: WorldPeaks?) -> StoredEntry {
+        let (name, entry, modified) = file
+        let resolved = entry.peaks.map { peak -> String? in
+            guard let found = peak.resolve(byID: { byID[$0] }, near: { center, radius in
+                let inPacks = PeakDatabase.peaks(near: center, radius: radius, in: databases)
+                return inPacks.isEmpty ? world?.peaks(near: center, radius: radius) ?? [] : inPacks
+            })
+            else { return nil }
+            // The copy the map and the viewer show: another pack may have the same summit under another ID
+            // (see `PeakInfo.deduplicated`), and the marks must be on that one.
+            let nearby = PeakDatabase.peaks(near: found.coordinate, radius: PeakInfo.duplicateRadius, in: databases)
+            // Found in the world file while a pack has the same summit under another ID: the pack's copy.
+            let copy = nearby.contains { $0.id == found.id } ? found
+                : nearby.first { PeakInfo.deduplicated([$0, found]).count == 1 } ?? found
+            return PeakInfo.deduplicated([copy] + nearby).first?.id ?? copy.id
+        }
+        return StoredEntry(fileName: name, entry: entry, modified: modified, resolvedIDs: resolved)
     }
 
     private func apply(_ loaded: [StoredEntry]) {

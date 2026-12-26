@@ -8,7 +8,8 @@ struct MapTopControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let loading = model.map.isBuilding || model.map.renderedEntities.isEmpty
+        // During the start the cover has its own (`MapStartCover`).
+        let loading = !model.map.isStarting && (model.map.isBuilding || model.map.renderedEntities.isEmpty)
         HStack(alignment: .top) {
             if loading {
                 ProgressView()
@@ -74,6 +75,28 @@ struct MapTopControls: View {
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(title)
+    }
+}
+
+/// Lies on the map while the app starts, until its terrain is sharp (`MapModel.isStarting`): the launch screen's colour,
+/// so the app opens without a jump, with a mountain in the free part above the book sheet.
+struct MapStartCover: View {
+    /// Down to the book sheet.
+    var visibleHeight: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            VStack(spacing: 18) {
+                Image(systemName: "mountain.2.fill")
+                    .font(.system(size: 52))
+                    .foregroundStyle(.white.opacity(0.85))
+                ProgressView().tint(.white.opacity(0.7))
+            }
+            .position(x: geo.size.width / 2, y: min(visibleHeight, geo.size.height) / 2)
+        }
+        .background(Color("LaunchBackground"))
+        .contentShape(Rectangle())
+        .accessibilityHidden(true)
     }
 }
 

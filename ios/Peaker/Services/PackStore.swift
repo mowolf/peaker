@@ -138,7 +138,13 @@ final class PackStore {
             pending = list
         }
         // An interrupted download's tiles aren't reserved yet: clean up after it finished (`finishInstall`).
-        if installedListReadable && pending.isEmpty { removeUnusedTiles() }
+        // Not during the start, which needs the main thread; and not while a download started meanwhile.
+        if installedListReadable && pending.isEmpty {
+            Task {
+                try? await Task.sleep(for: .seconds(10))
+                if pending.isEmpty { removeUnusedTiles() }
+            }
+        }
         resumePendingInstalls()
     }
 

@@ -37,9 +37,12 @@ final class MapModel {
     var globe = GlobeCamera(center: GeoCoordinate(latitude: 46, longitude: 8), altitude: 6000)
     private(set) var globeEntity: ModelEntity?
     private var startupGlobe: ModelEntity?
-    /// A flat layer was shown once: from then on an empty flat map (a new frame loading) is no reason to show the
-    /// startup overview again. The startup globe stays as the globe's placeholder until the full one is built.
-    private var showedTerrain = false
+    /// The app just started and the map has nothing good to show yet: a cover (`MapStartCover`) lies on it, so its first
+    /// coarse steps don't show. Ends once the terrain (or the globe) in view is sharp, or `coarseStartLimit` after the
+    /// first coarse terrain is ready.
+    private(set) var isStarting = true
+    @ObservationIgnored private var startLimitTask: Task<Void, Never>?
+    private static let coarseStartLimit: Duration = .seconds(2.5)
     @ObservationIgnored private var startupGlobeTask: Task<Void, Never>?
     /// The sharper piece of the globe around the view (zoomed in) and its model.
     private(set) var globePatchKey: GlobePatch.Key?
@@ -346,7 +349,7 @@ final class MapModel {
                 var camera = self.camera
                 camera.heading += Float(now.timeIntervalSince(last)) * 3  // degrees per second
                 last = now
-                if self.pausesCinematic { continue }
+                if self.pausesCinematic || self.isStarting { continue }
                 self.camera = camera.clamped()
             }
         }
@@ -400,25 +403,48 @@ final class MapModel {
 
     // MARK: - Globe
 
-    /// Keep the overview visible while the first flat terrain loads (only the first: not after a jump, a change
-    /// of exaggeration or panning into a new frame, which would zoom the view out to the globe meanwhile).
-    var sceneUsesGlobe: Bool {
-        mode == .globe || (!showedTerrain && startupGlobe != nil && sceneEntities.isEmpty)
-    }
-
     var renderedEntities: [ModelEntity] {
-        sceneUsesGlobe ? globeEntities : sceneEntities
+        mode == .globe ? globeEntities : sceneEntities
     }
 
-    /// Start with a globe made from the bundled outlines alone, without waiting for
-    /// GPS, the peak database, elevation tiles, or full-resolution world relief.
+    /// Read what every layer needs (outlines, world relief) at once, before it is known which place the map starts at.
+    func preload() {
+        Task { _ = await loadOutlines() }
+        Task { _ = await loadRelief() }
+    }
+
+    /// The start is over as soon as what the view shows is sharp, or nothing better is on its way (a build failed).
+    private func endStartIfReady() {
+        guard isStarting else { return }
+        let ready = switch mode {
+        case .globe: globeEntity != nil || globeTask == nil
+        case .flat:
+            tasks.isEmpty || (camera.distance < Self.showDistance(.detail) ? entities[.detail] != nil
+                : entities[.regional] != nil && regional?.quality == .full)
+        }
+        if ready { return endStart() }
+        guard startLimitTask == nil, !renderedEntities.isEmpty else { return }
+        startLimitTask = Task {
+            try? await Task.sleep(for: Self.coarseStartLimit)
+            if !Task.isCancelled { self.endStart() }
+        }
+    }
+
+    private func endStart() {
+        guard isStarting else { return }
+        startLimitTask?.cancel()
+        isStarting = false
+    }
+
+    /// A simple globe made from the bundled outlines alone: the globe's placeholder until the full one is built.
+    /// Made after the start, so zooming out for the first time has something to show.
     func prepareStartupGlobe(style: MapStyleChoice) {
-        guard !showedTerrain, startupGlobe == nil, startupGlobeTask == nil else { return }
-        startupGlobeTask = Task {
+        guard startupGlobe == nil, startupGlobeTask == nil, globeEntity == nil else { return }
+        startupGlobeTask = Task(priority: .utility) {
             defer { self.startupGlobeTask = nil }
-            guard let outlines = await self.loadOutlines(), self.sceneEntities.isEmpty, self.globeEntity == nil else { return }
+            guard let outlines = await self.loadOutlines() else { return }
             let pixels = await WorldImage.startup(style: style, outlines: outlines)
-            guard !self.showedTerrain, self.globeEntity == nil else { return }
+            guard self.globeEntity == nil else { return }
             let width = WorldImage.startupWidth
             let entity = try? await Self.makeEntity(mesh: Globe.mesh(columns: 48, rows: 24), texture: pixels,
                                                     width: width, height: width / 2, indices: nil)
@@ -429,19 +455,14 @@ final class MapModel {
 
     /// What the scene's camera does: the flat map's camera, or the globe's.
     var sceneCamera: SceneCamera {
-        switch sceneUsesGlobe {
-        case false:
+        switch mode {
+        case .flat:
             return SceneCamera(eye: camera.eye, target: camera.target, up: camera.up, fieldOfView: camera.fieldOfView,
                                near: 0.05, far: 8000)
-        case true:
-            var overview = globe
-            if mode == .flat, let frame {
-                overview.center = frame.coordinate(x: camera.target.x, z: camera.target.z)
-                overview.altitude = 6000
-            }
-            return SceneCamera(eye: overview.eye, target: overview.target, up: overview.up,
-                               fieldOfView: overview.fieldOfView, near: max(1, overview.altitude * 0.05),
-                               far: overview.altitude + 2 * Globe.radius)
+        case .globe:
+            return SceneCamera(eye: globe.eye, target: globe.target, up: globe.up,
+                               fieldOfView: globe.fieldOfView, near: max(1, globe.altitude * 0.05),
+                               far: globe.altitude + 2 * Globe.radius)
         }
     }
 
@@ -488,6 +509,7 @@ final class MapModel {
                     self.globeTask = nil
                     self.globeRequest = nil
                     self.isBuilding = !self.tasks.isEmpty
+                    self.endStartIfReady()
                 }
             }
             let image = await WorldImage.build(style: style, packs: packs, overview: overviewTiles, landCover: landCover,
@@ -614,6 +636,8 @@ final class MapModel {
                                                      landCover: landCover, preview: true) {
                 await self.show(request, preview, .preview, packs: packs, outlines: outlines, relief: relief)
             }
+            // The detailed layer fills the view: it gets all cores first, the full surroundings follow.
+            if level == .regional, first, let detail = self.tasks[.detail] { await detail.value }
             guard !Task.isCancelled,
                   let sources = await MapTerrain.sources(request, packs: packs, loader: loader,
                                                          overview: overviewTiles, landCover: landCover) else {
@@ -673,17 +697,18 @@ final class MapModel {
             build(next)
         }
         isBuilding = !tasks.isEmpty
+        endStartIfReady()
     }
 
     private func install(_ terrain: MapTerrain, entity: ModelEntity?) {
         let hadGround = groundHeight(x: camera.target.x, z: camera.target.z) != nil
         terrains[terrain.level] = terrain
         entities[terrain.level] = entity
-        if entity != nil { showedTerrain = true }
         // The uploaded mesh starts without a hole; avoid generating it a second time on first paint.
         holeFor[terrain.level] = HoleKey(layer: terrain.id, finer: nil)
         if !hadGround, let h = groundHeight(x: camera.target.x, z: camera.target.z) { camera.target.y = h }
         updateHoles()
+        endStartIfReady()
     }
 
     /// Each shown layer leaves out the cells under the next finer shown layer.
@@ -730,7 +755,7 @@ final class MapModel {
     func loadOutlines() async -> CountryOutlines? {
         if let outlines { return outlines }
         if let outlinesTask { return await outlinesTask.value }
-        let task = Task.detached(priority: .utility) { () -> CountryOutlines? in
+        let task = Task.detached(priority: .userInitiated) { () -> CountryOutlines? in
             guard let url = Bundle.main.url(forResource: "CountryOutlines", withExtension: "bin"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? CountryOutlines(data: data)
@@ -746,7 +771,7 @@ final class MapModel {
     func loadRelief() async -> WorldRelief? {
         if reliefLoaded { return relief }
         if let reliefTask { return await reliefTask.value }
-        let task = Task.detached(priority: .utility) { () -> WorldRelief? in
+        let task = Task.detached(priority: .userInitiated) { () -> WorldRelief? in
             guard let url = Bundle.main.url(forResource: "WorldRelief", withExtension: "bin"),
                   let data = try? Data(contentsOf: url) else { return nil }
             return try? WorldRelief(data: data)

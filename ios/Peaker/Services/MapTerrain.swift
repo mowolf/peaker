@@ -118,6 +118,11 @@ struct MapTerrain: Sendable {
             return Sources(tiles: TileTable(await overview.tiles(ids, files: packs.tileFiles, step: 6)), peaks: [],
                            covers: TileTable([:]), ids: ids)
         }
+        // Land cover cells as large as a full texture pixel at most (~93 m cells; merged for large squares). Read while
+        // the elevation tiles are decoded.
+        let pixel = request.size / Double(textureSamples(request.level, .full))
+        async let loadedCovers = landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+                                                 highDetail: request.level != .regional, step: max(1, Int(pixel / 93)))
         switch request.level {
         case .near, .detail:
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
@@ -138,10 +143,7 @@ struct MapTerrain: Sendable {
             tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
         }
         if Task.isCancelled { return nil }
-        // Land cover cells as large as a full texture pixel at most (~93 m cells; merged for large squares).
-        let pixel = request.size / Double(textureSamples(request.level, .full))
-        let covers = await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-                                           highDetail: request.level != .regional, step: max(1, Int(pixel / 93)))
+        let covers = await loadedCovers
         if Task.isCancelled { return nil }
         return Sources(tiles: TileTable(tiles), peaks: peaks, covers: TileTable(covers), ids: ids)
     }

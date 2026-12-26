@@ -443,6 +443,10 @@ Still open:
       always the GPS position, also for the blue dot and the distances on the map; without one it says that it is
       still looking (and goes there once found), that access is off, or that none was found. The finder's map button
       leaves a picked place or summit, so the banner for that is gone.
+- [x] **RV-26** App start: a cover in the launch screen's colour until the terrain is sharp, instead of the coarse globe
+      and terrain steps. Faster: the map starts at the remembered last climb without waiting for the peak book; the
+      detailed layer is built before the surroundings and the finder's view; the peak book is read once, on all
+      cores. (Still to measure on a device.)
 
 ---
 

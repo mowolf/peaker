@@ -382,18 +382,37 @@ final class AppModel {
     /// The start view: the camera circles your most recently climbed peak (wherever it is). Without climbs, the
     /// highest mountain of the country you are in, once its data is downloaded; without it, the map offers the
     /// download. Waits up to ~10 s for a first position; without one, the globe.
+    /// The last start's peak is remembered, so the map starts there at once, without waiting for the peak book; a
+    /// newer climb found in it then takes over.
     func showStartView() async {
         guard !startViewShown else { return }
         startViewShown = true
         defer { if Task.isCancelled && canChooseStartView { startViewShown = false } }
         guard !Task.isCancelled, canChooseStartView else { return }
-        map.prepareStartupGlobe(style: settings.mapStyle)
+        map.preload()
+        let remembered = StartPeak.saved
+        if let remembered {
+            map.startCinematic(around: remembered.info, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
+        }
+        let moves = map.userMoves
         // The peak book must be read first to know the most recent climb.
         for _ in 0..<50 where !peakBook.isLoaded {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        guard !Task.isCancelled, canChooseStartView else { return }
+        guard !Task.isCancelled else { return }
+        if remembered != nil {
+            guard peakBook.isLoaded else { return }
+            let peak = lastClimbedPeak()
+            StartPeak.saved = peak.map(StartPeak.init)
+            // Another peak now, and the view is still the one the app started with.
+            if let peak, peak.id != remembered?.id, map.isCinematic, map.userMoves == moves {
+                map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
+            }
+            return
+        }
+        guard canChooseStartView else { return }
         if let peak = lastClimbedPeak() {
+            StartPeak.saved = StartPeak(peak)
             map.startCinematic(around: peak, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
             return
         }
@@ -424,6 +443,16 @@ final class AppModel {
             map.focus(on: here, settings: settings, packs: packs.snapshot(), packVersion: packs.version)
         }
     }
+
+    /// Until the map shows its terrain, the finder's view waits: both together took much longer. Not for long, and not
+    /// once the finder is open.
+    private func waitForMapStart() async {
+        while screen == .map, map.isStarting, Date.now < launched.addingTimeInterval(5) {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
+    @ObservationIgnored private let launched = Date.now
 
     private var canChooseStartView: Bool { map.frame == nil && map.mode == .flat }
 
@@ -891,11 +920,36 @@ final class AppModel {
     /// Recompute when the viewpoint moved noticeably or any input changed (see `HorizonStore.update`).
     /// Nothing to compute before the first GPS fix (unless a fixed viewpoint is chosen).
     func recompute(force: Bool = false) async {
+        await waitForMapStart()
         updateTimeZone()
         guard let viewpoint = currentViewpoint else { return horizonStore.clear() }
         let request = HorizonStore.Request(viewpoint: viewpoint, accuracy: positionAccuracy,
                                            maxDistance: settings.maxDistanceKm * 1000, eyeHeight: settings.eyeHeight,
                                            packVersion: packs.version, shading: settings.finderShading)
         await horizonStore.update(request, packs: packs.snapshot(), force: force)
+    }
+}
+
+/// The peak the map last started at (your most recent climb): the next start shows it at once.
+private struct StartPeak: Codable {
+    var id: String
+    var name: String
+    var coordinate: GeoCoordinate
+    var elevation: Double?
+
+    init(_ peak: PeakInfo) {
+        id = peak.id
+        name = peak.name
+        coordinate = peak.coordinate
+        elevation = peak.elevation
+    }
+
+    var info: PeakInfo { PeakInfo(id: id, name: name, coordinate: coordinate, elevation: elevation, importance: 1) }
+
+    private static let key = "startPeak"
+
+    static var saved: StartPeak? {
+        get { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(StartPeak.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: key) }
     }
 }

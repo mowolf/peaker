@@ -65,7 +65,11 @@ struct PeakBookView: View {
                 model.wantsNewEntry = false
                 newEntry()
             }
-            .task { await model.peakBook.reload() }  // pick up edits made in the Files app
+            .task {
+                // Pick up edits made in the Files app. At launch `AppModel.start` reads it: a second read would only
+                // replace that one and start over.
+                if model.peakBook.isLoaded { await model.peakBook.reload() }
+            }
         }
         // Keep destination views mounted so a swipe preserves the entry, draft and search query.
         .opacity(collapsed ? 0 : 1)
@@ -102,6 +106,11 @@ struct PeakBookView: View {
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
+            }
+            if !book.isLoaded, !collapsed {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
             }
             if book.isLoaded, entries.isEmpty, book.unreadable.isEmpty, !collapsed {
                 Section { emptyState }

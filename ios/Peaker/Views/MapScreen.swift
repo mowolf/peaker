@@ -44,6 +44,9 @@ struct MapScreen: View {
             await model.showStartView()
             refresh()
         }
+        .onChange(of: model.map.isStarting) { _, starting in
+            if !starting { model.map.prepareStartupGlobe(style: model.settings.mapStyle) }
+        }
         .onChange(of: model.settings.mapStyle) { refresh() }
         .onChange(of: model.settings.mapExaggeration) { refresh() }
         .onChange(of: model.packs.version) { refresh() }
@@ -63,11 +66,10 @@ struct MapScreen: View {
         let map = model.map
         return GeometryReader { geo in
             let size = geo.size
-            let usesGlobe = map.sceneUsesGlobe
             let entities = map.renderedEntities
-            let startupOverview = usesGlobe && map.mode == .flat
-            let labels = startupOverview ? [] : layoutLabels(size: size)
-            let huts = startupOverview ? [] : layoutHuts(size: size, labels: labels)
+            let isStarting = map.isStarting  // covered: nothing to draw on it yet
+            let labels = isStarting ? [] : layoutLabels(size: size)
+            let huts = isStarting ? [] : layoutHuts(size: size, labels: labels)
             let hutArea = model.settings.mapHuts ? MapHuts.area(for: map, packVersion: model.packs.version) : nil
             // Read here, not only in the Canvas (whose drawing isn't observed): tracks loaded or toggled after the
             // first frame show at once, not after the map next moves.
@@ -76,12 +78,12 @@ struct MapScreen: View {
             let showsBookMarkers = model.settings.mapPeakFilter != .hidden
             ZStack {
                 MapSceneView(camera: map.sceneCamera, entities: entities,
-                             background: usesGlobe || entities.isEmpty ? Self.space : backgroundColor,
+                             background: map.mode == .globe || entities.isEmpty ? Self.space : backgroundColor,
                              savesPower: model.power.savesPower)
                     .allowsHitTesting(false)
                 Canvas(rendersAsynchronously: false) { context, _ in
                     _ = trackState
-                    guard !startupOverview else { return }
+                    guard !isStarting else { return }
                     drawTracks(&context, size: size)
                     for hut in huts { hut.draw(&context) }
                     drawLeaders(&context, labels: labels)
@@ -104,13 +106,19 @@ struct MapScreen: View {
                         select(hit.peak)
                     } else if let hit = huts.first(where: { $0.contains(point) }) {
                         model.showHutCard(hit.hut)
-                    } else if !startupOverview, let entry = trackHit(at: point, size: size) {
+                    } else if let entry = trackHit(at: point, size: size) {
                         // A track: its entry in the book sheet.
                         model.bookPath = [.entry(entry)]
                         if model.bookDetent == .bar { model.bookDetent = .peek }
                     }
                 }
+                if isStarting {
+                    // Also keeps gestures off the map that can't be seen yet.
+                    MapStartCover(visibleHeight: isRoomy ? size.height : model.bookSheetTop ?? size.height * 0.6)
+                        .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.45), value: isStarting)
             .task(id: hutArea) {
                 await model.mapHuts.load(hutArea, databases: model.packs.snapshot().peakDatabases)
             }
