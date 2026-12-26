@@ -1,7 +1,8 @@
 # Handoff: draw the map's textures on the GPU
 
-For an agent working on a Mac with Xcode 27 and an iPhone. Nothing of this is built yet. Written from the code at
-`ad73cb0`; line numbers move, so search for the names.
+**Done (26 December 2026), phases 1–3.** The measurements are at the end, with what differs from the plan. The rest is
+the plan as it was written from the code at `ad73cb0`; "how it works today" describes the CPU's way, which is still the
+reference for the tests, the fallback, and what the finder uses.
 
 ## Goal
 
@@ -179,15 +180,45 @@ In this order, each only after asking the user:
 
 ## Measurements
 
-iPhone model, iOS version, commit, place:
+iPhone 17 Pro, iOS 27.2.1, release build, before: `01341f5` with the signposts; packs of Austria, Switzerland and Germany.
+Medians: 5 cold starts at the Zugspitze, 6 jumps over 100 km (Säntis, Großglockner, Jungfrau), 3 pans of 14 s at 12 km a
+second. Phases 2 and 3 went in together, so there is one column for both.
 
-| | Before | After phase 2 | After phase 3 |
-|---|---|---|---|
-| Map start | | | |
-| Detail: elevation tiles | | | |
-| Detail: land cover | | | |
-| Detail: draw | | | |
-| Detail: upload | | | |
-| Regional: draw + upload | | | |
-| Jump over 100 km until sharp | | | |
-| Peak memory | | | |
+| | Before | After |
+|---|---|---|
+| Map start | 2.59 s | 1.52 s |
+| Detail: elevation tiles | 0.43 s | 0.45 s |
+| Detail: land cover (meanwhile) | 0.16 s | 0.22 s |
+| Detail: draw | 1.27 s | 0.18 s |
+| Detail: upload | 0.26 s | 0.20 s |
+| Regional: draw + upload | 0.91 s | 0.49 s |
+| Jump over 100 km until sharp | 2.48 s | 1.11 s |
+| After a pan until all is sharp | 1.17 s | 0.33 s |
+| Peak memory: start / jumps / pan | 1,510 / 2,004 / 2,040 MB | 1,449 / 2,048 / 1,977 MB |
+| Memory at rest after the start | 1,105 MB | 1,188 MB |
+| Pan: time lost to late frames, worst frame | 1.35 s, 159 ms | 1.26 s, 152 ms |
+
+Draw and upload were 59 % of "Map start" before.
+
+What is left of "Map start": ~0.7 s before the first tile is asked for, 0.45 s for the elevation tiles, 0.18 s drawing (most of
+it the distances to borders and rivers on the CPU), 0.2 s upload (0.13 s of it the mesh). Not done, but simple: work out the
+distances while the tiles are unpacked, and make the mesh while the GPU draws.
+
+### What differs from the plan
+
+- **Colours are Display P3 in the texture.** Loading a `CGImage`, RealityKit converts sRGB to P3; a texture it gets from us it
+  takes as it is. Without the same conversion in the kernel the map was visibly more saturated. So the test compares with
+  RealityKit's own texture too, not only with the CPU's bytes.
+- **Loaded pictures lose quality on a device, ours don't.** What RealityKit loads differs from the CPU's bytes by up to ~15 of
+  255 on single pixels (none on average, and none on the simulator), as with lossy compression; the GPU's picture is at most 1
+  off. It takes more memory at rest: ~80 MB with both layers.
+- **No coordinates on the GPU.** A pixel's latitude depends on its row alone, its longitude on its column alone: the CPU works
+  out in `Double` what each row and column reads (`LayerSampling`), and picks the tiles.
+- **No NaN on the GPU:** the world relief is drawn first, the tiles over it, `known` is a flag of its own. Without relief or
+  outlines the CPU draws.
+- **Strips of 512 rows** with 4 more above and below, so no full-size scratch textures. The two smoothings are one pass.
+- **An own `MTLTexture`**, wrapped with `LowLevelDeviceResource`: no copy.
+- **In the background** iOS refuses the work (tested on the phone): the build ends and is done again when the app is back.
+  A layer left at a coarse step is now rebuilt too; before, it stayed coarse until the map moved away.
+- **Tests:** `PeakerTests/MapLayerRendererTests` (in the app, on the simulator). No value is more than 2 of 255 off, the line
+  data is identical, also on the iPhone. They run with the UI tests, so `ios.yml` needed no change.

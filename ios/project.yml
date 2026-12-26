@@ -132,6 +132,21 @@ targets:
               public.filename-extension: [fit]
               public.mime-type: [application/vnd.ant.fit]
 
+  # Unit tests of what needs the app (the GPU's kernels); they run inside it. The rest is tested in PeakerKit.
+  PeakerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PeakerTests
+    dependencies:
+      - target: Peaker
+      - package: PeakerKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.moritzwolf.peaker.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+
   # UI tests: open the peak book and every picker of the entry editor (CI runs them on a simulator).
   PeakerUITests:
     type: bundle.ui-testing
@@ -155,6 +170,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - PeakerTests
         - PeakerUITests
     run:
       config: Debug

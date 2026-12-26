@@ -179,49 +179,85 @@ struct MapTerrain: Sendable {
     ///     draws none.
     ///   - normals: leave the hill shading out of the texture and make `normals` instead, at half its resolution,
     ///     for the GPU to light the terrain from the sun's real direction (the peak finder's terrain).
+    ///   - pixels: false leaves `texture` and `lines` empty: `MapLayerRenderer` draws them.
     @concurrent
     static func build(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
                       outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true,
-                      normals withNormals: Bool = false) async -> MapTerrain? {
+                      normals withNormals: Bool = false, pixels withPixels: Bool = true) async -> MapTerrain? {
         let center = request.center
         let meshSamples = Self.meshSamples(request.level, quality)
-        let textureSamples = Self.textureSamples(request.level, quality)
         let preview = quality == .preview
         if Task.isCancelled { return nil }
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below. Sampled on all cores
         // (`HeightGrid.sample`), the tiles read in place.
-        let heightsInterval = Signposts.begin("Map draw: heights")
-        let sampled = sources.tiles.withLookup { tiles in
+        var (grid, focused) = sources.tiles.withLookup { tiles in
             let heightAt: (Double, Double) -> Float? = { lat, lon in
                 tiles.withTile(latitude: lat, longitude: lon) { $0.height(latitude: lat, longitude: lon) }
-            }
-            // The finder's terrain is lit from the side, where bilinear heights show every 90 m cell as a facet:
-            // its texture (and normals) from a smooth spline through the same samples.
-            let smoothAt: (Double, Double) -> Float? = { lat, lon in
-                tiles.withTile(latitude: lat, longitude: lon) { $0.smoothHeight(latitude: lat, longitude: lon) }
             }
             let focused = request.level != .near ? nil
                 : FocusedGrid.sample(center: center, size: request.size, samples: Self.nearMeshSamples,
                                      innerCell: Self.nearInnerCell) { lat, lon in
                     heightAt(lat, lon) ?? relief?.height(latitude: lat, longitude: lon)
                 }
-            return (HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt),
-                    HeightGrid.sample(center: center, size: request.size, samples: textureSamples,
-                                      heightAt: withNormals ? smoothAt : heightAt),
-                    focused)
+            return (HeightGrid.sample(center: center, size: request.size, samples: meshSamples, heightAt: heightAt), focused)
         }
-        var grid = sampled.0, textureGrid = sampled.1
-        let focused = sampled.2
+        if let relief { _ = grid.fillMissing { relief.height(latitude: $0, longitude: $1) } }
+        if Task.isCancelled { return nil }
+        var pixels = Pixels(size: Self.textureSamples(request.level, quality))
+        if withPixels {
+            guard let drawn = drawPixels(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
+                                         relief: relief, lines: withLines, normals: withNormals) else { return nil }
+            pixels = drawn
+        }
+        // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
+        let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
+        let half = request.size / 2
+        let inside = preview ? [] : sources.peaks.filter { p in
+            let n = (p.coordinate.latitude - center.latitude) * 111_320
+            let e = (p.coordinate.longitude - center.longitude) * 111_320 * cos(center.latitude * .pi / 180)
+            return abs(n) < half && abs(e) < half
+        }
+        let mesh = focused.map { TerrainMesh(grid: $0, frame: request.frame) }
+            ?? TerrainMesh(grid: grid, frame: request.frame, lowered: lowered)
+        return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
+                          focused: focused, mesh: mesh, texture: pixels.texture, lines: pixels.lines,
+                          textureSize: pixels.size, normals: pixels.normals, normalSize: pixels.normalSize,
+                          peaks: inside.sorted { $0.importance > $1.importance },
+                          style: request.style, packVersion: request.packVersion, hasData: !sources.tiles.isEmpty,
+                          quality: quality)
+    }
+
+    /// A layer's textures as bytes.
+    struct Pixels: Sendable {
+        /// Pixels per side of `texture` and `lines`.
+        var size: Int
+        var texture: [UInt8] = []
+        var lines: [UInt8] = []
+        var normals: [UInt8] = []
+        var normalSize = 0
+    }
+
+    /// A layer's textures, drawn on the CPU. `MapLayerRenderer` draws the same on the GPU (without normals); nil when
+    /// cancelled.
+    /// - Parameter samples: pixels per side (the tests draw smaller pictures).
+    static func drawPixels(_ request: Request, sources: Sources, quality: Quality, packs: PackSnapshot,
+                           outlines: CountryOutlines?, relief: WorldRelief?, lines withLines: Bool = true,
+                           normals withNormals: Bool = false, samples: Int? = nil) -> Pixels? {
+        let center = request.center, textureSamples = samples ?? Self.textureSamples(request.level, quality)
+        let heightsInterval = Signposts.begin("Map draw: heights")
+        var textureGrid = sources.tiles.withLookup { tiles in
+            HeightGrid.sample(center: center, size: request.size, samples: textureSamples) { lat, lon in
+                tiles.withTile(latitude: lat, longitude: lon) { tile in
+                    // The finder's terrain is lit from the side, where bilinear heights show every 90 m cell as a facet:
+                    // its texture (and normals) from a smooth spline through the same samples.
+                    withNormals ? tile.smoothHeight(latitude: lat, longitude: lon) : tile.height(latitude: lat, longitude: lon)
+                }
+            }
+        }
         // Beyond the downloaded tiles: the shipped world relief (~5 km), drawn in grey.
-        var known: [Bool]?
-        if let relief {
-            let value = { (lat: Double, lon: Double) in relief.height(latitude: lat, longitude: lon) }
-            _ = grid.fillMissing(value)
-            known = textureGrid.fillMissing(value)
-        }
+        let known = relief.map { relief in textureGrid.fillMissing { relief.height(latitude: $0, longitude: $1) } }
         heightsInterval.end()
         if Task.isCancelled { return nil }
-        let pixel = request.size / Double(textureSamples)
         let colourInterval = Signposts.begin("Map draw: colour")
         let cover = sources.covers.isEmpty ? nil : sources.covers.withLookup { covers in
             HeightGrid.sampleClasses(center: center, size: request.size, samples: textureSamples) { lat, lon in
@@ -233,7 +269,7 @@ struct MapTerrain: Sendable {
             }
         }
         if Task.isCancelled { return nil }
-        let mask = outlines.map { countryMask($0, for: textureGrid) }
+        let mask = outlines.map { countryMask($0, for: textureGrid.layout) }
         if let known, let mask { textureGrid.alignCoasts(known: known, countries: mask) }
         var style = request.style.style
         if withNormals { style.shading = 0 }  // lit on the GPU instead
@@ -248,12 +284,8 @@ struct MapTerrain: Sendable {
         if quality == .full && withLines {
             let linesInterval = Signposts.begin("Map draw: lines")
             defer { linesInterval.end() }
-            let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
-            // Small streams fade out when the screen pixel is larger than the texture can represent.
-            let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: sources.ids,
-                                                   kinds: pixel <= 60 ? [.river, .stream] : [.river])
-            if Task.isCancelled { return nil }
-            let water = waterways.isEmpty ? nil : waterDistance(waterways, for: textureGrid)
+            let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid.layout) } }
+            let water = waterways(request, tiles: sources.ids, packs: packs, layout: textureGrid.layout)
             if Task.isCancelled { return nil }
             lines = MapLines.texture(textureGrid, known: known, countries: mask, borderDistance: borders,
                                      waterways: water)
@@ -262,26 +294,12 @@ struct MapTerrain: Sendable {
         // smoothing the slopes to hide the data's squares made the whole terrain look soft.)
         let normals = withNormals ? textureGrid.normalTexture(step: 2) : nil
         if Task.isCancelled { return nil }
-        // The regional layer lies a little under the detailed one, so the two never flicker where they overlap.
-        let lowered: Float = request.level == .regional ? 0.04 * request.frame.exaggeration : 0
-        let half = request.size / 2
-        let inside = preview ? [] : sources.peaks.filter { p in
-            let n = (p.coordinate.latitude - center.latitude) * 111_320
-            let e = (p.coordinate.longitude - center.longitude) * 111_320 * cos(center.latitude * .pi / 180)
-            return abs(n) < half && abs(e) < half
-        }
-        let mesh = focused.map { TerrainMesh(grid: $0, frame: request.frame) }
-            ?? TerrainMesh(grid: grid, frame: request.frame, lowered: lowered)
-        return MapTerrain(level: request.level, frame: request.frame, center: center, size: request.size, grid: grid,
-                          focused: focused, mesh: mesh, texture: texture, lines: lines,
-                          textureSize: textureSamples, normals: normals?.pixels ?? [], normalSize: normals?.width ?? 0,
-                          peaks: inside.sorted { $0.importance > $1.importance },
-                          style: request.style, packVersion: request.packVersion, hasData: !sources.tiles.isEmpty,
-                          quality: quality)
+        return Pixels(size: textureSamples, texture: texture, lines: lines, normals: normals?.pixels ?? [],
+                      normalSize: normals?.width ?? 0)
     }
 
     /// Country of each texture pixel (see `CountryOutlines.mask`).
-    private static func countryMask(_ outlines: CountryOutlines, for grid: HeightGrid) -> [UInt16] {
+    static func countryMask(_ outlines: CountryOutlines, for grid: GridLayout) -> [UInt16] {
         let nw = grid.coordinate(row: 0, col: 0)
         let se = grid.coordinate(row: Double(grid.height - 1), col: Double(grid.width - 1))
         return outlines.mask(width: grid.width, height: grid.height,
@@ -292,7 +310,7 @@ struct MapTerrain: Sendable {
     }
 
     /// Distance of each texture pixel to the nearest border between countries (see `MapLines`).
-    private static func borderDistance(_ outlines: CountryOutlines, mask: [UInt16], for grid: HeightGrid) -> [Float] {
+    static func borderDistance(_ outlines: CountryOutlines, mask: [UInt16], for grid: GridLayout) -> [Float] {
         let nw = grid.coordinate(row: 0, col: 0)
         let se = grid.coordinate(row: Double(grid.height - 1), col: Double(grid.width - 1))
         return outlines.borderDistance(width: grid.width, height: grid.height,
@@ -304,11 +322,21 @@ struct MapTerrain: Sendable {
     }
 
     /// Distance of each texture pixel to the nearest river or stream (see `MapLines`).
-    private static func waterDistance(_ lines: [Waterway], for grid: HeightGrid) -> (distance: [Float], stream: [Bool]) {
+    static func waterDistance(_ lines: [Waterway], for grid: GridLayout) -> (distance: [Float], stream: [Bool]) {
         Waterway.distance(lines, width: grid.width, height: grid.height, limit: MapLines.waterLimit) { lon, lat in
             let p = grid.position(of: GeoCoordinate(latitude: lat, longitude: lon))
             return (p.col + 0.5, p.row + 0.5)
         }
+    }
+
+    /// The rivers of a layer's texture as distances; nil without any.
+    static func waterways(_ request: Request, tiles: [TileID], packs: PackSnapshot, layout: GridLayout)
+        -> (distance: [Float], stream: [Bool])? {
+        // Small streams fade out when the screen pixel is larger than the texture can represent.
+        let pixel = request.size / Double(layout.width)
+        let lines = PeakDatabase.waterways(in: packs.peakDatabases, tiles: tiles,
+                                           kinds: pixel <= 60 ? [.river, .stream] : [.river])
+        return Task.isCancelled || lines.isEmpty ? nil : waterDistance(lines, for: layout)
     }
 
     /// Scene position of a peak's summit.

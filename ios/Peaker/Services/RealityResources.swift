@@ -31,6 +31,11 @@ enum RealityResources {
     /// are), used off the main actor to stage uploads.
     nonisolated static let device: MTLDevice = MTLCreateSystemDefaultDevice()!
 
+    /// A finished GPU texture (`MapLayerRenderer`), used as it is.
+    static func resource(_ texture: any MTLTexture) async throws -> TextureResource {
+        try await TextureResource(from: LowLevelTexture(deviceResource: LowLevelDeviceResource(texture: texture)))
+    }
+
     /// RGBA bytes copied as they are into a GPU texture (`.rgba8Unorm`), bypassing the image pipeline.
     /// `mipmapped`: with smaller versions down to 1×1 (each pixel the mean of four), for data that is filtered when
     /// sampled (the peak finder's surface normals), so far-away terrain doesn't shimmer.

@@ -85,6 +85,8 @@ final class AppModel {
         backgroundRelease?.cancel()
         backgroundRelease = nil
         updateFinderScene()
+        // A layer iOS didn't let the GPU draw in the background.
+        if screen == .map, map.mode == .flat { refreshMap() }
     }
 
     /// The map was opened and has layers to build: the finder's 3D terrain (~400 MB) goes first, both together made

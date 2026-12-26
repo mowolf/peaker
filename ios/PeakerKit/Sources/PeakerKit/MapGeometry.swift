@@ -316,12 +316,7 @@ public extension HeightGrid {
     }
 
     /// Coordinate of a (fractional) sample position: the inverse of `position(of:)`, as `sample` lays it out.
-    func coordinate(row: Double, col: Double) -> GeoCoordinate {
-        let half = Double(width - 1) * cellSize / 2
-        let north = half - row * cellSize, east = col * cellSize - half
-        return GeoCoordinate(latitude: center.latitude + north / 111_320,
-                             longitude: center.longitude + east / (111_320 * cos(center.latitude * .pi / 180)))
-    }
+    func coordinate(row: Double, col: Double) -> GeoCoordinate { layout.coordinate(row: row, col: col) }
 
     /// Surface normals for lighting on the GPU (the peak finder's terrain, lit by the real sun), every `step`-th
     /// sample: RGBA, the unit normal's east, up and south components (scene axes) each mapped from −1…1 to 0…255,

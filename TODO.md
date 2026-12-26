@@ -448,7 +448,9 @@ Still open:
       and terrain steps. Faster: the map starts at the remembered last climb without waiting for the peak book; the
       detailed layer is built before the surroundings and the finder's view; the peak book is read once, on all
       cores. (Still to measure on a device.)
-- [ ] **RV-27** Draw the map's textures on the GPU, after measuring on a device: `docs/gpu-map-plan.md`.
+- [x] **RV-27** The map's textures are drawn on the GPU (`MapLayerRenderer`, `MapLayer.metal`), looking the same: the map is
+      sharp after 1.5 s instead of 2.6 s at the start, 1.1 s instead of 2.5 s after a jump (iPhone 17 Pro; numbers and
+      what could still be done: `docs/gpu-map-plan.md`).
 
 ---
 

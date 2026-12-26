@@ -35,4 +35,19 @@ struct MapLinesTests {
         #expect(packed(0) >> 2 > 500 + 500)  // smoothed with the sea next to it, still well above 500 m
         #expect(px[2] == 0 && px[6] == 128 && px[10] == 255)  // border distance
     }
+
+    /// The GPU gets the distances alone (`MapLayer.metal`): the same bytes as in the CPU's texture.
+    @Test(arguments: [true, false]) func distancesAloneAsInTheTexture(hasLines: Bool) {
+        let n = 40
+        let grid = HeightGrid(width: n, height: n, cellSize: 30, center: GeoCoordinate(latitude: 46, longitude: 7),
+                              heights: Array(repeating: 500, count: n * n))
+        let borders: [Float]? = hasLines ? (0..<n * n).map { Float($0 % 25) / 2 } : nil
+        let water = hasLines ? (distance: (0..<n * n).map { Float($0 % 33) / 4 }, stream: (0..<n * n).map { $0 % 3 == 0 }) : nil
+        let texture = MapLines.texture(grid, known: nil, countries: nil, borderDistance: borders, waterways: water)
+        var bytes = [UInt8](repeating: 1, count: n * n * 2)
+        bytes.withUnsafeMutableBufferPointer {
+            MapLines.writeDistances(width: n, height: n, borderDistance: borders, waterways: water, into: $0)
+        }
+        #expect((0..<n * n).allSatisfy { bytes[$0 * 2] == texture[$0 * 4 + 2] && bytes[$0 * 2 + 1] == texture[$0 * 4 + 3] })
+    }
 }

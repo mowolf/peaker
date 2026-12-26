@@ -32,6 +32,10 @@ enum Signposts {
         func end() { signposter.endInterval(name, state) }
     }
 
+    static func log(_ message: String) {
+        Logger(subsystem: subsystem, category: "map").error("\(message, privacy: .public)")
+    }
+
     /// Log how much memory the app may still use before iOS ends it, after `moment`.
     static func logMemory(_ moment: String) {
         let megabytes = os_proc_available_memory() / 1_048_576

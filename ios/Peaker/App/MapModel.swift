@@ -171,7 +171,9 @@ final class MapModel {
         // Regional: rebuilt when the view leaves its middle or the zoom changed a lot.
         let regional = Self.regionalSize(distance: camera.distance)
         if stale(terrains[.regional]) || terrains[.regional]!.offCentre(camera.target) > Self.rebuildOffCentre[.regional]!
-            || !(0.6...1.6).contains(terrains[.regional]!.size / regional) {
+            || !(0.6...1.6).contains(terrains[.regional]!.size / regional)
+            // Only a coarse step of it arrived (the build failed: iOS lets nobody draw in the background).
+            || (terrains[.regional]!.quality != .full && tasks[.regional] == nil) {
             build(.init(level: .regional, frame: frame, center: here, size: regional, style: settings.mapStyle,
                         packVersion: packVersion))
         }
@@ -413,6 +415,7 @@ final class MapModel {
     func preload() {
         Task { _ = await loadOutlines() }
         Task { _ = await loadRelief() }
+        _ = MapLayerRenderer.shared  // compiles its kernels meanwhile
     }
 
     /// The start is over as soon as what the view shows is sharp, or nothing better is on its way (a build failed).
@@ -649,15 +652,15 @@ final class MapModel {
             }
             if quick { await self.show(request, sources, .quick, packs: packs, outlines: outlines, relief: relief) }
             guard !Task.isCancelled else { return }
-            var terrain = await Signposts.measure(level == .detail ? "Map draw: detail" : "Map draw: regional") {
-                await MapTerrain.build(request, sources: sources, quality: .full, packs: packs, outlines: outlines,
-                                       relief: relief)
+            var (terrain, textures) = await Signposts.measure(level == .detail ? "Map draw: detail" : "Map draw: regional") {
+                await Self.draw(request, sources: sources, quality: .full, packs: packs, outlines: outlines, relief: relief)
             }
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
                 entity = try? await Signposts.measure(level == .detail ? "Map upload: detail" : "Map upload: regional") {
-                    try await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
+                    try await Self.makeEntity(built, textures: textures, indices: built.mesh.indices, lines: self.lineFlags)
                 }
+                textures = nil
                 // The pixels are on the GPU now.
                 terrain?.texture = []
                 terrain?.lines = []
@@ -674,16 +677,41 @@ final class MapModel {
         }
     }
 
+    /// A layer's terrain, and its textures drawn on the GPU. Without textures its pixels were drawn on the CPU: the small
+    /// `preview`, or because the GPU couldn't. No terrain: cancelled, or to be tried again.
+    @concurrent
+    private static func draw(_ request: MapTerrain.Request, sources: MapTerrain.Sources, quality: MapTerrain.Quality,
+                             packs: PackSnapshot, outlines: CountryOutlines?, relief: WorldRelief?) async
+        -> (terrain: MapTerrain?, textures: MapLayerRenderer.Textures?) {
+        if quality != .preview, let outlines, let relief, let renderer = await MapLayerRenderer.shared.value {
+            async let terrain = MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
+                                                 outlines: outlines, relief: relief, pixels: false)
+            do {
+                let textures = try await renderer.draw(request, sources: sources, quality: quality, packs: packs,
+                                                       outlines: outlines, relief: relief)
+                return (await terrain, textures)
+            } catch is CancellationError {
+                return (nil, nil)
+            } catch MapLayerRenderer.Failure.inBackground {
+                return (nil, nil)
+            } catch {
+                Signposts.log("Map layer not drawn on the GPU: \(error)")
+            }
+        }
+        return (await MapTerrain.build(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
+                                       relief: relief), nil)
+    }
+
     /// One of the quick steps of a build: made and shown, unless the build was superseded meanwhile.
     private func show(_ request: MapTerrain.Request, _ sources: MapTerrain.Sources, _ quality: MapTerrain.Quality,
                       packs: PackSnapshot, outlines: CountryOutlines?, relief: WorldRelief?) async {
         let level = request.level
-        guard !Task.isCancelled,
-              var step = await MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
-                                                outlines: outlines, relief: relief),
-              !Task.isCancelled, requested[level] == request,
-              let entity = try? await Self.makeEntity(mesh: step.mesh, texture: step.texture, width: step.textureSize,
-                                                      height: step.textureSize, indices: nil),
+        guard !Task.isCancelled else { return }
+        let drawn = await Self.draw(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
+                                    relief: relief)
+        guard var step = drawn.terrain, !Task.isCancelled, requested[level] == request,
+              let color = try? await Self.colorTexture(step, drawn.textures),
+              let entity = try? await Self.makeEntity(mesh: step.mesh, texture: color, indices: nil),
               !Task.isCancelled, requested[level] == request, step.frame == frame else { return }
         step.texture = []
         step.lines = []
@@ -795,18 +823,31 @@ final class MapModel {
 
     /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours,
     /// rivers and borders are drawn on top per screen pixel by `MapSurface.metal`, sharp at any zoom.
-    private static func makeEntity(_ terrain: MapTerrain, indices: [UInt32], lines flags: LineFlags) async throws
-        -> ModelEntity {
+    /// - Parameter textures: drawn on the GPU; nil: from the terrain's pixels.
+    private static func makeEntity(_ terrain: MapTerrain, textures: MapLayerRenderer.Textures?, indices: [UInt32],
+                                   lines flags: LineFlags) async throws -> ModelEntity {
         let size = terrain.textureSize
         let mesh = try await RealityResources.makeMesh(terrain.mesh, indices: indices)
-        let color = try await TextureResource(image: await RealityResources.image(terrain.texture, width: size, height: size),
-                                              options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
+        let color = try await colorTexture(terrain, textures)
         // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
-        let lines = try await RealityResources.rawTexture(terrain.lines, width: size, height: size)
+        let lines = if let drawn = textures?.lines { try await RealityResources.resource(drawn) } else {
+            try await RealityResources.rawTexture(terrain.lines, width: size, height: size)
+        }
         var material = try CustomMaterial(surfaceShader: surfaceShader, lightingModel: .unlit)
         material.baseColor = .init(tint: .white, texture: .init(color))
         material.custom = .init(value: lineParameters(terrain, flags: flags), texture: .init(lines))
         return ModelEntity(mesh: mesh, materials: [material])
+    }
+
+    private static func colorTexture(_ terrain: MapTerrain, _ textures: MapLayerRenderer.Textures?) async throws
+        -> TextureResource {
+        if let textures { return try await RealityResources.resource(textures.color) }
+        return try await colorTexture(terrain.texture, width: terrain.textureSize, height: terrain.textureSize)
+    }
+
+    static func colorTexture(_ pixels: [UInt8], width: Int, height: Int) async throws -> TextureResource {
+        try await TextureResource(image: await RealityResources.image(pixels, width: width, height: height),
+                                  options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
     }
 
     /// Which lines the shader draws (besides borders).
@@ -843,9 +884,12 @@ final class MapModel {
 
     private static func makeEntity(mesh source: TerrainMesh, texture pixels: [UInt8], width: Int, height: Int,
                                    indices: [UInt32]?) async throws -> ModelEntity {
+        try await makeEntity(mesh: source, texture: await colorTexture(pixels, width: width, height: height), indices: indices)
+    }
+
+    private static func makeEntity(mesh source: TerrainMesh, texture: TextureResource, indices: [UInt32]?) async throws
+        -> ModelEntity {
         let mesh = try await RealityResources.makeMesh(source, indices: indices ?? source.indices)
-        let texture = try await TextureResource(image: await RealityResources.image(pixels, width: width, height: height),
-                                                options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll))
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture))
         return ModelEntity(mesh: mesh, materials: [material])

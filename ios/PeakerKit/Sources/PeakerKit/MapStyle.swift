@@ -51,12 +51,10 @@ public struct HeightGrid: Sendable {
     }
 
     /// Grid position (fractional row, col) of a coordinate.
-    public func position(of c: GeoCoordinate) -> (row: Double, col: Double) {
-        let north = (c.latitude - center.latitude) * 111_320
-        let east = (c.longitude - center.longitude) * 111_320 * cos(center.latitude * .pi / 180)
-        let half = Double(width - 1) * cellSize / 2
-        return ((half - north) / cellSize, (east + half) / cellSize)
-    }
+    public func position(of c: GeoCoordinate) -> (row: Double, col: Double) { layout.position(of: c) }
+
+    /// Where the samples lie.
+    public var layout: GridLayout { GridLayout(width: width, height: height, cellSize: cellSize, center: center) }
 }
 
 /// The map's look: colour by height and by what the ground is (land cover: forest, rock, glaciers, …), hill
@@ -171,10 +169,7 @@ public struct MapStyle: Sendable {
         let cell = Float(grid.cellSize)
         let flatShade = Self.shade(dzdx: 0, dzdy: 0)
         // Premultiplied paint per class value (all 256, so any byte is a valid index): r, g, b, amount.
-        var paint = [SIMD4<Float>](repeating: .zero, count: 256)
-        for (k, p) in self.cover.enumerated() where k > 0 && k < 256 {
-            paint[k] = SIMD4(p.color.r * p.amount, p.color.g * p.amount, p.color.b * p.amount, p.amount)
-        }
+        let paint = premultipliedPaint
         // Contours follow slightly smoothed heights: the raw 30 m data is noisy enough to fray them.
         let smooth = lines && contourOpacity > 0
             ? Self.smoothed(Self.smoothed(grid.heights, width: w, height: hgt), width: w, height: hgt) : []
@@ -201,6 +196,15 @@ public struct MapStyle: Sendable {
             }
         } } } } }
         return out
+    }
+
+    /// `cover` for every byte value: r, g, b (each times the amount) and the amount.
+    public var premultipliedPaint: [SIMD4<Float>] {
+        var paint = [SIMD4<Float>](repeating: .zero, count: 256)
+        for (k, p) in cover.enumerated() where k > 0 && k < 256 {
+            paint[k] = SIMD4(p.color.r * p.amount, p.color.g * p.amount, p.color.b * p.amount, p.amount)
+        }
+        return paint
     }
 
     /// What `color(_:_:_:)` reads, as plain buffers.
@@ -388,6 +392,35 @@ public enum MapLines {
     public static let borderLimit: Float = 12
     public static let waterLimit: Float = 8
 
+    @inline(__always)
+    private static func borderByte(_ distance: Float) -> UInt8 {
+        UInt8(max(0, min(255, (distance / borderLimit * 255).rounded())))
+    }
+
+    @inline(__always)
+    private static func waterByte(_ distance: Float, isStream: Bool) -> UInt8 {
+        let a = UInt8(max(0, min(127, (distance / waterLimit * 127).rounded())))
+        return isStream ? a | 0x80 : a
+    }
+
+    /// The B and A bytes of `texture` alone, two per pixel, for the GPU to add to the heights (`MapLayer.metal`).
+    public static func writeDistances(width w: Int, height h: Int, borderDistance: [Float]?,
+                                      waterways: (distance: [Float], stream: [Bool])?,
+                                      into out: UnsafeMutableBufferPointer<UInt8>) {
+        precondition(out.count >= w * h * 2)
+        let borders = borderDistance ?? [], water = waterways?.distance ?? [], stream = waterways?.stream ?? []
+        borders.withUnsafeBufferPointer { borders in water.withUnsafeBufferPointer { water in
+        stream.withUnsafeBufferPointer { stream in
+            nonisolated(unsafe) let (borders, water, stream, out) = (borders, water, stream, out)
+            Parallel.forEach(h) { rows in
+                for i in (rows.lowerBound * w)..<(rows.upperBound * w) {
+                    out[i * 2] = borders.isEmpty ? 255 : borderByte(borders[i])
+                    out[i * 2 + 1] = water.isEmpty ? 255 : waterByte(water[i], isStream: stream[i])
+                }
+            }
+        } } }
+    }
+
     public static func texture(_ grid: HeightGrid, known: [Bool]?, countries mask: [UInt16]?,
                                borderDistance: [Float]?,
                                waterways: (distance: [Float], stream: [Bool])? = nil) -> [UInt8] {
@@ -414,12 +447,8 @@ public enum MapLines {
                     let packed = metres << 2 | kind
                     out[i * 4] = UInt8(packed >> 8)
                     out[i * 4 + 1] = UInt8(packed & 255)
-                    let d = borders.isEmpty ? borderLimit : borders[i]
-                    out[i * 4 + 2] = UInt8(max(0, min(255, (d / borderLimit * 255).rounded())))
-                    if hasWater {
-                        let a = UInt8(max(0, min(127, (water[i] / waterLimit * 127).rounded())))
-                        out[i * 4 + 3] = stream[i] ? a | 0x80 : a
-                    }
+                    out[i * 4 + 2] = borderByte(borders.isEmpty ? borderLimit : borders[i])
+                    if hasWater { out[i * 4 + 3] = waterByte(water[i], isStream: stream[i]) }
                 }
             }
         } } } } } } }
