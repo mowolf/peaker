@@ -109,6 +109,19 @@ struct MapTerrain: Sendable {
     @concurrent
     static func sources(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
                         landCover: LandCoverLoader, preview: Bool = false) async -> Sources? {
+        if preview {
+            return await loadSources(request, packs: packs, loader: loader, overview: overview, landCover: landCover,
+                                     preview: true)
+        }
+        return await Signposts.measure(request.level == .regional ? "Map sources: regional" : "Map sources: detail") {
+            await loadSources(request, packs: packs, loader: loader, overview: overview, landCover: landCover,
+                              preview: false)
+        }
+    }
+
+    @concurrent
+    private static func loadSources(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
+                                    landCover: LandCoverLoader, preview: Bool) async -> Sources? {
         let center = request.center
         let ids = TileID.covering(center: center, radius: request.size * 0.75)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
@@ -121,8 +134,12 @@ struct MapTerrain: Sendable {
         // Land cover cells as large as a full texture pixel at most (~93 m cells; merged for large squares). Read while
         // the elevation tiles are decoded.
         let pixel = request.size / Double(textureSamples(request.level, .full))
-        async let loadedCovers = landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
-                                                 highDetail: request.level != .regional, step: max(1, Int(pixel / 93)))
+        async let loadedCovers = Signposts.measure(
+            request.level == .regional ? "Map land cover: regional" : "Map land cover: detail") {
+            await landCover.tiles(ids, files: packs.landCoverFiles, files30: packs.landCoverFiles30,
+                                  highDetail: request.level != .regional, step: max(1, Int(pixel / 93)))
+        }
+        let elevation = Signposts.begin(request.level == .regional ? "Map elevation: regional" : "Map elevation: detail")
         switch request.level {
         case .near, .detail:
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes)
@@ -142,6 +159,7 @@ struct MapTerrain: Sendable {
             peaks = PeakDatabase.peaks(in: packs.peakDatabases, boxes: boxes, limit: 1500)
             tiles = await overview.tiles(ids, files: packs.tileFiles, step: request.size <= 800_000 ? 3 : 6)
         }
+        elevation.end()
         if Task.isCancelled { return nil }
         let covers = await loadedCovers
         if Task.isCancelled { return nil }
@@ -172,6 +190,7 @@ struct MapTerrain: Sendable {
         if Task.isCancelled { return nil }
         // Heights from the downloaded tiles; elsewhere (NaN) from the world relief below. Sampled on all cores
         // (`HeightGrid.sample`), the tiles read in place.
+        let heightsInterval = Signposts.begin("Map draw: heights")
         let sampled = sources.tiles.withLookup { tiles in
             let heightAt: (Double, Double) -> Float? = { lat, lon in
                 tiles.withTile(latitude: lat, longitude: lon) { $0.height(latitude: lat, longitude: lon) }
@@ -200,8 +219,10 @@ struct MapTerrain: Sendable {
             _ = grid.fillMissing(value)
             known = textureGrid.fillMissing(value)
         }
+        heightsInterval.end()
         if Task.isCancelled { return nil }
         let pixel = request.size / Double(textureSamples)
+        let colourInterval = Signposts.begin("Map draw: colour")
         let cover = sources.covers.isEmpty ? nil : sources.covers.withLookup { covers in
             HeightGrid.sampleClasses(center: center, size: request.size, samples: textureSamples) { lat, lon in
                 covers.withTile(latitude: lat, longitude: lon) { tile in
@@ -220,10 +241,13 @@ struct MapTerrain: Sendable {
             style.render(textureGrid, countries: $0, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         } ?? style.render(textureGrid, cover: cover, exaggeration: request.frame.exaggeration, lines: false)
         if let known { style.grayOut(&texture, grid: textureGrid, known: known, countries: mask) }
+        colourInterval.end()
         if Task.isCancelled { return nil }
         // Line data only for the full layer: the quick steps are shown for moments.
         var lines: [UInt8] = []
         if quality == .full && withLines {
+            let linesInterval = Signposts.begin("Map draw: lines")
+            defer { linesInterval.end() }
             let borders = outlines.flatMap { o in mask.map { borderDistance(o, mask: $0, for: textureGrid) } }
             // Small streams fade out when the screen pixel is larger than the texture can represent.
             let waterways = PeakDatabase.waterways(in: packs.peakDatabases, tiles: sources.ids,

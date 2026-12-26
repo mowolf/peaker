@@ -10,6 +10,28 @@ enum Signposts {
     /// value made per use: the interval's state carries its ID.)
     static var signposter: OSSignposter { OSSignposter(subsystem: subsystem, category: .pointsOfInterest) }
 
+    /// Measure `body` as an interval with an ID of its own: intervals of the same name may overlap (the map's layers
+    /// load and draw at the same time).
+    static func measure<T>(_ name: StaticString, isolation: isolated (any Actor)? = #isolation,
+                           _ body: () async throws -> T) async rethrows -> T {
+        let interval = begin(name)
+        defer { interval.end() }
+        return try await body()
+    }
+
+    /// An interval that ends with `Interval.end()`, also with an ID of its own.
+    static func begin(_ name: StaticString) -> Interval {
+        let signposter = signposter
+        return Interval(name: name, state: signposter.beginInterval(name, id: signposter.makeSignpostID()))
+    }
+
+    struct Interval {
+        fileprivate let name: StaticString
+        fileprivate let state: OSSignpostIntervalState
+
+        func end() { signposter.endInterval(name, state) }
+    }
+
     /// Log how much memory the app may still use before iOS ends it, after `moment`.
     static func logMemory(_ moment: String) {
         let megabytes = os_proc_available_memory() / 1_048_576

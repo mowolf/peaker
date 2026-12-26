@@ -41,6 +41,8 @@ final class MapModel {
     /// coarse steps don't show. Ends once the terrain (or the globe) in view is sharp, or `coarseStartLimit` after the
     /// first coarse terrain is ready.
     private(set) var isStarting = true
+    /// "Map start": from launch until the cover goes.
+    @ObservationIgnored private let startInterval = Signposts.begin("Map start")
     @ObservationIgnored private var startLimitTask: Task<Void, Never>?
     private static let coarseStartLimit: Duration = .seconds(2.5)
     @ObservationIgnored private var startupGlobeTask: Task<Void, Never>?
@@ -434,6 +436,7 @@ final class MapModel {
         guard isStarting else { return }
         startLimitTask?.cancel()
         isStarting = false
+        startInterval.end()
     }
 
     /// A simple globe made from the bundled outlines alone: the globe's placeholder until the full one is built.
@@ -646,17 +649,19 @@ final class MapModel {
             }
             if quick { await self.show(request, sources, .quick, packs: packs, outlines: outlines, relief: relief) }
             guard !Task.isCancelled else { return }
-            let signpost = Signposts.signposter.beginInterval("Map layer")
-            var terrain = await MapTerrain.build(request, sources: sources, quality: .full, packs: packs,
-                                                 outlines: outlines, relief: relief)
+            var terrain = await Signposts.measure(level == .detail ? "Map draw: detail" : "Map draw: regional") {
+                await MapTerrain.build(request, sources: sources, quality: .full, packs: packs, outlines: outlines,
+                                       relief: relief)
+            }
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
-                entity = try? await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
+                entity = try? await Signposts.measure(level == .detail ? "Map upload: detail" : "Map upload: regional") {
+                    try await Self.makeEntity(built, indices: built.mesh.indices, lines: self.lineFlags)
+                }
                 // The pixels are on the GPU now.
                 terrain?.texture = []
                 terrain?.lines = []
             }
-            Signposts.signposter.endInterval("Map layer", signpost)
             guard !Task.isCancelled, self.requested[level] == request else { return }  // superseded meanwhile
             if let terrain, let entity, terrain.frame == self.frame {
                 self.install(terrain, entity: entity)
