@@ -27,10 +27,9 @@ struct RootView: View {
 }
 
 /// The peak finder: full-screen panorama (camera or rendered), with floating Liquid Glass controls.
-/// Information on top (compass and position, status), what changes the view at the bottom left and on the left
-/// edge (phone, camera, eye height), search and layers at the bottom right, and the way back to the map on the
-/// right, where the map's peak finder button was. Kept at the edges, and the compass, slider and hints slim: the mountains
-/// are what matters. (Settings are on the map.)
+/// Information on top (compass and position, status), eye height on the left edge, everything else in the bottom row:
+/// what changes the view on the left (phone, camera, style), then the camera's zoom, and picture, search, menu (loupe,
+/// light, layers) and the way back to the map on the right. The mountains are what matters. (Settings are on the map.)
 struct ViewerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.isRoomy) private var isRoomy
@@ -59,6 +58,9 @@ struct ViewerView: View {
     /// Landscape on a phone, or an iPad: the zoom buttons fit between the others in the bottom bar.
     private var isWide: Bool { verticalSizeClass == .compact || horizontalSizeClass == .regular }
 
+    /// Room for the map button, which is above the bottom bar in portrait.
+    private var besideMapButton: CGFloat { isWide ? 0 : FinderControls.size + FinderControls.gap }
+
     /// On a phone in landscape the safe area leaves out both ends of the screen, though the camera cutout is at one:
     /// at the other the controls go right to the edge, away from the mountains.
     private var freeEdge: Edge.Set { model.interfaceOrientation == .landscapeLeft ? [] : .trailing }
@@ -76,9 +78,9 @@ struct ViewerView: View {
                     NoDataCard()
                     Spacer()
                 } else if model.searchTarget != nil {
-                    SearchTargetChip()
+                    SearchTargetChip().padding(.horizontal, besideMapButton)
                 } else if model.showsLoupe {
-                    LoupeCard()
+                    LoupeCard().padding(.horizontal, besideMapButton)
                 } else if zooms && model.horizonStore.horizon != nil {  // once there are lines
                     CalibrationHint()
                 }
@@ -96,9 +98,7 @@ struct ViewerView: View {
                     .padding(.leading, 6)
                     .transition(.opacity)
             }
-            EdgeButtons()
-                .ignoresSafeArea(.container, edges: freeEdge)
-            SearchPill()
+            RightControls(isWide: isWide)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, FinderControls.margin)
                 .padding(.bottom, FinderControls.bottom)
@@ -325,76 +325,6 @@ private struct TopBar: View {
                 }
             }
             .animation(.smooth, value: model.horizonStore.isComputing)
-    }
-}
-
-/// Right edge: back to the map, at the place of the map's peak finder button (`AppModel.finderButtonFraction`), so
-/// the two modes swap with taps on one spot; next to it the shutter (a picture of the view, R-6), the loupe and, with
-/// the 3D terrain, its light (day and time). Kept clear of the top bar and the bottom controls (which have no room left on
-/// a phone in portrait).
-private struct EdgeButtons: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        GeometryReader { geo in
-            let insets = geo.safeAreaInsets
-            let screen = geo.size.height + insets.top + insets.bottom
-            let half = FinderControls.size / 2, step = FinderControls.size + FinderControls.gap
-            let lowest = geo.size.height - FinderControls.bottom - step - half  // above the bottom bar
-            // Without data the card in the middle needs the room: just above the bottom bar then.
-            let wanted = model.horizonStore.noDataHere ? lowest : (model.finderButtonFraction ?? 1) * screen - insets.top
-            let highest: CGFloat = 100  // below the top bar and its banners' first line
-            let mapY = min(max(wanted, highest), lowest)
-            let x = geo.size.width - FinderControls.margin - half
-            GlassCircleButton(title: "Back to the map", glass: .regular.tint(.alpine), action: { model.openMap() }) {
-                Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
-            }
-            .position(x: x, y: mapY)
-            // Below the map button where there is room, else above it.
-            let slots = [1, -1, 2, -2, 3, -3].map { mapY + $0 * step }.filter { $0 >= highest && $0 <= lowest }
-            if showsLight, let y = slots.first {
-                GlassCircleButton(title: "Light", action: { model.showFinderLight.toggle() }) {
-                    Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(.orange)
-                }
-                .position(x: x, y: y)
-                .transition(.scale.combined(with: .opacity))
-            }
-            if showsShutter, let y = slots.dropFirst(showsLight ? 1 : 0).first {
-                GlassCircleButton(title: "Save picture", action: { model.pictureRequest += 1 }) {
-                    Image(systemName: "camera.aperture").font(.title3).foregroundStyle(.white)
-                }
-                .disabled(model.pictureState == .saving)
-                .position(x: x, y: y)
-                .transition(.scale.combined(with: .opacity))
-            }
-            // No room for it in landscape on a phone: the layers menu has it too.
-            if showsLoupe, let y = slots.dropFirst((showsLight ? 1 : 0) + (showsShutter ? 1 : 0)).first {
-                let isOn = model.showsLoupe
-                let glass: Glass = isOn ? Glass.regular.tint(.white.opacity(0.35)) : Glass.regular
-                GlassCircleButton(title: isOn ? "Hide loupe" : "Show loupe", glass: glass,
-                                  action: { model.showsLoupe.toggle() }) {
-                    Image(systemName: "scope").font(.title3)
-                        .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.primary)
-                }
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .position(x: x, y: y)
-                .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .animation(.smooth, value: showsLight)
-        .animation(.smooth, value: showsShutter)
-    }
-
-    /// A picture needs something to show: a computed view.
-    private var showsShutter: Bool {
-        model.horizonStore.horizon != nil && !model.horizonStore.noDataHere
-    }
-
-    private var showsLoupe: Bool { !model.horizonStore.noDataHere }
-
-    /// The light only matters for the 3D terrain (over the camera the outlines are drawn).
-    private var showsLight: Bool {
-        model.settings.finderStyle == .terrain && !model.showsCamera && !model.horizonStore.noDataHere
     }
 }
 
@@ -841,42 +771,42 @@ private struct ZoomButtons: View {
     }
 }
 
-/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles on the left (`SearchPill` is on the
-/// right). The camera is off for a place other than your position.
+/// The peak finder's bottom bar: the phone-following (immersive) and camera toggles and the drawn view's style in one pill on the left
+/// (`RightControls` are on the right). The camera is off for a place other than your position.
 private struct ControlBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // No GlassEffectContainer: it pulls the round buttons towards each other.
-        HStack(spacing: FinderControls.gap) {
-            ToggleButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
-                         icon: "gyroscope", isOn: model.isFollowingDevice) {
+        HStack(spacing: 0) {
+            PillButton(title: model.isFollowingDevice ? "Stop following the phone" : "Follow the phone",
+                       icon: "gyroscope", isOn: model.isFollowingDevice) {
                 model.setFollowing(!model.isFollowingDevice)
             }
             .disabled(!model.motion.isAvailable)
 
             if !model.isUsingDemoViewpoint {
-                ToggleButton(title: model.showsCamera ? "Hide camera" : "Show camera",
-                             icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
+                PillButton(title: model.showsCamera ? "Hide camera" : "Show camera",
+                           icon: model.showsCamera ? "camera.fill" : "camera", isOn: model.showsCamera) {
                     model.setCamera(!model.showsCamera)
                 }
-                .transition(.scale.combined(with: .opacity))
+                .transition(.opacity)
             }
 
             // The drawn view's style; over the camera the outlines are always drawn.
             if !model.showsCamera {
                 let terrain = model.settings.finderStyle == .terrain
-                ToggleButton(title: terrain ? "Show outlines" : "Show 3D terrain",
-                             icon: terrain ? "mountain.2.fill" : "mountain.2", isOn: terrain) {
+                PillButton(title: terrain ? "Show outlines" : "Show 3D terrain",
+                           icon: terrain ? "mountain.2.fill" : "mountain.2", isOn: terrain) {
                     model.settings.finderStyle = terrain ? .outline : .terrain
                 }
-                .transition(.scale.combined(with: .opacity))
+                .transition(.opacity)
             } else if model.isAlignedByHand {
-                ToggleButton(title: "Reset", icon: "arrow.counterclockwise", isOn: false) { model.resetAlignment() }
-                    .transition(.scale.combined(with: .opacity))
+                PillButton(title: "Reset", icon: "arrow.counterclockwise") { model.resetAlignment() }
+                    .transition(.opacity)
             }
-            Spacer(minLength: 0)
         }
+        .glassEffect(.regular, in: .capsule)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.smooth, value: model.isAlignedByHand)
         .animation(.smooth, value: model.isUsingDemoViewpoint)
         .animation(.smooth, value: model.isFollowingDevice)
@@ -885,24 +815,46 @@ private struct ControlBar: View {
     }
 }
 
-/// Bottom right: search and the layers menu.
-private struct SearchPill: View {
+/// Bottom right: a picture of the view (R-6), search and the menu in one pill, and the way back to the map. In one row
+/// where there is room, so the mountains stay free; on a phone in portrait the map button is above the pill.
+private struct RightControls: View {
     @Environment(AppModel.self) private var model
+    let isWide: Bool
 
     var body: some View {
+        let layout = isWide ? AnyLayout(HStackLayout(spacing: FinderControls.gap))
+            : AnyLayout(VStackLayout(alignment: .trailing, spacing: FinderControls.gap))
+        layout {
+            if !isWide { mapButton }
+            pill
+            if isWide { mapButton }
+        }
+        .animation(.smooth, value: showsShutter)
+    }
+
+    private var mapButton: some View {
+        GlassCircleButton(title: "Back to the map", glass: .regular.tint(.alpine), action: { model.openMap() }) {
+            Image(systemName: "map.fill").font(.title3).foregroundStyle(.white)
+        }
+    }
+
+    private var pill: some View {
         HStack(spacing: 0) {
-            Button { model.showSearch = true } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.title3)
-                    .frame(width: FinderControls.size, height: FinderControls.size)
-                    .contentShape(Rectangle())
+            if showsShutter {
+                PillButton(title: "Save picture", icon: "camera.aperture") { model.pictureRequest += 1 }
+                    .disabled(model.pictureState == .saving)
+                Divider().frame(height: 24)
             }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel("Find a peak")
-            Divider().frame(height: 28)
+            PillButton(title: "Find a peak", icon: "magnifyingglass") { model.showSearch = true }
+            Divider().frame(height: 24)
             MapStyleMenu(isFinder: true, height: FinderControls.size)
         }
         .glassEffect(.regular, in: .capsule)
+    }
+
+    /// A picture needs something to show: a computed view.
+    private var showsShutter: Bool {
+        model.horizonStore.horizon != nil && !model.horizonStore.noDataHere
     }
 }
 
@@ -938,20 +890,23 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
-private struct ToggleButton: View {
+/// A button in one of the bottom pills; one that is on has a light circle in it.
+private struct PillButton: View {
     let title: LocalizedStringKey
     let icon: String
-    let isOn: Bool
+    var isOn = false
     let action: () -> Void
 
     var body: some View {
-        // On: a light, neutral glass and the filled symbol (no colour in the bottom bar).
-        GlassCircleButton(title: title, glass: isOn ? Glass.regular.tint(.white.opacity(0.35)) : Glass.regular,
-                          action: action) {
+        Button(action: action) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.primary)
+                .frame(width: FinderControls.size, height: FinderControls.size)
+                .background(Circle().inset(by: 4).fill(.white.opacity(isOn ? 0.28 : 0)))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

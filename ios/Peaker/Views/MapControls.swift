@@ -133,7 +133,8 @@ private struct PositionNoticeView: View {
 
 /// The map's look, right on the map (the layers button): which peaks are labelled, height lines, rivers, tracks, huts,
 /// height exaggeration. The peak finder has the same, with height lines, rivers and tracks on its 3D terrain only; that is
-/// always true to scale, so it lines up with the labels. Both can hide the interface.
+/// always true to scale, so it lines up with the labels; its menu has the loupe and the terrain's light too. Both can hide the
+/// interface.
 struct MapStyleMenu: View {
     @Environment(AppModel.self) private var model
     /// The peak finder's menu.
@@ -148,6 +149,12 @@ struct MapStyleMenu: View {
             // First: at the end of the finder's long menu it was off the screen on a phone.
             Section {
                 Button("Hide interface", systemImage: "eye.slash") { model.hidesInterface = true }
+                if isFinder {
+                    Toggle("Loupe", systemImage: "scope", isOn: $model.showsLoupe)
+                    if showsLight {
+                        Button("Light", systemImage: "sun.max") { model.showFinderLight.toggle() }
+                    }
+                }
             }
             Picker("Peaks", selection: $settings.mapPeakFilter) {
                 ForEach(MapPeakFilter.allCases) { Text($0.title).tag($0) }
@@ -155,7 +162,6 @@ struct MapStyleMenu: View {
             if isFinder {
                 Toggle("Huts", isOn: $settings.finderHuts)
                 Toggle("Slanted names", isOn: $settings.slantedLabels)
-                Toggle("Loupe", isOn: $model.showsLoupe)
                 Section("Outlines") {
                     Toggle("Shading", isOn: $settings.finderShading)
                 }
@@ -176,13 +182,18 @@ struct MapStyleMenu: View {
                 .pickerStyle(.menu)
             }
         } label: {
-            Image(systemName: "square.3.layers.3d")
+            Image(systemName: isFinder ? "ellipsis" : "square.3.layers.3d")
                 .font(.title3)
                 .frame(width: 52, height: height)
                 .contentShape(Rectangle())
         }
         // Two Texts: a conditional of two plain strings could pick the unlocalized `StringProtocol` overload.
         .accessibilityLabel(isFinder ? Text("View style") : Text("Map style"))
+    }
+
+    /// The light only matters for the 3D terrain (over the camera the outlines are drawn).
+    private var showsLight: Bool {
+        model.settings.finderStyle == .terrain && !model.showsCamera && !model.horizonStore.noDataHere
     }
 
     /// The nearest of the offered steps (the setting used to be a slider in 0.1 steps).
@@ -240,10 +251,6 @@ struct MapBottomControls: View {
             .opacity(hasRoom ? 1 : 0)
             .allowsHitTesting(hasRoom)
             .accessibilityHidden(!hasRoom)
-            // The finder's map button takes the same place.
-            .onChange(of: showFinder && frame.height > 0 ? (top - 12 - 26) / frame.height : nil, initial: true) { _, fraction in
-                if let fraction { model.finderButtonFraction = fraction }
-            }
         }
         .ignoresSafeArea()
         .task(id: center) {

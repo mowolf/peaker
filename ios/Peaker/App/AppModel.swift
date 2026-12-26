@@ -227,9 +227,6 @@ final class AppModel {
 
     /// Top edge of the book sheet on screen (global coordinates), for the peak finder button riding on it.
     var bookSheetTop: CGFloat?
-    /// Where the map's peak finder button last was (its centre, as a fraction of the screen height): the
-    /// finder's map button sits at the same place, so the two modes swap with taps on one spot.
-    var finderButtonFraction: CGFloat?
 
     /// A place picked on the map whose panorama the finder shows instead of the GPS position (e.g. when there is
     /// no offline data where you are). Not kept across launches; the camera is off while it is used.
