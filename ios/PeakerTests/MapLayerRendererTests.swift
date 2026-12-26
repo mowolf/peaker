@@ -54,8 +54,9 @@ struct MapLayerRendererTests {
         let sources = await Self.sources(test, center: center)
         let packs = PackSnapshot(tileFiles: [:], tileFiles30: [:], peakDatabases: [])
         let expected = try #require(await Self.cpu(request, sources, test.quality, packs, outlines, relief))
-        let drawn = try await renderer.draw(request, sources: sources, quality: test.quality, packs: packs,
-                                            outlines: outlines, relief: relief, samples: Self.side)
+        let ground = try await renderer.ground(request, quality: test.quality, packs: packs, outlines: outlines,
+                                               samples: Self.side)
+        let drawn = try await renderer.draw(request, sources: sources, relief: relief, ground: ground)
 
         // Colours, against the CPU's bytes in Display P3.
         let used = try await RealityResources.resource(drawn.color)
@@ -102,11 +103,9 @@ struct MapLayerRendererTests {
         let request = MapTerrain.Request(level: .detail, frame: MapFrame(center: center, exaggeration: 1.3), center: center,
                                          size: test.size, style: .alpine, packVersion: 0)
         let sources = await Self.sources(test, center: center)
-        let task = Task {
-            try await renderer.draw(request, sources: sources, quality: .full,
-                                    packs: PackSnapshot(tileFiles: [:], tileFiles30: [:], peakDatabases: []),
-                                    outlines: outlines, relief: relief)
-        }
+        let packs = PackSnapshot(tileFiles: [:], tileFiles30: [:], peakDatabases: [])
+        let ground = try await renderer.ground(request, quality: .full, packs: packs, outlines: outlines, samples: Self.side)
+        let task = Task { try await renderer.draw(request, sources: sources, relief: relief, ground: ground) }
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
     }

@@ -644,6 +644,8 @@ final class MapModel {
             }
             // The detailed layer fills the view: it gets all cores first, the full surroundings follow.
             if level == .regional, first, let detail = self.tasks[.detail] { await detail.value }
+            // What doesn't need the tiles, while they are unpacked.
+            async let ground = Self.ground(request, quality: .full, packs: packs, outlines: outlines)
             guard !Task.isCancelled,
                   let sources = await MapTerrain.sources(request, packs: packs, loader: loader,
                                                          overview: overviewTiles, landCover: landCover) else {
@@ -652,15 +654,17 @@ final class MapModel {
             }
             if quick { await self.show(request, sources, .quick, packs: packs, outlines: outlines, relief: relief) }
             guard !Task.isCancelled else { return }
-            var (terrain, textures) = await Signposts.measure(level == .detail ? "Map draw: detail" : "Map draw: regional") {
-                await Self.draw(request, sources: sources, quality: .full, packs: packs, outlines: outlines, relief: relief)
+            let prepared = await ground
+            let drawn = await Signposts.measure(level == .detail ? "Map draw: detail" : "Map draw: regional") {
+                await Self.draw(request, sources: sources, ground: prepared, quality: .full, packs: packs,
+                                outlines: outlines, relief: relief)
             }
+            var terrain = drawn.terrain
             var entity: ModelEntity?
             if let built = terrain, !Task.isCancelled {
                 entity = try? await Signposts.measure(level == .detail ? "Map upload: detail" : "Map upload: regional") {
-                    try await Self.makeEntity(built, textures: textures, indices: built.mesh.indices, lines: self.lineFlags)
+                    try await Self.makeEntity(built, mesh: drawn.mesh, textures: drawn.textures, lines: self.lineFlags)
                 }
-                textures = nil
                 // The pixels are on the GPU now.
                 terrain?.texture = []
                 terrain?.lines = []
@@ -677,29 +681,59 @@ final class MapModel {
         }
     }
 
-    /// A layer's terrain, and its textures drawn on the GPU. Without textures its pixels were drawn on the CPU: the small
-    /// `preview`, or because the GPU couldn't. No terrain: cancelled, or to be tried again.
+    /// See `MapLayerRenderer.ground`; nil when that failed or was cancelled (`draw` then tries it again), or without a GPU
+    /// renderer.
     @concurrent
-    private static func draw(_ request: MapTerrain.Request, sources: MapTerrain.Sources, quality: MapTerrain.Quality,
-                             packs: PackSnapshot, outlines: CountryOutlines?, relief: WorldRelief?) async
-        -> (terrain: MapTerrain?, textures: MapLayerRenderer.Textures?) {
+    private static func ground(_ request: MapTerrain.Request, quality: MapTerrain.Quality, packs: PackSnapshot,
+                               outlines: CountryOutlines?) async -> MapLayerRenderer.Ground? {
+        guard let outlines, let renderer = await MapLayerRenderer.shared.value else { return nil }
+        return try? await renderer.ground(request, quality: quality, packs: packs, outlines: outlines)
+    }
+
+    /// What `draw` makes of a layer.
+    private struct Drawn {
+        var terrain: MapTerrain?
+        var mesh: MeshResource?
+        var textures: MapLayerRenderer.Textures?
+    }
+
+    /// A layer's terrain and its mesh, and meanwhile its textures, drawn on the GPU. Without textures its pixels were drawn
+    /// on the CPU: the small `preview`, or because the GPU couldn't. No terrain: cancelled, or to be tried again.
+    @concurrent
+    private static func draw(_ request: MapTerrain.Request, sources: MapTerrain.Sources, ground: MapLayerRenderer.Ground?,
+                             quality: MapTerrain.Quality, packs: PackSnapshot, outlines: CountryOutlines?,
+                             relief: WorldRelief?) async -> Drawn {
         if quality != .preview, let outlines, let relief, let renderer = await MapLayerRenderer.shared.value {
-            async let terrain = MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
-                                                 outlines: outlines, relief: relief, pixels: false)
+            async let shape = shape(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
+                                    relief: relief)
             do {
-                let textures = try await renderer.draw(request, sources: sources, quality: quality, packs: packs,
-                                                       outlines: outlines, relief: relief)
-                return (await terrain, textures)
+                let ground = if let ground { ground } else {
+                    try await renderer.ground(request, quality: quality, packs: packs, outlines: outlines)
+                }
+                let textures = try await renderer.draw(request, sources: sources, relief: relief, ground: ground)
+                let (terrain, mesh) = await shape
+                return Drawn(terrain: terrain, mesh: mesh, textures: textures)
             } catch is CancellationError {
-                return (nil, nil)
+                return Drawn()
             } catch MapLayerRenderer.Failure.inBackground {
-                return (nil, nil)
+                return Drawn()
             } catch {
                 Signposts.log("Map layer not drawn on the GPU: \(error)")
             }
         }
-        return (await MapTerrain.build(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
-                                       relief: relief), nil)
+        return Drawn(terrain: await MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
+                                                     outlines: outlines, relief: relief))
+    }
+
+    /// A layer's terrain without pixels, and its mesh.
+    @concurrent
+    private static func shape(_ request: MapTerrain.Request, sources: MapTerrain.Sources, quality: MapTerrain.Quality,
+                              packs: PackSnapshot, outlines: CountryOutlines, relief: WorldRelief) async
+        -> (MapTerrain?, MeshResource?) {
+        guard let terrain = await MapTerrain.build(request, sources: sources, quality: quality, packs: packs,
+                                                   outlines: outlines, relief: relief, pixels: false),
+              !Task.isCancelled else { return (nil, nil) }
+        return (terrain, try? await RealityResources.makeMesh(terrain.mesh, indices: terrain.mesh.indices))
     }
 
     /// One of the quick steps of a build: made and shown, unless the build was superseded meanwhile.
@@ -707,11 +741,11 @@ final class MapModel {
                       packs: PackSnapshot, outlines: CountryOutlines?, relief: WorldRelief?) async {
         let level = request.level
         guard !Task.isCancelled else { return }
-        let drawn = await Self.draw(request, sources: sources, quality: quality, packs: packs, outlines: outlines,
-                                    relief: relief)
+        let drawn = await Self.draw(request, sources: sources, ground: nil, quality: quality, packs: packs,
+                                    outlines: outlines, relief: relief)
         guard var step = drawn.terrain, !Task.isCancelled, requested[level] == request,
               let color = try? await Self.colorTexture(step, drawn.textures),
-              let entity = try? await Self.makeEntity(mesh: step.mesh, texture: color, indices: nil),
+              let entity = try? await Self.makeEntity(mesh: step.mesh, made: drawn.mesh, texture: color, indices: nil),
               !Task.isCancelled, requested[level] == request, step.frame == frame else { return }
         step.texture = []
         step.lines = []
@@ -823,11 +857,15 @@ final class MapModel {
 
     /// The layer as a RealityKit model: the style texture already has light and shade, so it is unlit; contours,
     /// rivers and borders are drawn on top per screen pixel by `MapSurface.metal`, sharp at any zoom.
-    /// - Parameter textures: drawn on the GPU; nil: from the terrain's pixels.
-    private static func makeEntity(_ terrain: MapTerrain, textures: MapLayerRenderer.Textures?, indices: [UInt32],
+    /// - Parameters:
+    ///   - mesh: made already; nil: from the terrain's.
+    ///   - textures: drawn on the GPU; nil: from the terrain's pixels.
+    private static func makeEntity(_ terrain: MapTerrain, mesh made: MeshResource?, textures: MapLayerRenderer.Textures?,
                                    lines flags: LineFlags) async throws -> ModelEntity {
         let size = terrain.textureSize
-        let mesh = try await RealityResources.makeMesh(terrain.mesh, indices: indices)
+        let mesh = if let made { made } else {
+            try await RealityResources.makeMesh(terrain.mesh, indices: terrain.mesh.indices)
+        }
         let color = try await colorTexture(terrain, textures)
         // Packed values, read texel by texel: the bytes must arrive unchanged (no colour conversion, no mipmaps).
         let lines = if let drawn = textures?.lines { try await RealityResources.resource(drawn) } else {
@@ -887,9 +925,11 @@ final class MapModel {
         try await makeEntity(mesh: source, texture: await colorTexture(pixels, width: width, height: height), indices: indices)
     }
 
-    private static func makeEntity(mesh source: TerrainMesh, texture: TextureResource, indices: [UInt32]?) async throws
-        -> ModelEntity {
-        let mesh = try await RealityResources.makeMesh(source, indices: indices ?? source.indices)
+    private static func makeEntity(mesh source: TerrainMesh, made: MeshResource? = nil, texture: TextureResource,
+                                   indices: [UInt32]?) async throws -> ModelEntity {
+        let mesh = if let made { made } else {
+            try await RealityResources.makeMesh(source, indices: indices ?? source.indices)
+        }
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture))
         return ModelEntity(mesh: mesh, materials: [material])

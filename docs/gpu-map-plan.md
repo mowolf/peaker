@@ -200,9 +200,27 @@ second. Phases 2 and 3 went in together, so there is one column for both.
 
 Draw and upload were 59 % of "Map start" before.
 
-What is left of "Map start": ~0.7 s before the first tile is asked for, 0.45 s for the elevation tiles, 0.18 s drawing (most of
-it the distances to borders and rivers on the CPU), 0.2 s upload (0.13 s of it the mesh). Not done, but simple: work out the
-distances while the tiles are unpacked, and make the mesh while the GPU draws.
+### Overlaps (26 Dec 2026)
+
+Two things run side by side since: what a layer needs besides its tiles (countries, distances to borders and rivers:
+`MapLayerRenderer.ground`) is worked out while the tiles are unpacked, and the mesh is made while the GPU draws. Same phone
+and medians, both builds measured one after the other:
+
+| | Phases 1–3 | With overlaps |
+|---|---|---|
+| Map start | 1.53 s | 1.40 s |
+| Detail: elevation tiles | 0.44 s | 0.51 s |
+| Detail: draw (with the mesh since) | 0.18 s | 0.13 s |
+| Detail: upload | 0.20 s | 0.05 s |
+| Regional: draw + upload | 0.32 s | 0.21 s |
+| Jump over 100 km until sharp | 1.29 s | 1.06 s |
+| Peak memory: start / jumps | 1,355 / 1,971 MB | 1,440 / 2,069 MB |
+| Peak memory: jump after jump while switching apps (6 and 7 runs) | 1,989 MB | 2,344 MB |
+
+A pan settles as fast as before (0.33 s). The start gains less than the 0.2–0.3 s expected: unpacking the
+tiles gets slower with company, and the distances (0.39 s then) take nearly as long as the tiles. The price is memory, most of
+all when builds are superseded quickly. What is left is
+~0.7 s before the first tile is asked for, and the tiles.
 
 ### What differs from the plan
 

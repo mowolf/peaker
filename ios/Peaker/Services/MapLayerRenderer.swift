@@ -28,6 +28,16 @@ final class MapLayerRenderer: Sendable {
         let lines: (any MTLTexture)?
     }
 
+    /// What a layer's place alone decides, without its tiles: made while those are unpacked (`ground`).
+    struct Ground: @unchecked Sendable {
+        /// Pixels per side.
+        let samples: Int
+        /// The country of each pixel (`CountryOutlines.mask`).
+        let countries: any MTLBuffer
+        /// Distances to borders and rivers (`MapLines.writeDistances`), for a `full` layer.
+        let distances: (any MTLBuffer)?
+    }
+
     private let device: any MTLDevice
     private let queue: any MTLCommandQueue
     private let relief, elevation, cover, color, smoothRows, lines: any MTLComputePipelineState
@@ -57,19 +67,28 @@ final class MapLayerRenderer: Sendable {
 
     // MARK: - Drawing
 
-    /// Draw a request's textures (`samples`: as in `MapTerrain.drawPixels`). Throws `CancellationError` when the task is cancelled meanwhile.
+    /// The countries and distances of a request's pixels. Throws `CancellationError` when the task is cancelled meanwhile.
     @concurrent
-    func draw(_ request: MapTerrain.Request, sources: MapTerrain.Sources, quality: MapTerrain.Quality,
-              packs: PackSnapshot, outlines: CountryOutlines, relief: WorldRelief, samples: Int? = nil) async throws -> Textures {
+    func ground(_ request: MapTerrain.Request, quality: MapTerrain.Quality, packs: PackSnapshot,
+                outlines: CountryOutlines, samples: Int? = nil) async throws -> Ground {
         let samples = samples ?? MapTerrain.textureSamples(request.level, quality)
         let layout = GridLayout(center: request.center, size: request.size, samples: samples)
+        let interval = Signposts.begin("Map ground")
+        defer { interval.end() }
         let mask = MapTerrain.countryMask(outlines, for: layout)
         try Task.checkCancellation()
-        let withLines = quality == .full
-        // The distances, while the GPU draws the colours.
-        async let distances = withLines
-            ? distances(request, sources: sources, packs: packs, outlines: outlines, mask: mask, layout: layout) : nil
-        let scene = try scene(request, sources: sources, relief: relief, mask: mask, layout: layout)
+        return Ground(samples: samples, countries: try buffer(mask),
+                      distances: quality == .full
+                          ? try await distances(request, packs: packs, outlines: outlines, mask: mask, layout: layout) : nil)
+    }
+
+    /// Draw a request's textures on its `ground`. Throws `CancellationError` when the task is cancelled meanwhile.
+    @concurrent
+    func draw(_ request: MapTerrain.Request, sources: MapTerrain.Sources, relief: WorldRelief,
+              ground: Ground) async throws -> Textures {
+        let samples = ground.samples
+        let layout = GridLayout(center: request.center, size: request.size, samples: samples)
+        let scene = try scene(request, sources: sources, relief: relief, countries: ground.countries, layout: layout)
         let color = try texture(samples, format: .rgba8Unorm_srgb, mipmapped: true)
         // The kernel writes encoded bytes: through a view that doesn't convert them.
         guard let bytes = color.makeTextureView(pixelFormat: .rgba8Unorm) else { throw Failure.unavailable }
@@ -86,7 +105,7 @@ final class MapLayerRenderer: Sendable {
         blit.endEncoding()
         try await run(commands)
 
-        guard let distances = try await distances else { return Textures(color: color, lines: nil) }
+        guard let distances = ground.distances else { return Textures(color: color, lines: nil) }
         let packed = try texture(samples, format: .rgba8Unorm, mipmapped: false)
         try await strips(scene) { encoder, parameters, scratch in
             encoder.setComputePipelineState(self.smoothRows)
@@ -102,12 +121,10 @@ final class MapLayerRenderer: Sendable {
 
     /// Distances to borders and rivers, packed for `layerLines`.
     @concurrent
-    private func distances(_ request: MapTerrain.Request, sources: MapTerrain.Sources, packs: PackSnapshot,
-                           outlines: CountryOutlines, mask: [UInt16], layout: GridLayout) async throws -> (any MTLBuffer)? {
-        let interval = Signposts.begin("Map draw: distances")
-        defer { interval.end() }
+    private func distances(_ request: MapTerrain.Request, packs: PackSnapshot, outlines: CountryOutlines,
+                           mask: [UInt16], layout: GridLayout) async throws -> any MTLBuffer {
         async let borders = Self.borders(outlines, mask: mask, layout: layout)
-        let water = MapTerrain.waterways(request, tiles: sources.ids, packs: packs, layout: layout)
+        let water = MapTerrain.waterways(request, tiles: MapTerrain.tileIDs(request), packs: packs, layout: layout)
         let borderDistance = await borders
         try Task.checkCancellation()
         let count = layout.width * layout.height * 2
@@ -176,7 +193,7 @@ final class MapLayerRenderer: Sendable {
         var cover: (tiles: [Tile], data: any MTLBuffer, samples: any MTLBuffer)?
     }
 
-    private func scene(_ request: MapTerrain.Request, sources: MapTerrain.Sources, relief: WorldRelief, mask: [UInt16],
+    private func scene(_ request: MapTerrain.Request, sources: MapTerrain.Sources, relief: WorldRelief, countries: any MTLBuffer,
                        layout: GridLayout) throws -> Scene {
         let style = request.style.style
         let size = request.size, center = request.center, samples = layout.width
@@ -191,7 +208,7 @@ final class MapLayerRenderer: Sendable {
                                    coast: color(style.coast)),
             stops: try buffer(style.tints.map { SIMD4($0.height, $0.color.r, $0.color.g, $0.color.b) }),
             paint: try buffer(style.premultipliedPaint),
-            countries: try buffer(mask),
+            countries: countries,
             relief: try buffer(patch.heights), reliefStride: UInt32(patch.width),
             reliefRows: try buffer(patch.rowSamples), reliefCols: try buffer(patch.colSamples),
             elevation: try tiles(LayerSampling.elevation(sources.tiles, center: center, size: size, samples: samples),

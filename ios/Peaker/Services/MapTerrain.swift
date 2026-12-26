@@ -102,6 +102,11 @@ struct MapTerrain: Sendable {
         let ids: [TileID]
     }
 
+    /// The tiles a request reads.
+    static func tileIDs(_ request: Request) -> [TileID] {
+        TileID.covering(center: request.center, radius: request.size * 0.75)
+    }
+
     /// Load (or take from the caches) the tiles, land cover and peaks for a request. `preview`: the small overview
     /// tiles only (the first paint).
     // Swift 6.2: run CPU work on the concurrent executor, inheriting cancellation
@@ -123,7 +128,7 @@ struct MapTerrain: Sendable {
     private static func loadSources(_ request: Request, packs: PackSnapshot, loader: TileLoader, overview: OverviewTiles,
                                     landCover: LandCoverLoader, preview: Bool) async -> Sources? {
         let center = request.center
-        let ids = TileID.covering(center: center, radius: request.size * 0.75)
+        let ids = tileIDs(request)
         let boxes = GeoBox.covering(ids, margin: TileLoader.summitMargin)
         let tiles: [TileID: ElevationTile]
         let peaks: [PeakInfo]
