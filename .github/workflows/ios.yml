@@ -84,7 +84,7 @@ jobs:
       matrix:
         device: [iPhone, iPad]
     runs-on: xcode-27  # GitHub image with Xcode 27 on macOS 27
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -112,8 +112,9 @@ jobs:
           cd ios && xcodegen generate
 
       - name: UI tests (simulator)
-        # 8 tests take ~21 min on the hosted simulator (the 3D map is slow there), plus the build.
-        timeout-minutes: 45
+        # 15 tests (iPhone) and 17 (iPad) take 25-35 min on the hosted simulator (the 3D map is slow there), plus the
+        # build and the simulator's first start: 45 min in all on a slow runner.
+        timeout-minutes: 70
         env:
           DEVICE: ${{ matrix.device }}
         run: ios/scripts/ci-uitest.sh

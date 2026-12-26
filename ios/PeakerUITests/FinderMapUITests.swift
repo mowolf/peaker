@@ -112,9 +112,12 @@ final class FinderMapUITests: XCTestCase {
         button.tap()
         XCTAssertTrue(app.staticTexts["Finding your position…"].waitForExistence(timeout: 5), "no sign of looking for a position")
         let none = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No position found'")).firstMatch
-        let said = none.waitForExistence(timeout: 40)
-        let shown = app.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label)
-        XCTAssertTrue(said, "didn't say that no position was found; on screen: \(shown)")
+        // The texts on screen only when it failed: reading them takes longer than the message stays, and a text that goes
+        // away meanwhile fails the test.
+        if !none.waitForExistence(timeout: 40) {
+            let shown = app.staticTexts.allElementsBoundByIndex.prefix(20).map(\.label)
+            XCTFail("didn't say that no position was found; on screen: \(shown)")
+        }
     }
 
     /// The map button leaves a picked place: the finder is back at your position (here: still unknown).
