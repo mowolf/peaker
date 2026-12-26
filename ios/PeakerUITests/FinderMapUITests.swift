@@ -38,16 +38,18 @@ final class FinderMapUITests: XCTestCase {
     func testShadedOutlinesAndLoupe() throws {
         let app = launch(["-UITestDemoTerrain", "-fixedViewpointID", "gornergrat", "-finderStyle", "outline"])
         openFinder(app)
-        let show = app.buttons["Show loupe"]
-        XCTAssertTrue(show.waitForExistence(timeout: 30), "no view of the demo terrain")
+        XCTAssertTrue(app.buttons["Save picture"].waitForExistence(timeout: 30), "no view of the demo terrain")
         sleep(5)  // the shading follows a moment later
         // The lit side of the mountain straight ahead: bright only when shaded (the plain fill is nearly black).
         let picture = keepScreenshot("Finder: shaded outlines")
         let light = try XCTUnwrap(brightness(of: picture, in: CGRect(x: 0.47, y: 0.495, width: 0.03, height: 0.02)))
         XCTAssertGreaterThan(light, 90, "the outlines aren't shaded")
 
-        show.tap()
-        XCTAssertTrue(app.buttons["Hide loupe"].waitForExistence(timeout: 5), "the loupe didn't open")
+        app.buttons["View style"].firstMatch.tap()
+        let loupe = app.buttons["Loupe"].firstMatch
+        XCTAssertTrue(loupe.waitForExistence(timeout: 5), "no loupe in the menu")
+        loupe.tap()
+        sleep(1)  // the menu closes
         // Tilt the view up to its summit.
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
         let fullHeight = app.frame.height
@@ -86,12 +88,14 @@ final class FinderMapUITests: XCTestCase {
         // In the bottom bar, in line with the search.
         let search = app.buttons["Find a peak"]
         XCTAssertEqual(zoom.frame.midY, search.frame.midY, accuracy: 4)
+        let map = app.buttons["Back to the map"]
+        XCTAssertEqual(map.frame.midY, search.frame.midY, accuracy: 4)
         // Right at the edge, except where the camera cutout is: also when turned from one landscape to the other.
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        let atEdge = search.frame.maxX
+        let atEdge = map.frame.maxX
         XCUIDevice.shared.orientation = .landscapeRight
         sleep(2)
-        XCTAssertLessThan(search.frame.maxX, atEdge - 30, "under the camera cutout")
+        XCTAssertLessThan(map.frame.maxX, atEdge - 30, "under the camera cutout")
     }
 
     @MainActor
