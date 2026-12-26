@@ -173,7 +173,7 @@ struct PanoramaView: View {
     // MARK: - Loupe
 
     /// What the top bar takes (shorter in landscape): no labels there, summits under it couldn't get one anyway.
-    private static func topInset(_ size: CGSize) -> Double { size.width > size.height ? 100 : 150 }
+    private static func topInset(_ size: CGSize) -> Double { size.width > size.height ? 56 : 120 }
 
     /// The camera's image and the 3D terrain can't be enlarged here; the drawn landscape can.
     private func loupeFrame(size: CGSize, terrainShown: Bool) -> FinderLoupe {
@@ -536,7 +536,7 @@ struct PanoramaView: View {
         let landscape = width > height
         if let marker = PeakSearch.edgeMarker(azimuth: target.azimuth, altitude: target.altitude, pose: pose,
                                               width: width, height: height, inset: 34,
-                                              topInset: landscape ? 110 : 160, bottomInset: landscape ? 120 : 160) {
+                                              topInset: landscape ? 80 : 140, bottomInset: landscape ? 120 : 160) {
             let center = CGPoint(x: marker.x, y: marker.y)
             let radius: CGFloat = 20
             context.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
@@ -764,7 +764,7 @@ struct PanoramaView: View {
     /// most names below the top bar; above the loupe.
     private func slantedBaseline(size: CGSize, topInset: Double) -> Double {
         let height = Double(size.height)
-        let line = Swift.min(Swift.max(topInset + 130, height * 0.36), height * 0.5)
+        let line = Swift.min(Swift.max(topInset + 150, height * 0.36), height * 0.5)
         guard model.showsLoupe else { return line }
         let top = Double(loupeFrame(size: size, terrainShown: false).top)
         return Swift.max(topInset, Swift.min(line, top - 24))

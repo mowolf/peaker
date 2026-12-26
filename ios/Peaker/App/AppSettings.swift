@@ -66,7 +66,11 @@ final class AppSettings {
     private let defaults = UserDefaults.standard
 
     var maxDistanceKm: Double { didSet { defaults.set(maxDistanceKm, forKey: "maxDistanceKm") } }
-    var eyeHeight: Double { didSet { defaults.set(eyeHeight, forKey: "eyeHeight") } }
+    /// Metres above the ground, set with the finder's slider. Not kept: a height left over from looking around puts every
+    /// line beside its mountain the next time.
+    var eyeHeight = standingEyeHeight
+    /// A person's, standing on the ground.
+    static let standingEyeHeight = 1.8
     var units: UnitSystem { didSet { defaults.set(units.rawValue, forKey: "units") } }
     var labelDensity: LabelDensity { didSet { defaults.set(labelDensity.rawValue, forKey: "labelDensity") } }
     /// The peak finder's drawn view: outlines or 3D terrain.
@@ -120,7 +124,6 @@ final class AppSettings {
 
     init() {
         maxDistanceKm = defaults.object(forKey: "maxDistanceKm") as? Double ?? 200
-        eyeHeight = defaults.object(forKey: "eyeHeight") as? Double ?? 1.8
         units = UnitSystem(rawValue: defaults.string(forKey: "units") ?? "") ?? .metric
         labelDensity = LabelDensity(rawValue: defaults.string(forKey: "labelDensity") ?? "") ?? .normal
         finderStyle = FinderStyle(rawValue: defaults.string(forKey: "finderStyle") ?? "") ?? .outline

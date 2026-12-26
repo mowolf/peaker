@@ -73,6 +73,8 @@ final class PadLayoutUITests: XCTestCase {
             sleep(3)
             keepScreenshot("Finder \(name)")
         }
+        app.buttons["Back to the map"].tap()
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 10), "settings button missing on the map")
         app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Settings didn't open")
         keepScreenshot("Settings")

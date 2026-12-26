@@ -71,6 +71,16 @@ final class CameraService {
         if isRunning != running { isRunning = running }
     }
 
+    #if DEBUG
+    /// UI tests: the simulator has no camera. The finder's controls behave as if it ran; its image stays empty.
+    func pretendToRun() {
+        isPretending = true
+        zoom = CameraZoom(telephoto: 4, deviceMaximum: 100)
+        isRunning = true
+    }
+    @ObservationIgnored private var isPretending = false
+    #endif
+
     /// Configure the session in the background without starting it (no camera indicator, no battery use).
     func prepare() {
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
@@ -79,6 +89,9 @@ final class CameraService {
     }
 
     func start() {
+        #if DEBUG
+        if isPretending { return }
+        #endif
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             authorization = .authorized
