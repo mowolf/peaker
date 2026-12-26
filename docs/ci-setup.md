@@ -49,6 +49,13 @@ If export fails with a signing error (e.g. the key lacks the Admin role, or the 
 certificates disabled), the fallback is the classic setup: a distribution certificate `.p12` plus an App Store
 provisioning profile as secrets, imported into a temporary keychain. Ask and we'll switch the workflow.
 
+### From your own Mac
+
+`make testflight` builds the last commit and uploads it, without GitHub (`ios/scripts/testflight.sh`). It needs Xcode,
+XcodeGen and the same API key: `~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8`, and the issuer ID in
+`~/.appstoreconnect/issuer_id`. The build number is the highest uploaded one plus a second part (419 → 419.1), so it
+never takes the number of CI's next build. Logs: `ios/build/testflight/`.
+
 ## Building without GitHub Actions minutes
 
 The private repo's included macOS minutes run out quickly (macOS minutes count 10×). Options:
